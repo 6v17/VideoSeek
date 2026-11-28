@@ -190,11 +190,11 @@ class PcMigrateServiceTests(unittest.TestCase):
                 patch(
                     "src.storage.dialogue_transcript_store.remap_transcript_library_roots",
                     return_value={"ok": True, "rows": 3},
-                ),
+                ) as transcript_remap,
                 patch(
                     "src.storage.evidence_tags_store.remap_tag_library_roots",
                     return_value={"ok": True, "rows": 4},
-                ),
+                ) as tag_remap,
                 patch(
                     "src.services.search_scope.invalidate_searchable_path_index_cache",
                     return_value=None,
@@ -207,6 +207,9 @@ class PcMigrateServiceTests(unittest.TestCase):
             self.assertEqual(result["lance_videos"], 2)
             self.assertEqual(result["transcript_rows"], 3)
             self.assertEqual(result["tag_rows"], 4)
+            for remap in (lance_remap, transcript_remap, tag_remap):
+                passed_ids = remap.call_args.kwargs.get("video_ids_by_root") or {}
+                self.assertTrue(any("v1" in list(vids or []) for vids in passed_ids.values()))
             self.assertTrue(lance_remap.called)
             from src.storage.profile_library_store import load_profile_meta
 
@@ -343,6 +346,74 @@ class LanceLibraryRemapTests(unittest.TestCase):
             )
             _lib, stored_path = get_lance_video_location(str(profile_dir), "vid_remap")
             self.assertEqual(_abs_key(stored_path), _abs_key(new_lib / "clip.mp4"))
+
+    def test_remap_uses_video_id_when_library_path_does_not_match(self):
+        import importlib.util
+
+        if importlib.util.find_spec("lancedb") is None:
+            self.skipTest("lancedb not installed")
+        import numpy as np
+        from src.storage.asset_store import save_metadata
+        from src.storage.lance_search_index import get_lance_video_library_path
+        from src.storage.lance_store import remap_lance_library_roots, upsert_profile_video_vectors
+        from src.storage.video_identity import canonicalize_library_path
+
+        vectors = np.random.randn(2, 8).astype(np.float32)
+        timestamps = np.asarray([0.0, 1.0], dtype=np.float32)
+        with tempfile.TemporaryDirectory() as tmp:
+            old_lib = Path(tmp) / "videos_old"
+            decoy = Path(tmp) / "decoy"
+            new_lib = Path(tmp) / "videos_new"
+            old_lib.mkdir()
+            decoy.mkdir()
+            new_lib.mkdir()
+            media = old_lib / "clip.mp4"
+            media.write_bytes(b"video")
+            data_dir = Path(tmp) / "data"
+            profile_dir = data_dir / "model_assets" / "openai-clip" / "vit-base-patch32"
+            vector_dir = profile_dir / "vector"
+            vector_dir.mkdir(parents=True)
+            save_metadata({"libraries": {}}, str(profile_dir / "meta.json"))
+            config = {
+                "schema_version": 2,
+                "vector_search_backend": "lance",
+                "data_root": tmp,
+                "meta_file": str(data_dir / "meta.json"),
+                "models": {
+                    "active_profile": "clip_test",
+                    "profiles": [
+                        {
+                            "id": "clip_test",
+                            "provider": "clip_onnx",
+                            "runtime": {
+                                "model_dir": str(Path(tmp) / "models"),
+                                "model_variant": "vit-base-patch32",
+                            },
+                        }
+                    ],
+                },
+            }
+            data_dir.mkdir(exist_ok=True)
+            from src.core.faiss_index import save_vectors
+
+            save_vectors(vectors, timestamps, str(vector_dir / "vid_stale_vectors.npy"))
+            upsert_profile_video_vectors(
+                "vid_stale",
+                config=config,
+                library_path=str(decoy),
+                video_path=str(media),
+            )
+            old_key = canonicalize_library_path(str(old_lib))
+            remap = remap_lance_library_roots(
+                str(profile_dir),
+                {old_key: str(new_lib)},
+                video_ids_by_root={old_key: ["vid_stale"]},
+            )
+            self.assertGreaterEqual(remap["videos"], 1)
+            self.assertEqual(
+                get_lance_video_library_path(str(profile_dir), "vid_stale"),
+                canonicalize_library_path(str(new_lib)),
+            )
 
 
 if __name__ == "__main__":

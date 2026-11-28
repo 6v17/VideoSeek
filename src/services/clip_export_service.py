@@ -221,6 +221,65 @@ def _export_path_roots(*raw_roots: str) -> list[str]:
     return roots
 
 
+def destination_needs_outside_library_prompt(path: str, config=None) -> bool:
+    """First write outside a library and outside a remembered folder asks once.
+
+    An empty allow-list still permits the export. This only decides whether the
+    desktop UI should show the one-time notice.
+    """
+    cfg = config or load_config()
+    text = str(path or "").strip()
+    if not text:
+        return False
+    from src.services.library_service import list_libraries
+
+    landing = _resolve_export_path(text) or normalize_scope_path(text)
+    if not landing:
+        return False
+    library_roots = _export_path_roots(*(str(item) for item in list_libraries().keys()))
+    if any(video_path_under_library_root(landing, root) for root in library_roots):
+        return False
+    for root in _remembered_export_dirs(cfg):
+        if video_path_under_library_root(landing, root):
+            return False
+    return True
+
+
+def _remembered_export_dirs(cfg: dict) -> list[str]:
+    roots: list[str] = []
+    configured = cfg.get("export_remembered_dirs", [])
+    items = [configured] if isinstance(configured, str) else list(configured or [])
+    for item in items:
+        text = str(item or "").strip()
+        if text:
+            roots.extend(_export_path_roots(text))
+    return roots
+
+
+def acknowledge_outside_library_export(path: str, *, remember: bool, config=None) -> dict:
+    """Record that the one-time notice was shown. Optionally remember the folder."""
+    own = config is None
+    cfg = load_config() if own else config
+    if remember:
+        folder = str(path or "").strip()
+        if folder and os.path.splitext(folder)[1]:
+            folder = os.path.dirname(folder)
+        folder = os.path.abspath(os.path.expanduser(folder)) if folder else ""
+        roots = cfg.get("export_remembered_dirs", [])
+        if isinstance(roots, str):
+            roots = [part for part in roots.replace(";", os.pathsep).split(os.pathsep) if part]
+        else:
+            roots = [str(item) for item in (roots or []) if str(item or "").strip()]
+        if folder and folder not in roots:
+            roots.append(folder)
+        cfg["export_remembered_dirs"] = roots
+    if own:
+        from src.app.config import save_config
+
+        save_config(cfg)
+    return cfg
+
+
 def output_path_allowed(output_path: str, config=None) -> bool:
     """Reject library overwrites; in team/strict mode require an allowed export root.
 

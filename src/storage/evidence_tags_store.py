@@ -255,56 +255,188 @@ def delete_video_tags(video_id: str, *, config=None) -> int:
     return deleted
 
 
-def remap_tag_library_roots(
+def _tag_remap_targets(
     remaps: dict[str, str],
+    video_ids_by_root: dict[str, list[str]] | None,
+) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
+    from src.storage.video_identity import canonicalize_library_path
+
+    normalized = {
+        canonicalize_library_path(old): os.path.normpath(
+            os.path.abspath(os.path.expanduser(str(new or "").strip()))
+        )
+        for old, new in dict(remaps).items()
+        if str(old or "").strip() and str(new or "").strip()
+    }
+    id_to_new: dict[str, tuple[str, str]] = {}
+    for old_key, vids in dict(video_ids_by_root or {}).items():
+        old_canon = canonicalize_library_path(old_key)
+        new_abs = normalized.get(old_canon)
+        if not old_canon or not new_abs:
+            continue
+        for raw_id in vids or []:
+            vid = str(raw_id or "").strip()
+            if vid:
+                id_to_new[vid] = (old_canon, new_abs)
+    return normalized, id_to_new
+
+
+def _apply_library_remap_to_video(
+    video: dict,
     *,
-    config=None,
-) -> dict:
-    """Rewrite projected tag ``library_path`` / ``video_path`` for PC-migrate remaps."""
+    video_id: str,
+    normalized: dict[str, str],
+    id_to_new: dict[str, tuple[str, str]],
+) -> bool:
     from src.storage.video_identity import (
         canonicalize_library_path,
         rewrite_path_under_library_root,
     )
 
-    if not remaps:
-        return {"ok": True, "rows": 0}
+    stored_lib = str(video.get("library_path") or "").strip()
+    old_canon = canonicalize_library_path(stored_lib) if stored_lib else ""
+    new_abs = normalized.get(old_canon) if old_canon else None
+    if not new_abs and video_id in id_to_new:
+        old_canon, new_abs = id_to_new[video_id]
+    if not new_abs:
+        return False
+    new_stored = canonicalize_library_path(new_abs)
+    old_media = str(video.get("video_path") or "").strip()
+    new_media = rewrite_path_under_library_root(old_media, old_canon, new_abs)
+    if new_media is None:
+        new_media = old_media
+    video["library_path"] = new_stored
+    video["video_path"] = os.path.normpath(new_media) if new_media else ""
+    return True
+
+
+def _remap_evidence_json_library_roots(
+    normalized: dict[str, str],
+    id_to_new: dict[str, tuple[str, str]],
+    *,
+    config=None,
+) -> int:
+    """Keep authoritative evidence JSON on the same roots as the tag projection."""
+    from src.services.understanding_paths import (
+        get_evidence_motion_dir,
+        get_evidence_summaries_dir,
+        get_evidence_tags_dir,
+        get_evidence_videos_dir,
+    )
+
     updated = 0
+    for folder in (
+        get_evidence_tags_dir(config=config),
+        get_evidence_summaries_dir(config=config),
+        get_evidence_motion_dir(config=config),
+        get_evidence_videos_dir(config=config),
+    ):
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            if not str(name).lower().endswith(".json"):
+                continue
+            path = os.path.join(folder, name)
+            video_id = os.path.splitext(name)[0]
+            try:
+                with open(path, "r", encoding="utf-8") as handle:
+                    bundle = json.load(handle)
+                if not isinstance(bundle, dict):
+                    continue
+                video = bundle.get("video")
+                if not isinstance(video, dict):
+                    continue
+                if not _apply_library_remap_to_video(
+                    video,
+                    video_id=video_id,
+                    normalized=normalized,
+                    id_to_new=id_to_new,
+                ):
+                    continue
+                temp_path = f"{path}.tmp"
+                with open(temp_path, "w", encoding="utf-8") as handle:
+                    json.dump(bundle, handle, ensure_ascii=False, indent=2)
+                os.replace(temp_path, path)
+                updated += 1
+            except Exception as exc:
+                logger.warning("Failed remapping evidence JSON %s: %s", path, exc)
+    return updated
+
+
+def remap_tag_library_roots(
+    remaps: dict[str, str],
+    *,
+    config=None,
+    video_ids_by_root: dict[str, list[str]] | None = None,
+) -> dict:
+    """Rewrite projected tag ``library_path`` / ``video_path`` for PC-migrate remaps.
+
+    Rows whose stored ``library_path`` no longer matches a remap key are still
+    moved when ``video_ids_by_root`` names their ``video_id``. Evidence JSON is
+    rewritten the same way so a later projection rebuild keeps the new roots.
+    """
+    if not remaps:
+        return {"ok": True, "rows": 0, "files": 0}
+    normalized, id_to_new = _tag_remap_targets(remaps, video_ids_by_root)
+    if not normalized:
+        return {"ok": True, "rows": 0, "files": 0}
+    updated = 0
+    seen_videos: set[str] = set()
     with _WRITE_LOCK:
         with _db(config=config) as conn:
             rows = conn.execute(
                 """
-                SELECT rowid, video_path, library_path
+                SELECT video_id, video_path, library_path
                 FROM tag_rows
                 WHERE library_path IS NOT NULL AND TRIM(library_path) != ''
                 """
             ).fetchall()
-            for row in rows:
-                stored_lib = str(row["library_path"] or "").strip()
-                if not stored_lib:
+            pending = list(rows)
+            known = {str(row["video_id"] or "").strip() for row in rows}
+            for video_id in id_to_new:
+                if video_id in known:
                     continue
-                old_canon = canonicalize_library_path(stored_lib)
-                new_root = remaps.get(old_canon)
-                if not new_root:
+                extra = conn.execute(
+                    """
+                    SELECT video_id, video_path, library_path
+                    FROM tag_rows
+                    WHERE video_id = ?
+                    LIMIT 1
+                    """,
+                    (video_id,),
+                ).fetchone()
+                if extra is not None:
+                    pending.append(extra)
+            for row in pending:
+                video_id = str(row["video_id"] or "").strip()
+                if not video_id or video_id in seen_videos:
                     continue
-                new_abs = os.path.normpath(os.path.abspath(os.path.expanduser(str(new_root))))
-                new_stored = canonicalize_library_path(new_abs)
-                old_media = str(row["video_path"] or "").strip()
-                new_media = rewrite_path_under_library_root(old_media, old_canon, new_abs)
-                if new_media is None:
-                    new_media = old_media
-                conn.execute(
+                video = {
+                    "library_path": str(row["library_path"] or ""),
+                    "video_path": str(row["video_path"] or ""),
+                }
+                if not _apply_library_remap_to_video(
+                    video,
+                    video_id=video_id,
+                    normalized=normalized,
+                    id_to_new=id_to_new,
+                ):
+                    continue
+                cur = conn.execute(
                     """
                     UPDATE tag_rows
                     SET video_path = ?, library_path = ?
-                    WHERE rowid = ?
+                    WHERE video_id = ?
                     """,
-                    (os.path.normpath(new_media) if new_media else "", new_stored, int(row["rowid"])),
+                    (video["video_path"], video["library_path"], video_id),
                 )
-                updated += 1
+                updated += int(cur.rowcount or 0)
+                seen_videos.add(video_id)
             conn.commit()
+    files = _remap_evidence_json_library_roots(normalized, id_to_new, config=config)
     if updated:
         _invalidate_suggest_cache()
-    return {"ok": True, "rows": updated}
+    return {"ok": True, "rows": updated, "files": files}
 
 
 def rekey_video_tags(

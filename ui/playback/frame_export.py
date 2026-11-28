@@ -110,5 +110,9 @@ def prompt_frame_save_path(parent, *, video_path: str, time_sec: float, texts: d
     ext = os.path.splitext(save_path)[1].lower()
     if ext not in {".png", ".jpg", ".jpeg"}:
         save_path = save_path + ".png"
+    from ui.dialogs.export_outside_prompt import confirm_outside_library_export
+
+    if not confirm_outside_library_export(parent, save_path, texts):
+        return ""
     remember_export_path(save_path)
     return save_path

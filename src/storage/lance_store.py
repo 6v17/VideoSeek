@@ -1592,9 +1592,31 @@ def _sql_string_literal(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _lance_one_video_path(db, existing: set[str], video_id: str) -> str:
+    """One stored video_path for ``video_id``, ignoring library_path."""
+    if FRAMES_TABLE_NAME not in existing:
+        return ""
+    try:
+        table = db.open_table(FRAMES_TABLE_NAME)
+        builder = table.search().select(["video_path"]).where(
+            f"video_id = {_sql_string_literal(video_id)}"
+        )
+        if hasattr(builder, "limit"):
+            builder = builder.limit(1)
+        arrow = builder.to_arrow()
+    except Exception as exc:
+        logger.warning("Lance video_id lookup failed for %s: %s", video_id, exc)
+        return ""
+    if arrow.num_rows <= 0 or "video_path" not in arrow.column_names:
+        return ""
+    return str(arrow["video_path"][0].as_py() or "").strip()
+
+
 def remap_lance_library_roots(
     profile_base_dir: str,
     remaps: dict[str, str],
+    *,
+    video_ids_by_root: dict[str, list[str]] | None = None,
 ) -> dict:
     """Rewrite ``library_path`` / ``video_path`` after a PC-migrate library remap.
 
@@ -1668,6 +1690,17 @@ def remap_lance_library_roots(
                         profile_base_dir,
                         exc,
                     )
+
+            extra_ids = []
+            if video_ids_by_root:
+                extra_ids = list(video_ids_by_root.get(old_canon) or video_ids_by_root.get(old_key) or [])
+            for raw_id in extra_ids:
+                vid = str(raw_id or "").strip()
+                if not vid or vid in video_updates:
+                    continue
+                raw_path = _lance_one_video_path(db, existing, vid)
+                rewritten = rewrite_path_under_library_root(raw_path, old_canon, new_abs) if raw_path else None
+                video_updates[vid] = rewritten or raw_path
 
             if video_updates:
                 for video_id, new_video_path in video_updates.items():

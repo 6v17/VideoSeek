@@ -130,6 +130,23 @@ class ExportPathGuardTests(unittest.TestCase):
                 self.assertTrue(output_path_allowed(os.path.join(real_exports, "clip.mp4"), config=cfg))
                 self.assertFalse(output_path_allowed(os.path.join(tmp, "other.mp4"), config=cfg))
 
+    def test_outside_library_prompt_until_the_folder_is_remembered(self):
+        from src.services.clip_export_service import (
+            acknowledge_outside_library_export,
+            destination_needs_outside_library_prompt,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = os.path.join(tmp, "exports", "clip.mp4")
+            cfg = {"export_remembered_dirs": [], "agent_export_allowed_roots": []}
+            with patch("src.services.library_service.list_libraries", return_value={}):
+                self.assertTrue(destination_needs_outside_library_prompt(outside, config=cfg))
+                acknowledge_outside_library_export(outside, remember=False, config=cfg)
+                self.assertTrue(destination_needs_outside_library_prompt(outside, config=cfg))
+                acknowledge_outside_library_export(outside, remember=True, config=cfg)
+                self.assertFalse(destination_needs_outside_library_prompt(outside, config=cfg))
+                self.assertTrue(output_path_allowed(os.path.join(tmp, "other.mp4"), config=cfg))
+
 
 def _make_junction(link: str, target: str) -> None:
     result = subprocess.run(

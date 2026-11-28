@@ -276,6 +276,10 @@ class ShotListGuiMixin:
         )
         if not output_dir:
             return
+        from ui.dialogs.export_outside_prompt import confirm_outside_library_export
+
+        if not confirm_outside_library_export(self, output_dir, self.texts):
+            return
         remember_export_path(output_dir)
 
         self._start_shot_list_batch_export(items, output_dir, encode_mode)

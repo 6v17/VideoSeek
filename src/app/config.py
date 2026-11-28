@@ -183,6 +183,7 @@ DEFAULT_CONFIG = {
     "export_copy_margin_sec": 2.0,
     "jianying_drafts_dir": "",
     "export_last_dir": "",
+    "export_remembered_dirs": [],
     "agent_api_enabled": False,
     "agent_export_allowed_roots": [],
     "agent_api_search_timeout_fast_sec": 90,

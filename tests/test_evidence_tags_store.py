@@ -306,6 +306,70 @@ class EvidenceTagsStoreTests(unittest.TestCase):
                         attached = store._attach_full_chunk_tags(conn, padded)
                     self.assertEqual(attached[0]["chunk_tags"], ["orange_chair", "table"])
 
+    def test_remap_uses_video_id_when_library_path_does_not_match(self):
+        from src.services.understanding_paths import get_evidence_tags_dir
+        from src.storage import evidence_tags_store as store
+        from src.storage.video_identity import canonicalize_library_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = os.path.join(tmp, "data")
+            old_lib = os.path.join(tmp, "videos_old")
+            decoy = os.path.join(tmp, "decoy")
+            new_lib = os.path.join(tmp, "videos_new")
+            os.makedirs(data_dir, exist_ok=True)
+            os.makedirs(old_lib, exist_ok=True)
+            os.makedirs(decoy, exist_ok=True)
+            media = os.path.join(old_lib, "ep01.mp4")
+            with open(media, "wb") as handle:
+                handle.write(b"video")
+            bundle = _sample_bundle(video_id="vid_stale")
+            bundle["video"]["library_path"] = decoy
+            bundle["video"]["video_path"] = media
+            with (
+                mock.patch(
+                    "src.storage.dialogue_transcript_store.get_data_storage_paths",
+                    return_value={"data_dir": data_dir},
+                ),
+                mock.patch(
+                    "src.services.understanding_paths.get_data_storage_paths",
+                    return_value={"data_dir": data_dir},
+                ),
+            ):
+                store._SCHEMA_READY.clear()
+                self.assertEqual(store.replace_video_tags_from_bundle("vid_stale", bundle), 3)
+                tags_dir = get_evidence_tags_dir()
+                os.makedirs(tags_dir, exist_ok=True)
+                json_path = os.path.join(tags_dir, "vid_stale.json")
+                with open(json_path, "w", encoding="utf-8") as handle:
+                    json.dump(bundle, handle)
+                old_key = canonicalize_library_path(old_lib)
+                result = store.remap_tag_library_roots(
+                    {old_key: new_lib},
+                    video_ids_by_root={old_key: ["vid_stale"]},
+                )
+                self.assertGreaterEqual(result["rows"], 3)
+                self.assertEqual(result["files"], 1)
+                with store._db() as conn:
+                    row = conn.execute(
+                        "SELECT library_path, video_path FROM tag_rows WHERE video_id = ?",
+                        ("vid_stale",),
+                    ).fetchone()
+                self.assertEqual(
+                    str(row["library_path"]),
+                    canonicalize_library_path(new_lib),
+                )
+                self.assertTrue(
+                    os.path.normcase(str(row["video_path"])).startswith(
+                        os.path.normcase(os.path.abspath(new_lib))
+                    )
+                )
+                with open(json_path, encoding="utf-8") as handle:
+                    saved = json.load(handle)
+                self.assertEqual(
+                    saved["video"]["library_path"],
+                    canonicalize_library_path(new_lib),
+                )
+
 
 class RunTagSearchTests(unittest.TestCase):
     def test_run_tag_search_exact(self):

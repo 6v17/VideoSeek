@@ -800,6 +800,7 @@ def remap_transcript_library_roots(
     remaps: dict[str, str],
     *,
     config=None,
+    video_ids_by_root: dict[str, list[str]] | None = None,
 ) -> dict:
     """Rewrite transcript ``library_path`` / ``video_path`` for PC-migrate remaps.
 
@@ -818,6 +819,16 @@ def remap_transcript_library_roots(
     }
     if not normalized:
         return {"ok": True, "rows": 0}
+    id_to_new: dict[str, tuple[str, str]] = {}
+    for old_key, vids in dict(video_ids_by_root or {}).items():
+        old_canon = canonicalize_library_path(old_key)
+        new_abs = normalized.get(old_canon)
+        if not old_canon or not new_abs:
+            continue
+        for raw_id in vids or []:
+            vid = str(raw_id or "").strip()
+            if vid:
+                id_to_new[vid] = (old_canon, new_abs)
     updated = 0
     with _WRITE_LOCK:
         with _db(config=config) as conn:
@@ -835,10 +846,12 @@ def remap_transcript_library_roots(
                     continue
                 old_canon = canonicalize_library_path(stored_lib)
                 new_abs = normalized.get(old_canon)
+                video_id = str(row["video_id"] or "").strip()
+                if not new_abs and video_id in id_to_new:
+                    old_canon, new_abs = id_to_new[video_id]
                 if not new_abs:
                     continue
                 new_stored = canonicalize_library_path(new_abs)
-                video_id = str(row["video_id"] or "").strip()
                 old_media = str(row["video_path"] or "").strip()
                 new_media = rewrite_path_under_library_root(old_media, old_canon, new_abs)
                 if new_media is None:

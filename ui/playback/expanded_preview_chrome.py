@@ -614,6 +614,10 @@ class ExpandedPreviewChrome(QWidget):
         )
         if not save_path:
             return
+        from ui.dialogs.export_outside_prompt import confirm_outside_library_export
+
+        if not confirm_outside_library_export(self, save_path, self.texts):
+            return
         remember_export_path(save_path)
 
         queued_text = self.texts.get("preview_dialog_export_queued", "Export added to queue.")

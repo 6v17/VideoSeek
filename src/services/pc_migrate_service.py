@@ -483,13 +483,41 @@ def apply_library_path_remaps(
     lance_videos = 0
     transcript_rows = 0
     tag_rows = 0
+    merged_ids: dict[str, list[str]] = {}
     for base in _iter_library_meta_bases(cfg):
+        ids_by_root: dict[str, list[str]] = {}
         try:
             if not os.path.isdir(base) and not os.path.isfile(os.path.join(base, "library.db")):
                 if not os.path.isfile(os.path.join(base, "meta.json")):
                     continue
             meta = load_profile_meta(base)
-            rewritten, count = _remap_libraries_dict(meta.get("libraries") or {}, normalized)
+            libraries = meta.get("libraries") or {}
+            if isinstance(libraries, dict):
+                for old_key, payload in libraries.items():
+                    try:
+                        old_canon = canonicalize_library_path(old_key)
+                    except Exception as exc:
+                        from src.app.logging_utils import note_swallowed
+
+                        note_swallowed(exc, "src/services/pc_migrate_service.py:library_video_ids")
+                        old_canon = str(old_key)
+                    if old_canon not in normalized or not isinstance(payload, dict):
+                        continue
+                    vids: list[str] = []
+                    files = payload.get("files") or {}
+                    if isinstance(files, dict):
+                        for info in files.values():
+                            if not isinstance(info, dict):
+                                continue
+                            vid = str(info.get("vid") or "").strip()
+                            if vid:
+                                vids.append(vid)
+                    ids_by_root[old_canon] = vids
+                    bucket = merged_ids.setdefault(old_canon, [])
+                    for vid in vids:
+                        if vid not in bucket:
+                            bucket.append(vid)
+            rewritten, count = _remap_libraries_dict(libraries, normalized)
             meta["libraries"] = rewritten
             save_profile_meta(base, meta)
             remapped += count
@@ -502,7 +530,11 @@ def apply_library_path_remaps(
         try:
             from src.storage.lance_store import remap_lance_library_roots
 
-            lance_result = remap_lance_library_roots(base, normalized)
+            lance_result = remap_lance_library_roots(
+                base,
+                normalized,
+                video_ids_by_root=ids_by_root,
+            )
             lance_videos += int((lance_result or {}).get("videos") or 0)
         except Exception as exc:
             logger.warning("Failed remapping Lance library paths under %s: %s", base, exc)
@@ -511,7 +543,15 @@ def apply_library_path_remaps(
         from src.storage.dialogue_transcript_store import remap_transcript_library_roots
 
         transcript_rows = int(
-            (remap_transcript_library_roots(normalized, config=cfg) or {}).get("rows") or 0
+            (
+                remap_transcript_library_roots(
+                    normalized,
+                    config=cfg,
+                    video_ids_by_root=merged_ids,
+                )
+                or {}
+            ).get("rows")
+            or 0
         )
     except Exception as exc:
         logger.warning("Failed remapping dialogue transcript library paths: %s", exc)
@@ -519,7 +559,17 @@ def apply_library_path_remaps(
     try:
         from src.storage.evidence_tags_store import remap_tag_library_roots
 
-        tag_rows = int((remap_tag_library_roots(normalized, config=cfg) or {}).get("rows") or 0)
+        tag_rows = int(
+            (
+                remap_tag_library_roots(
+                    normalized,
+                    config=cfg,
+                    video_ids_by_root=merged_ids,
+                )
+                or {}
+            ).get("rows")
+            or 0
+        )
     except Exception as exc:
         logger.warning("Failed remapping evidence tag library paths: %s", exc)
 

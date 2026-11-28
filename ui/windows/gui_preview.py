@@ -2335,6 +2335,10 @@ class PreviewGuiMixin:
         )
         if not save_path:
             return
+        from ui.dialogs.export_outside_prompt import confirm_outside_library_export
+
+        if not confirm_outside_library_export(self, save_path, self.texts):
+            return
         remember_export_path(save_path)
         self._queue_preview_export(
             path,

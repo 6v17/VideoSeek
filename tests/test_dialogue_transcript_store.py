@@ -616,6 +616,50 @@ class DialogueTranscriptSqliteStoreTests(unittest.TestCase):
                 self.assertTrue(second["ok"])
                 self.assertEqual(load_dialogue_transcript("vid2")["segments"][0]["text"], "again")
 
+    def test_remap_uses_video_id_when_library_path_does_not_match(self):
+        from src.storage.dialogue_transcript_store import (
+            load_dialogue_transcript,
+            remap_transcript_library_roots,
+            save_dialogue_transcript,
+        )
+        from src.storage.video_identity import canonicalize_library_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = os.path.join(tmp, "data")
+            old_lib = os.path.join(tmp, "videos_old")
+            decoy = os.path.join(tmp, "decoy")
+            new_lib = os.path.join(tmp, "videos_new")
+            os.makedirs(data_dir, exist_ok=True)
+            os.makedirs(old_lib, exist_ok=True)
+            media = os.path.join(old_lib, "a.mp4")
+            with mock.patch(
+                "src.storage.dialogue_transcript_store.get_data_storage_paths",
+                return_value={"data_dir": data_dir},
+            ):
+                saved = save_dialogue_transcript(
+                    "vid_stale",
+                    [{"start": 1.0, "end": 2.0, "text": "hello", "language": "en"}],
+                    library_path=decoy,
+                    video_path=media,
+                )
+                self.assertTrue(saved["ok"])
+                old_key = canonicalize_library_path(old_lib)
+                result = remap_transcript_library_roots(
+                    {old_key: new_lib},
+                    video_ids_by_root={old_key: ["vid_stale"]},
+                )
+                self.assertGreaterEqual(result["rows"], 1)
+                loaded = load_dialogue_transcript("vid_stale")
+                self.assertEqual(
+                    loaded["library_path"],
+                    canonicalize_library_path(new_lib),
+                )
+                self.assertTrue(
+                    os.path.normcase(loaded["video_path"]).startswith(
+                        os.path.normcase(os.path.abspath(new_lib))
+                    )
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
