@@ -49,7 +49,10 @@ def lookup_indexed_video_id(video_path: str) -> str:
         for abs_path, video_id, _info in iter_indexed_video_entries(meta):
             if normalize_scope_path(abs_path) == target:
                 return str(video_id or "").strip()
-    except Exception:
+    except Exception as exc:
+        from src.app.logging_utils import note_swallowed
+
+        note_swallowed(exc, "src/services/search_scope.py:lookup_indexed_video_id")
         return ""
     return ""
 
