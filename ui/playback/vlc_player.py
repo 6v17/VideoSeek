@@ -15,11 +15,14 @@ def qt_alive(obj) -> bool:
         return False
     try:
         from shiboken6 import isValid
-    except Exception:
+    except ImportError:
         return True
     try:
         return bool(isValid(obj))
-    except Exception:
+    except Exception as exc:
+        from src.app.logging_utils import note_swallowed
+
+        note_swallowed(exc, "ui/playback/vlc_player.py:qt_alive")
         return False
 
 
