@@ -1459,8 +1459,6 @@ class PreviewDialogTests(unittest.TestCase):
     @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda *args: args[-1]())
     @patch("ui.playback.preview_dialog.VlcPreviewPlayer")
     def test_start_playback_skips_a_deleted_update_timer(self, mock_vlc_cls, _mock_timer):
-        from shiboken6 import delete
-
         parent = _make_preview_dialog_parent()
         player = MagicMock()
         player.play.return_value = True
@@ -1471,12 +1469,21 @@ class PreviewDialogTests(unittest.TestCase):
         mock_vlc_cls.return_value = player
 
         dialog = PreviewDialog(parent, "D:/videos/clip.mp4", 10.0, 16.0, {})
-        delete(dialog.chrome.update_timer)
         dialog._closing = False
         dialog._close_requested = False
-        dialog._start_playback()
-        delete(dialog.video_host)
-        dialog._start_playback()
+        timer = dialog.chrome.update_timer
+        host = dialog.video_host
+
+        def alive(obj, *, dead):
+            return obj not in dead
+
+        with patch("ui.playback.preview_dialog.qt_alive", side_effect=lambda obj: alive(obj, dead={timer})):
+            dialog._start_playback()
+        played = player.play.call_count
+        self.assertGreaterEqual(played, 1)
+        with patch("ui.playback.preview_dialog.qt_alive", side_effect=lambda obj: alive(obj, dead={host})):
+            dialog._start_playback()
+        self.assertEqual(player.play.call_count, played)
 
     @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda *args: args[-1]())
     @patch("ui.playback.preview_dialog.VlcPreviewPlayer")
