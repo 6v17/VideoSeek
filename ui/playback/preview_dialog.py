@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from src.app.logging_utils import get_logger
 from ui.playback.expanded_preview_chrome import ExpandedPreviewChrome
-from ui.playback.vlc_player import VlcPreviewPlayer
+from ui.playback.vlc_player import VlcPreviewPlayer, qt_alive
 
 logger = get_logger("preview_dialog")
 
@@ -217,6 +217,16 @@ class PreviewDialog(QDialog):
     def update_timer(self):
         return self.chrome.update_timer
 
+    def _stop_update_timer(self) -> None:
+        timer = getattr(getattr(self, "chrome", None), "update_timer", None)
+        if qt_alive(timer):
+            timer.stop()
+
+    def _start_update_timer(self) -> None:
+        timer = getattr(getattr(self, "chrome", None), "update_timer", None)
+        if qt_alive(timer):
+            timer.start()
+
     @property
     def _frame_export_thread(self):
         return self.chrome._frame_export_thread
@@ -381,7 +391,7 @@ class PreviewDialog(QDialog):
         self._detail_notice = None
         self._segment_line_override = None
         self._set_caption_text(caption_text)
-        self.update_timer.stop()
+        self._stop_update_timer()
         self._play_token += 1
         play_token = self._play_token
         # Soft reload: reuse the same player. Full dispose/recreate calls libvlc stop/release
@@ -434,7 +444,7 @@ class PreviewDialog(QDialog):
         except Exception as exc:
             logger.debug("Preview dialog playback telemetry start skipped: %s", exc)
         # Defer libvlc play() so the dialog can show/hide without freezing.
-        QTimer.singleShot(50, lambda token=play_token: self._start_playback_if(token))
+        QTimer.singleShot(50, self, lambda token=play_token: self._start_playback_if(token))
 
     def shutdown_player(self, fast=False):
         self._begin_close()
@@ -469,7 +479,7 @@ class PreviewDialog(QDialog):
         self._close_requested = True
         self._play_token += 1  # cancel any deferred play()
         self._cancel_prepare_worker()
-        self.update_timer.stop()
+        self._stop_update_timer()
         self.play_button.setEnabled(False)
         self.slider.setEnabled(False)
         self.set_start_button.setEnabled(False)
@@ -562,9 +572,11 @@ class PreviewDialog(QDialog):
         self._start_playback()
 
     def _start_playback(self):
-        if self._closing or self._close_requested:
+        if self._closing or self._close_requested or not qt_alive(self):
             return
-        self.update_timer.stop()
+        self._stop_update_timer()
+        if not qt_alive(getattr(self, "video_host", None)):
+            return
         player = self._ensure_player()
         from src.media.export_clip import get_seekable_preview_proxy_if_ready
 
@@ -592,7 +604,7 @@ class PreviewDialog(QDialog):
 
         self._playback_ready = True
         self._detail_error = None
-        self.update_timer.start()
+        self._start_update_timer()
         self._update_segment_ui()
         self._sync_ui()
 

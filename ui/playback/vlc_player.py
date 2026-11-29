@@ -9,6 +9,20 @@ from src.utils import get_resource_path
 logger = get_logger("vlc_player")
 
 
+def qt_alive(obj) -> bool:
+    """False once Qt has deleted the C++ object behind a Python wrapper."""
+    if obj is None:
+        return False
+    try:
+        from shiboken6 import isValid
+    except Exception:
+        return True
+    try:
+        return bool(isValid(obj))
+    except Exception:
+        return False
+
+
 def _log_vlc_warning(action: str, exc: BaseException | None = None) -> None:
     if exc is not None:
         logger.warning("VLC %s failed: %s", action, exc, exc_info=True)
@@ -836,7 +850,7 @@ class VlcPreviewPlayer:
 
     def _host_output_ready(self) -> bool:
         host = self.host_widget
-        if host is None:
+        if not qt_alive(host):
             return False
         try:
             visible = host.isVisible()
@@ -856,6 +870,9 @@ class VlcPreviewPlayer:
 
     def _bind_output_window(self):
         if self._player is None or self._released:
+            return
+        if not qt_alive(self.host_widget):
+            self._bind_retry_left = 0
             return
         if not self._host_output_ready():
             left = int(getattr(self, "_bind_retry_left", 0) or 0)

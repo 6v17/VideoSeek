@@ -1394,7 +1394,7 @@ class PreviewDialogTests(unittest.TestCase):
         self.assertTrue(chrome.add_to_shot_list_button.isEnabled())
         self.assertFalse(chrome.export_button.isEnabled())
 
-    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda _ms, fn: fn())
+    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda *args: args[-1]())
     @patch("ui.playback.preview_dialog.VlcPreviewPlayer")
     def test_slider_release_uses_known_duration_when_vlc_length_is_unavailable(self, mock_vlc_cls, _mock_timer):
         parent = _make_preview_dialog_parent()
@@ -1413,7 +1413,7 @@ class PreviewDialogTests(unittest.TestCase):
 
         player.set_time.assert_called_once_with(60000, unlock=True)
 
-    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda _ms, fn: fn())
+    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda *args: args[-1]())
     @patch("ui.playback.preview_dialog.VlcPreviewPlayer")
     def test_sync_ui_holds_pending_seek_position_during_zero_time_flash(self, mock_vlc_cls, _mock_timer):
         parent = _make_preview_dialog_parent()
@@ -1432,7 +1432,7 @@ class PreviewDialogTests(unittest.TestCase):
 
         self.assertEqual(dialog.slider.value(), int((8000 / 120000) * 1000))
 
-    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda _ms, fn: fn())
+    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda *args: args[-1]())
     @patch("ui.playback.preview_dialog.VlcPreviewPlayer")
     def test_load_preview_reuses_player_without_full_teardown(self, mock_vlc_cls, _mock_timer):
         parent = _make_preview_dialog_parent()
@@ -1456,7 +1456,29 @@ class PreviewDialogTests(unittest.TestCase):
         self.assertEqual(mock_vlc_cls.call_count, 1)
         player.suspend.assert_called()
 
-    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda _ms, fn: fn())
+    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda *args: args[-1]())
+    @patch("ui.playback.preview_dialog.VlcPreviewPlayer")
+    def test_start_playback_skips_a_deleted_update_timer(self, mock_vlc_cls, _mock_timer):
+        from shiboken6 import delete
+
+        parent = _make_preview_dialog_parent()
+        player = MagicMock()
+        player.play.return_value = True
+        player.get_length.return_value = 120000
+        player.get_time.return_value = 0
+        player.is_playing.return_value = False
+        player.is_available.return_value = True
+        mock_vlc_cls.return_value = player
+
+        dialog = PreviewDialog(parent, "D:/videos/clip.mp4", 10.0, 16.0, {})
+        delete(dialog.chrome.update_timer)
+        dialog._closing = False
+        dialog._close_requested = False
+        dialog._start_playback()
+        delete(dialog.video_host)
+        dialog._start_playback()
+
+    @patch("ui.playback.preview_dialog.QTimer.singleShot", side_effect=lambda *args: args[-1]())
     @patch("ui.playback.preview_dialog.VlcPreviewPlayer")
     def test_exit_fullscreen_restores_the_window_height(self, mock_vlc_cls, _mock_timer):
         parent = _make_preview_dialog_parent()
