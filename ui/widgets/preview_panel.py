@@ -93,7 +93,9 @@ class PreviewPanel(VSCard):
         self.preview_host = PreviewHostFrame()
         # Flat well. The video window fills it; a second bordered frame reads as a nested player.
         self.preview_host.setObjectName("PreviewHost")
-        self.preview_host.setMinimumHeight(preview_host_min_height(viewport_height=self._layout_viewport()))
+        # The window is still the Qt default height here. A min from that number
+        # is 160, then the first real layout jumps it to 200–240.
+        self.preview_host.setMinimumHeight(0)
         self.preview_host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.preview_host_layout = QVBoxLayout(self.preview_host)
         self.preview_host_layout.setContentsMargins(0, 0, 0, 0)
@@ -186,6 +188,11 @@ class PreviewPanel(VSCard):
         control_h = max(88, self.expanded_chrome.sizeHint().height())
         self.expanded_chrome.setMinimumHeight(control_h)
         self.expanded_chrome.setMaximumHeight(control_h)
+        if not self.isVisible() or self.height() < 80:
+            self.preview_host.setMinimumHeight(0)
+            self.preview_host.setMaximumHeight(16777215)
+            self._host_aspect_height = 0
+            return
         width = self.preview_host.width()
         if width < 80:
             width = max(160, self.width() - 28)
@@ -273,15 +280,29 @@ class PreviewPanel(VSCard):
         else:
             self._apply_normal_geometry(vh)
 
+    def _window_visible(self) -> bool:
+        window = self.window()
+        try:
+            return window is not None and bool(window.isVisible())
+        except RuntimeError:
+            return False
+
     def _apply_normal_geometry(self, viewport_height: int | None = None):
-        vh = self._layout_viewport() if viewport_height is None else viewport_height
+        measured = viewport_height is not None or self._window_visible()
+        vh = viewport_height if viewport_height is not None else (self._layout_viewport() if measured else None)
         self._panel_height = compare_row_card_height()
-        self.preview_host.setMinimumHeight(preview_host_min_height(viewport_height=vh))
+        if measured:
+            self.preview_host.setMinimumHeight(preview_host_min_height(viewport_height=vh))
+        else:
+            self.preview_host.setMinimumHeight(0)
         self.preview_host.setMaximumHeight(16777215)
         self._host_aspect_height = 0
         self.detail_wrap.hide()
         # Min shrinks on short windows; sizeHint still prefers _panel_height via parent splitter.
-        self.setMinimumHeight(compare_row_min_height(viewport_height=vh))
+        if measured:
+            self.setMinimumHeight(compare_row_min_height(viewport_height=vh))
+        else:
+            self.setMinimumHeight(0)
         self.setMaximumHeight(16777215)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 

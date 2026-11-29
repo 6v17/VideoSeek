@@ -5,6 +5,8 @@ import unittest
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QSizePolicy, QWidget
 
 from ui.widgets.components import NavigationSidebar, SearchPage
+from ui.widgets.layout import preview_host_min_height
+from ui.widgets.preview_panel import PreviewPanel
 
 
 class _Vis:
@@ -212,6 +214,21 @@ class SearchBrowseLayoutTests(unittest.TestCase):
         finally:
             page.hide()
             self._app.setStyleSheet(previous)
+
+    def test_preview_host_min_waits_for_a_real_viewport(self):
+        panel = PreviewPanel()
+        self.assertEqual(panel.preview_host.minimumHeight(), 0)
+        panel.set_docked(True)
+        self.assertEqual(panel.preview_host.minimumHeight(), 0)
+        self.assertGreater(panel.preview_host.maximumHeight(), 10000)
+        panel.set_docked(False)
+        self.assertEqual(panel.preview_host.minimumHeight(), 0)
+        panel.apply_viewport_budget(860)
+        self.assertEqual(
+            panel.preview_host.minimumHeight(),
+            preview_host_min_height(viewport_height=860),
+        )
+        self.assertGreater(panel.preview_host.minimumHeight(), 160)
 
     def test_yielded_preview_column_stays_collapsed(self):
         page = SearchPage()
