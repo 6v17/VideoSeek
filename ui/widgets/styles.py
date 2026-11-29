@@ -2602,15 +2602,33 @@ QFrame#Card, #DialogCard {
     border: none;
     border-top: 1px solid __LINE__;
 }
+QDialog #PrimaryButton,
+QDialog #GhostButton,
+QDialog #DangerGhostButton,
+QDialog #SuccessGhostButton,
+QDialog #AccentGhostButton,
 #DialogFooter #PrimaryButton,
 #DialogFooter #GhostButton,
 #DialogFooter #DangerGhostButton,
 #DialogFooter #SuccessGhostButton,
 #DialogFooter #AccentGhostButton,
 #DialogFooter #NeutralToolButton {
-    min-height: 34px;
-    padding: __SPACE_2__ __SPACE_4__;
+    min-height: __H_BUTTON__;
+    padding: 0 __SPACE_3__;
     border-radius: __RADIUS_MD__;
+}
+QDialog #PrimaryButton:pressed,
+QDialog #GhostButton:pressed,
+QDialog #DangerGhostButton:pressed,
+QDialog #SuccessGhostButton:pressed,
+QDialog #AccentGhostButton:pressed,
+#DialogFooter #PrimaryButton:pressed,
+#DialogFooter #GhostButton:pressed,
+#DialogFooter #DangerGhostButton:pressed,
+#DialogFooter #SuccessGhostButton:pressed,
+#DialogFooter #AccentGhostButton:pressed,
+#DialogFooter #NeutralToolButton:pressed {
+    padding: 0 __SPACE_3__;
 }
 #ToolbarCard, #DetailsCard, #StatusCard, #PreviewCard {
     background: __FIELD__;

@@ -101,7 +101,6 @@ class NoticeDialog(QDialog):
         if has_update and download_url:
             download_button = QPushButton(texts["download_latest"])
             set_button_role(download_button, "AccentGhostButton", chrome="update")
-            download_button.setFixedHeight(36)
             download_button.setCursor(Qt.CursorShape.PointingHandCursor)
             download_button.clicked.connect(lambda: webbrowser.open(download_url))
             button_row.addWidget(download_button, 0)
@@ -109,8 +108,6 @@ class NoticeDialog(QDialog):
 
         close_button = QPushButton(texts["close"])
         close_button.setObjectName("PrimaryButton")
-        close_button.setFixedHeight(36)
-        close_button.setFixedWidth(96)
         close_button.clicked.connect(self.accept)
         button_row.addWidget(close_button, 0)
 

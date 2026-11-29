@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -40,17 +40,27 @@ class _SettingsStatusLabel(QLabel):
         super().__init__(parent)
         self.setObjectName("SettingsActionStatus")
         self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(22)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setWordWrap(False)
         self.setMinimumWidth(0)
         self._full = ""
         self.hide()
 
+    def _line_height(self) -> int:
+        # Match the save button. A fixed 22px clips the glyphs once the font scales up.
+        return max(self.fontMetrics().height() + 4, int(COMPONENT_SIZES["text_button_height"]))
+
     def sizeHint(self) -> QSize:  # noqa: N802 — Qt API
-        return QSize(160, 22)
+        return QSize(160, self._line_height())
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt API
-        return QSize(0, 22)
+        return QSize(0, self._line_height())
+
+    def changeEvent(self, event) -> None:  # noqa: N802 — Qt API
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self.updateGeometry()
+            self._elide()
 
     def setText(self, text: str) -> None:  # noqa: N802 — Qt API
         self._full = str(text or "")

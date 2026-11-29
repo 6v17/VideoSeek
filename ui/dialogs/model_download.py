@@ -241,8 +241,9 @@ class ModelDownloadDialog(QDialog):
         self.go_download_button.setObjectName("GhostButton")
         self.go_download_button.setCursor(Qt.PointingHandCursor)
         self.go_download_button.setMinimumHeight(36)
-        download_row.addWidget(self.go_github_download_button, 1)
-        download_row.addWidget(self.go_download_button, 1)
+        download_row.addStretch(1)
+        download_row.addWidget(self.go_github_download_button, 0)
+        download_row.addWidget(self.go_download_button, 0)
 
         self.pending_section = QFrame(self._card)
         self.pending_section.setObjectName("ModelPendingPanel")
@@ -293,13 +294,12 @@ class ModelDownloadDialog(QDialog):
         action_row.setSpacing(8)
         self.import_button = QPushButton()
         self.import_button.setObjectName("PrimaryButton")
-        self.import_button.setMinimumHeight(40)
         self.done_button = QPushButton(self.texts["model_ready_action"])
         self.done_button.setObjectName("PrimaryButton")
-        self.done_button.setMinimumHeight(40)
         self.done_button.hide()
-        action_row.addWidget(self.import_button, 1)
-        action_row.addWidget(self.done_button, 1)
+        action_row.addStretch(1)
+        action_row.addWidget(self.import_button, 0)
+        action_row.addWidget(self.done_button, 0)
 
         # Compatibility aliases for older chrome helpers.
         self.body_label = QLabel(self)

@@ -65,7 +65,6 @@ class DonateDialog(QDialog):
 
         close_button = QPushButton(texts["close"])
         close_button.setObjectName("PrimaryButton")
-        close_button.setFixedHeight(40)
         close_button.clicked.connect(self.accept)
 
         inner.addWidget(title)
@@ -77,7 +76,6 @@ class DonateDialog(QDialog):
         if self._github_url:
             github_button = QPushButton(texts.get("donate_github", "GitHub"))
             github_button.setObjectName("GhostButton")
-            github_button.setFixedHeight(40)
             github_button.clicked.connect(lambda: open_html_link(self._github_url))
             button_row.addWidget(github_button)
         button_row.addWidget(close_button)

@@ -93,7 +93,6 @@ class AboutDialog(QDialog):
 
         close_button = QPushButton(texts["close"])
         close_button.setObjectName("PrimaryButton")
-        close_button.setFixedHeight(40)
         close_button.clicked.connect(self.accept)
 
         inner.addWidget(title)
