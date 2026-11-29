@@ -304,8 +304,11 @@ class ShotListDialog(VSDialogShell):
         item = self._selected_item()
         if item is None or self.on_preview is None:
             return
-        self.on_preview(item.video_path, item.start_sec, item.end_sec)
+        path, start, end = item.video_path, item.start_sec, item.end_sec
+        # The basket is modal. Playback while it is still up opens a floating
+        # window behind the dialog, so the click looks like it did nothing.
         self.accept()
+        self.on_preview(path, start, end)
 
     def _locate_selected(self) -> None:
         item = self._selected_item()
