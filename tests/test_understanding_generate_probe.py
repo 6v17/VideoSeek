@@ -13,9 +13,10 @@ from PySide6.QtWidgets import QApplication
 
 from ui.widgets.understanding_services_panel import UnderstandingServicesPanel
 from ui.windows.gui_understanding import UnderstandingGuiMixin
+from ui.windows.gui_understanding_settings import UnderstandingSettingsMixin
 
 
-class _GenerateHost(UnderstandingGuiMixin):
+class _GenerateHost(UnderstandingSettingsMixin, UnderstandingGuiMixin):
     def __init__(self):
         self.texts = {
             "feature_understanding": "Understanding",
@@ -36,7 +37,7 @@ class _GenerateHost(UnderstandingGuiMixin):
     def _ensure_startup_migration_idle(self, _feature):
         return True
 
-    def _fetch_understanding_resource_status(self, *, probe_remote=False, install_bootstrap=False, use_cache=True):
+    def fetch_understanding_resource_status(self, *, probe_remote=False, install_bootstrap=False, use_cache=True):
         self._fetch_calls.append(
             {"probe_remote": probe_remote, "install_bootstrap": install_bootstrap, "use_cache": use_cache}
         )
@@ -51,8 +52,11 @@ class _GenerateHost(UnderstandingGuiMixin):
     def show_error_dialog(self, *_args, **_kwargs):
         return None
 
-    def _selected_understanding_video_id(self):
+    def selected_understanding_video_id(self):
         return ""
+
+    def selected_understanding_target_lib(self):
+        return None
 
 
 class UnderstandingGenerateProbeTests(unittest.TestCase):
@@ -62,7 +66,7 @@ class UnderstandingGenerateProbeTests(unittest.TestCase):
 
     def test_generate_uses_local_status_without_remote_probe(self):
         host = _GenerateHost()
-        with patch("ui.windows.gui_understanding.get_understanding_resource_status") as probe:
+        with patch("ui.windows.gui_understanding_timeline.get_understanding_resource_status") as probe:
             host.start_generate_understanding_evidence()
             probe.assert_not_called()
         self.assertEqual(len(host._fetch_calls), 1)
@@ -71,7 +75,7 @@ class UnderstandingGenerateProbeTests(unittest.TestCase):
 
     def test_batch_uses_local_status_without_remote_probe(self):
         host = _GenerateHost()
-        with patch("ui.windows.gui_understanding.get_understanding_resource_status") as probe:
+        with patch("ui.windows.gui_understanding_timeline.get_understanding_resource_status") as probe:
             host.start_generate_understanding_batch()
             probe.assert_not_called()
         self.assertEqual(len(host._fetch_calls), 1)

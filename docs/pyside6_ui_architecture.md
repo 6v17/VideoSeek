@@ -108,7 +108,7 @@
 ### 6.2 处理进度
 
 - **索引更新**：`IndexingController` → `IndexUpdateWorker` 的进度信号 → **`LibraryPage`** 的 **`QProgressBar`** 与状态 **`QLabel`**。
-- **理解笔录生成**：`UnderstandingController` → `UnderstandingVideoWorker` / `UnderstandingWorker` → **`UnderstandingEvidencePage`** 进度条与 chunk 时间轴（`gui_understanding.py`）；画面描述经 **描述服务**（`remote_vlm`，LM Studio / Ollama 等 OpenAI 兼容 API）。
+- **理解笔录生成**：`UnderstandingController` → `UnderstandingVideoWorker` / `UnderstandingWorker` → **`UnderstandingEvidencePage`** 进度条在 `gui_understanding.py`，chunk 时间轴在 `gui_understanding_timeline.py`；画面描述经 **描述服务**（`remote_vlm`，LM Studio / Ollama 等 OpenAI 兼容 API）。
 - **段预览播放**：时间轴 **双击** → `open_segment_preview_dialog()`（`gui_preview.py`）→ **`PreviewDialog`** + VLC，播放 chunk 的 `[start_sec, end_sec]`。
 - **首次资源下载**：`ResourceDownloadWorker` 等，多通过对话框或状态文案反馈。
 
@@ -159,7 +159,10 @@
 | `ui/views/table_views.py` | 结果表/库列表等填充与行内控件组装 |
 | `ui/controllers/search_controller.py` | 搜索与缩略图线程衔接 |
 | `ui/controllers/understanding_controller.py` | 理解笔录生成与取消 |
-| `ui/windows/gui_understanding.py` | 理解页逻辑、时间轴、导出 JSON、段预览入口 |
+| `ui/windows/gui_understanding_settings.py` | 理解页的模式、描述服务、提示词和连通测试 |
+| `ui/windows/gui_understanding_timeline.py` | 理解页当前视频的时间线和画面 |
+| `ui/windows/gui_understanding.py` | 理解证据的生成任务 |
+| `ui/windows/gui_understanding_dialogue.py` | 理解页对白、导出和证据详情 |
 | `ui/windows/gui_preview.py` | 内嵌预览、`PreviewDialog`、`open_segment_preview_dialog` |
 | `ui/windows/gui_preview_surface.py` | 停靠预览的原生视频窗口 |
 | `ui/windows/gui_sidebar.py` | 侧栏收起和顶栏上的恢复按钮 |
@@ -245,7 +248,7 @@
 - 顶栏放全局动作：主题、GitHub、帮助。侧栏底部只放赞助、B站、QQ。
 - 浅色底三层：内容 `#f7f7f7`、侧栏 `#f3f3f3`、卡片白。
 - 中英文文案成对改。没有调用方的隐藏控件删掉。
-- 一个 mixin 文件只做一件能用一句话说清的事。一句话装不满的文件收回去，不按单个方法再拆。搜索停在三块：发起搜索（`gui_search_actions.py`）、搜索栏和结果区怎么显示（`gui_search_panel_state.py`）、搜索范围（`gui_search_scope.py`）。设置停在加载保存、路径搬家、团队、采样、本机 Agent。资料库索引停在三块：库管理（`gui_library.py`）、索引任务（`gui_library_indexing.py`）、失败处理（`gui_library_index_issues.py`）。`gui_understanding.py` 先留着；真要改、而且这一改超过一百行时，再按那一块的职责切开。
+- 一个 mixin 文件只做一件能用一句话说清的事。一句话装不满的文件收回去，不按单个方法再拆。搜索停在三块：发起搜索（`gui_search_actions.py`）、搜索栏和结果区怎么显示（`gui_search_panel_state.py`）、搜索范围（`gui_search_scope.py`）。设置停在加载保存、路径搬家、团队、采样、本机 Agent。资料库索引停在三块：库管理（`gui_library.py`）、索引任务（`gui_library_indexing.py`）、失败处理（`gui_library_index_issues.py`）。理解页停在六块：服务设置（`gui_understanding_settings.py`）、时间线（`gui_understanding_timeline.py`）、生成任务（`gui_understanding.py`）、对白和证据（`gui_understanding_dialogue.py`）、语音（`gui_understanding_asr.py`）、文稿（`gui_understanding_llm.py`）。
 
 找方法先看文件名，不要在全部 mixin 里搜：
 
@@ -280,7 +283,10 @@
 | 窗口字段、首次显示 | `gui_startup_finish.py` |
 | 主题和语言 | `gui_theme_language.py` |
 | 托盘 | `gui_tray.py` |
-| 理解页 | `gui_understanding.py` |
+| 理解页服务设置 | `gui_understanding_settings.py` |
+| 理解页时间线 | `gui_understanding_timeline.py` |
+| 理解页生成任务 | `gui_understanding.py` |
+| 理解页对白和证据 | `gui_understanding_dialogue.py` |
 | 理解页语音 | `gui_understanding_asr.py` |
 | 理解页文稿 | `gui_understanding_llm.py` |
 | 跨页状态 | `gui_ui_state.py` |

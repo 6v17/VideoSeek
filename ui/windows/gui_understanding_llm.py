@@ -339,7 +339,7 @@ class UnderstandingLlmGuiMixin:
             return
         if not isinstance(start_from, str):
             start_from = "plan"
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             self.show_info_dialog(
                 self.texts.get("warning_title", "Warning"),
@@ -419,14 +419,14 @@ class UnderstandingLlmGuiMixin:
             "captions": "understanding_export_recap_captions",
         }.get(start_from, "understanding_export_recap_planning")
         page.lbl_status.setText(self.texts.get(start_status, "Generating recap…"))
-        self._sync_recap_export_button(running=True)
+        self.sync_recap_export_button(running=True)
         if hasattr(self, "_sync_asr_extract_button"):
             self._sync_asr_extract_button()
         from contextlib import nullcontext
 
         freeze_cm = (
-            self._freeze_understanding_page_scroll()
-            if hasattr(self, "_freeze_understanding_page_scroll")
+            self.freeze_understanding_page_scroll()
+            if hasattr(self, "freeze_understanding_page_scroll")
             else nullcontext()
         )
         with freeze_cm:
@@ -508,7 +508,7 @@ class UnderstandingLlmGuiMixin:
             ) is None:
                 active_page.btn_stop.setEnabled(False)
                 active_page.btn_stop.setVisible(False)
-            self._sync_recap_export_button(running=False)
+            self.sync_recap_export_button(running=False)
             if hasattr(self, "_sync_asr_extract_button"):
                 self._sync_asr_extract_button()
             if hasattr(self, "_sync_tray_stop_action"):
@@ -558,9 +558,9 @@ class UnderstandingLlmGuiMixin:
                             "Recap failed.",
                         )
                     )
-            self._sync_recap_export_button(running=False)
-            if hasattr(self, "_refresh_recap_review_panel"):
-                self._refresh_recap_review_panel()
+            self.sync_recap_export_button(running=False)
+            if hasattr(self, "refresh_recap_review_panel"):
+                self.refresh_recap_review_panel()
             return
         result = dict(payload or {})
         stage = str(result.get("stage") or "")
@@ -625,11 +625,11 @@ class UnderstandingLlmGuiMixin:
             message,
             kind="warning" if has_warnings else "success",
         )
-        self._sync_recap_export_button()
+        self.sync_recap_export_button()
         if stage == "plan" and not result.get("cuts_path"):
             self.edit_current_recap_beats()
         else:
-            self._refresh_recap_review_panel()
+            self.refresh_recap_review_panel()
 
     def _load_recap_beats_for_ui(self, video_path: str, *, video_id: str = ""):
         """Load beats sidecar; surface corrupt files instead of treating them as missing."""
@@ -673,7 +673,7 @@ class UnderstandingLlmGuiMixin:
         if not video_path:
             return 0
         saved = self._load_recap_beats_for_ui(
-            video_path, video_id=self._selected_understanding_video_id()
+            video_path, video_id=self.selected_understanding_video_id()
         ) or {}
         return len(list(saved.get("beats") or []))
 
@@ -683,7 +683,7 @@ class UnderstandingLlmGuiMixin:
         from src.services.understanding_service import load_evidence_bundle
         from ui.dialogs.recap_beats import RecapBeatsDialog
 
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         video_path = self._current_recap_video_path()
         if not video_id or not video_path:
             self.show_info_dialog(
@@ -756,13 +756,13 @@ class UnderstandingLlmGuiMixin:
             "Saved {count} beats.",
         ).format(count=count)
         self.understanding_page.lbl_status.setText(f"{message} {written.name}")
-        self._sync_recap_export_button()
+        self.sync_recap_export_button()
 
     def _current_recap_video_path(self) -> str:
         from src.services.understanding_resource_service import UNDERSTANDING_MODE_MOTION
         from src.services.understanding_service import load_evidence_bundle, resolve_current_media_path
 
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             return ""
         evidence = load_evidence_bundle(video_id, config=load_config(), mode=UNDERSTANDING_MODE_MOTION) or {}
@@ -774,7 +774,7 @@ class UnderstandingLlmGuiMixin:
         if not video_path:
             return None
         return self._load_recap_cuts_for_ui(
-            video_path, video_id=self._selected_understanding_video_id()
+            video_path, video_id=self.selected_understanding_video_id()
         )
 
     def _recap_review_scroll_bars(self):
@@ -803,7 +803,7 @@ class UnderstandingLlmGuiMixin:
 
         from PySide6.QtCore import QTimer
 
-        freeze = getattr(self, "_freeze_understanding_page_scroll", None)
+        freeze = getattr(self, "freeze_understanding_page_scroll", None)
         page_cm = freeze() if callable(freeze) else nullcontext()
         vpos, hpos = self._capture_recap_review_scroll()
         with page_cm:
@@ -811,7 +811,7 @@ class UnderstandingLlmGuiMixin:
             self._restore_recap_review_scroll(vpos, hpos)
             QTimer.singleShot(0, lambda: self._restore_recap_review_scroll(vpos, hpos))
 
-    def _refresh_recap_review_panel(self) -> None:
+    def refresh_recap_review_panel(self) -> None:
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QTreeWidgetItem
 
@@ -861,7 +861,7 @@ class UnderstandingLlmGuiMixin:
         video_path = self._current_recap_video_path()
         beats_payload = (
             self._load_recap_beats_for_ui(
-                video_path, video_id=self._selected_understanding_video_id()
+                video_path, video_id=self.selected_understanding_video_id()
             )
             or {}
         )
@@ -1199,7 +1199,7 @@ class UnderstandingLlmGuiMixin:
                 video_path,
                 indices,
                 str(dialog.result_vo() or ""),
-                video_id=self._selected_understanding_video_id(),
+                video_id=self.selected_understanding_video_id(),
             )
         except Exception as exc:
             from src.app.logging_utils import note_swallowed
@@ -1211,7 +1211,7 @@ class UnderstandingLlmGuiMixin:
             return
         self._stable_recap_review_mutation(
             lambda: (
-                self._refresh_recap_review_panel(),
+                self.refresh_recap_review_panel(),
                 self._select_recap_review_unit(unit_index),
             )
         )
@@ -1250,7 +1250,7 @@ class UnderstandingLlmGuiMixin:
                 indices,
                 from_offset,
                 to_offset,
-                video_id=self._selected_understanding_video_id(),
+                video_id=self.selected_understanding_video_id(),
             )
         except Exception as exc:
             from src.app.logging_utils import note_swallowed
@@ -1265,7 +1265,7 @@ class UnderstandingLlmGuiMixin:
             return
         self._stable_recap_review_mutation(
             lambda: (
-                self._refresh_recap_review_panel(),
+                self.refresh_recap_review_panel(),
                 self._select_recap_review_unit(unit_index, offset=to_offset),
             )
         )
@@ -1304,7 +1304,7 @@ class UnderstandingLlmGuiMixin:
                     video_path,
                     indices,
                     offset,
-                    video_id=self._selected_understanding_video_id(),
+                    video_id=self.selected_understanding_video_id(),
                 )
             except Exception as exc:
                 from src.app.logging_utils import note_swallowed
@@ -1319,7 +1319,7 @@ class UnderstandingLlmGuiMixin:
                 return
             self._stable_recap_review_mutation(
                 lambda: (
-                    self._refresh_recap_review_panel(),
+                    self.refresh_recap_review_panel(),
                     self._select_recap_review_unit(unit_index),
                 )
             )
@@ -1345,7 +1345,7 @@ class UnderstandingLlmGuiMixin:
                 delete_recap_vo_unit(
                     video_path,
                     indices,
-                    video_id=self._selected_understanding_video_id(),
+                    video_id=self.selected_understanding_video_id(),
                 )
             except Exception as exc:
                 from src.app.logging_utils import note_swallowed
@@ -1358,7 +1358,7 @@ class UnderstandingLlmGuiMixin:
                     exc,
                 )
                 return
-            self._stable_recap_review_mutation(lambda: self._refresh_recap_review_panel())
+            self._stable_recap_review_mutation(lambda: self.refresh_recap_review_panel())
             message = self.texts.get(
                 "understanding_recap_review_delete_unit_saved",
                 "Deleted narration unit {index}.",
@@ -1391,16 +1391,16 @@ class UnderstandingLlmGuiMixin:
             )
             return
 
-        chunks = list(getattr(self, "_understanding_index_chunks", []) or [])
+        chunks = list(getattr(self, "understanding_index_chunks", []) or [])
         if not chunks:
             try:
                 from src.app.config import load_config
                 from src.services.indexing_service import load_video_chunks_by_id
 
-                video_id = self._selected_understanding_video_id()
+                video_id = self.selected_understanding_video_id()
                 if video_id:
                     chunks = list(load_video_chunks_by_id(video_id, load_config()) or [])
-                    self._understanding_index_chunks = list(chunks)
+                    self.understanding_index_chunks = list(chunks)
             except Exception as exc:
                 from src.app.logging_utils import note_swallowed
 
@@ -1520,7 +1520,7 @@ class UnderstandingLlmGuiMixin:
             "src_in": start,
             "src_out": end,
             "after_offset": after_offset,
-            "video_id": self._selected_understanding_video_id(),
+            "video_id": self.selected_understanding_video_id(),
         }
         if chunk_index is not None:
             kwargs["chunk_index"] = int(chunk_index)
@@ -1539,7 +1539,7 @@ class UnderstandingLlmGuiMixin:
             return
         self._stable_recap_review_mutation(
             lambda: (
-                self._refresh_recap_review_panel(),
+                self.refresh_recap_review_panel(),
                 self._select_recap_review_unit(unit_index, offset=(after_offset or 0) + 1),
             )
         )
@@ -1620,12 +1620,12 @@ class UnderstandingLlmGuiMixin:
                 page.recap_progress_status.set_status_text(running_text)
             page.btn_stop.setVisible(True)
             page.btn_stop.setEnabled(True)
-        self._sync_recap_export_button(running=True)
+        self.sync_recap_export_button(running=True)
         self._sync_recap_review_rewrite_button()
         worker = RecapClipCaptionWorker(
             video_path,
             clip_index,
-            video_id=self._selected_understanding_video_id(),
+            video_id=self.selected_understanding_video_id(),
             system_prompt=caption_prompt,
             parent=self,
         )
@@ -1643,7 +1643,7 @@ class UnderstandingLlmGuiMixin:
                 ):
                     page.btn_stop.setEnabled(False)
                     page.btn_stop.setVisible(False)
-            self._sync_recap_export_button(running=False)
+            self.sync_recap_export_button(running=False)
             self._sync_recap_review_rewrite_button()
             try:
                 active_worker.deleteLater()
@@ -1687,7 +1687,7 @@ class UnderstandingLlmGuiMixin:
             return
         result = dict(payload or {})
         clip_index = int(result.get("clip_index") or 0)
-        self._refresh_recap_review_panel()
+        self.refresh_recap_review_panel()
         message = self.texts.get(
             "understanding_recap_review_rewrite_done",
             "Rewrote VO on shot {index}.",
@@ -1723,7 +1723,7 @@ class UnderstandingLlmGuiMixin:
             ).format(beat=beat_id),
         ):
             return
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         video_path = self._current_recap_video_path()
         if not video_id or not video_path:
             self.show_info_dialog(
@@ -1754,7 +1754,7 @@ class UnderstandingLlmGuiMixin:
                 page.recap_progress_status.set_status_text(running_text)
             page.btn_stop.setVisible(True)
             page.btn_stop.setEnabled(True)
-        self._sync_recap_export_button(running=True)
+        self.sync_recap_export_button(running=True)
         self._sync_recap_review_rewrite_button()
         worker = RecapRematchBeatWorker(
             video_id,
@@ -1778,7 +1778,7 @@ class UnderstandingLlmGuiMixin:
                 ):
                     page.btn_stop.setEnabled(False)
                     page.btn_stop.setVisible(False)
-            self._sync_recap_export_button(running=False)
+            self.sync_recap_export_button(running=False)
             self._sync_recap_review_rewrite_button()
             try:
                 active_worker.deleteLater()
@@ -1823,7 +1823,7 @@ class UnderstandingLlmGuiMixin:
         result = dict(payload or {})
         beat_id = int(result.get("beat_id") or 0)
         count = int(result.get("beat_clip_count") or result.get("clip_count") or 0)
-        self._refresh_recap_review_panel()
+        self.refresh_recap_review_panel()
         message = self.texts.get(
             "understanding_recap_review_rematch_done",
             "Rematched beat #{beat} ({count} shots).",
@@ -1862,7 +1862,7 @@ class UnderstandingLlmGuiMixin:
             ).format(count=len(weak_ids), limit=limit),
         ):
             return
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         video_path = self._current_recap_video_path()
         if not video_id or not video_path:
             self.show_info_dialog(
@@ -1893,7 +1893,7 @@ class UnderstandingLlmGuiMixin:
                 page.recap_progress_status.set_status_text(running_text)
             page.btn_stop.setVisible(True)
             page.btn_stop.setEnabled(True)
-        self._sync_recap_export_button(running=True)
+        self.sync_recap_export_button(running=True)
         self._sync_recap_review_rewrite_button()
         worker = RecapRematchWeakBeatsWorker(
             video_id,
@@ -1917,7 +1917,7 @@ class UnderstandingLlmGuiMixin:
                 ):
                     page.btn_stop.setEnabled(False)
                     page.btn_stop.setVisible(False)
-            self._sync_recap_export_button(running=False)
+            self.sync_recap_export_button(running=False)
             self._sync_recap_review_rewrite_button()
             try:
                 active_worker.deleteLater()
@@ -1963,7 +1963,7 @@ class UnderstandingLlmGuiMixin:
         done = len(list(result.get("beat_ids") or []))
         remain = len(list(result.get("remaining_weak") or []))
         failed = len(list(result.get("failed") or []))
-        self._refresh_recap_review_panel()
+        self.refresh_recap_review_panel()
         message = self.texts.get(
             "understanding_recap_review_rematch_weak_done",
             "Rematched {done} weak beats; still weak {remain}; failed {failed}.",
@@ -1980,7 +1980,7 @@ class UnderstandingLlmGuiMixin:
         page = getattr(self, "understanding_page", None)
         if page is None or item is None:
             return
-        freeze = getattr(self, "_freeze_understanding_page_scroll", None)
+        freeze = getattr(self, "freeze_understanding_page_scroll", None)
         if freeze is not None:
             with freeze():
                 self._update_recap_review_detail_from_item(item)
@@ -2172,7 +2172,7 @@ class UnderstandingLlmGuiMixin:
         from src.services.understanding_service import resolve_current_media_path
 
         video_path = resolve_current_media_path(
-            self._selected_understanding_video_id(),
+            self.selected_understanding_video_id(),
             stored=video_path,
             config=load_config(),
         )
@@ -2235,7 +2235,7 @@ class UnderstandingLlmGuiMixin:
         from src.services.understanding_service import resolve_current_media_path
 
         video_path = resolve_current_media_path(
-            self._selected_understanding_video_id(),
+            self.selected_understanding_video_id(),
             stored=video_path,
             config=load_config(),
         )

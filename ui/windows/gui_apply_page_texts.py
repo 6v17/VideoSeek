@@ -539,9 +539,9 @@ class ApplyPageTextsMixin:
             reload_dialogue=self._is_current_page("understanding")
         )
         if self._is_current_page("understanding"):
-            if hasattr(self, "_refresh_understanding_page_fast"):
-                self._refresh_understanding_page_fast()
+            if hasattr(self, "refresh_understanding_page_fast"):
+                self.refresh_understanding_page_fast()
         else:
             self._refresh_understanding_ui()
-            if hasattr(self, "_refresh_understanding_settings_status"):
-                self._refresh_understanding_settings_status()
+            if hasattr(self, "refresh_understanding_settings_status"):
+                self.refresh_understanding_settings_status()

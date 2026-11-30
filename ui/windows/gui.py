@@ -12,7 +12,10 @@ from ui.windows.gui_startup_finish import StartupFinishGuiMixin
 from ui.windows.gui_library import LibraryGuiMixin
 from ui.windows.gui_library_indexing import LibraryIndexingGuiMixin
 from ui.windows.gui_library_index_issues import LibraryIndexIssuesMixin
+from ui.windows.gui_understanding_settings import UnderstandingSettingsMixin
+from ui.windows.gui_understanding_timeline import UnderstandingTimelineMixin
 from ui.windows.gui_understanding import UnderstandingGuiMixin
+from ui.windows.gui_understanding_dialogue import UnderstandingDialogueMixin
 from ui.windows.gui_understanding_asr import UnderstandingAsrGuiMixin
 from ui.windows.gui_understanding_llm import UnderstandingLlmGuiMixin
 from ui.windows.gui_runtime import RuntimeGuiMixin
@@ -54,7 +57,10 @@ class MainWindow(
     LibraryGuiMixin,
     LibraryIndexingGuiMixin,
     LibraryIndexIssuesMixin,
+    UnderstandingSettingsMixin,
+    UnderstandingTimelineMixin,
     UnderstandingGuiMixin,
+    UnderstandingDialogueMixin,
     UnderstandingLlmGuiMixin,
     UnderstandingAsrGuiMixin,
     RuntimeGuiMixin,

@@ -253,7 +253,7 @@ sequenceDiagram
 
 ### 视频理解 / 总结（可选）
 
-1. 侧栏 **视频理解** → `UnderstandingGuiMixin`（`gui_understanding.py`）
+1. 侧栏 **视频理解** → 服务设置、时间线、生成任务、对白和证据（`gui_understanding_settings.py`、`gui_understanding_timeline.py`、`gui_understanding.py`、`gui_understanding_dialogue.py`）
 2. 就绪检查 → `understanding_resource_service.get_understanding_resource_status`（描述服务后台 probe）
 3. 用户点「生成总结」→ `UnderstandingController` → `UnderstandingVideoWorker` → `understanding_service.generate_evidence_for_video`
 4. 推理 → `core/understanding/pipeline`（仅 OpenAI 兼容描述服务 caption/summary）

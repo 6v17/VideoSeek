@@ -362,7 +362,7 @@ class UnderstandingAsrGuiMixin:
     def _confirm_replace_local_dialogue(self) -> bool:
         from src.services.understanding_dialogue import load_working_copy
 
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         payload = load_working_copy(video_id, config=load_config()) if video_id else None
         if not list((payload or {}).get("cues") or []):
             return True
@@ -377,7 +377,7 @@ class UnderstandingAsrGuiMixin:
     def reload_understanding_dialogue_from_library(self) -> None:
         """Replace this page's dialogue copy with cues from the subtitle library."""
         page = getattr(self, "understanding_page", None)
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             self.show_info_dialog(
                 self.texts.get("warning_title", "Warning"),
@@ -430,8 +430,8 @@ class UnderstandingAsrGuiMixin:
             page.lbl_status.setText(message)
             if hasattr(page, "dialogue_status"):
                 page.dialogue_status.setText(message)
-        if hasattr(self, "_refresh_understanding_dialogue_step"):
-            self._refresh_understanding_dialogue_step()
+        if hasattr(self, "refresh_understanding_dialogue_step"):
+            self.refresh_understanding_dialogue_step()
         if hasattr(self, "_sync_asr_extract_button"):
             self._sync_asr_extract_button()
 
@@ -441,7 +441,7 @@ class UnderstandingAsrGuiMixin:
         from ui.workers import DialogueIndexWorker
 
         page = getattr(self, "understanding_page", None)
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             self.show_info_dialog(
                 self.texts.get("warning_title", "Warning"),
@@ -519,7 +519,7 @@ class UnderstandingAsrGuiMixin:
             page.btn_delete_selected_dialogue.setEnabled(False)
         if hasattr(page, "btn_export_dialogue_json"):
             page.btn_export_dialogue_json.setEnabled(False)
-        self._sync_recap_export_button(running=True)
+        self.sync_recap_export_button(running=True)
         worker = DialogueIndexWorker(
             [
                 {
@@ -558,7 +558,7 @@ class UnderstandingAsrGuiMixin:
                     page.scope_combo.setEnabled(True)
                     page.video_combo.setEnabled(True)
             self._sync_asr_extract_button()
-            self._sync_recap_export_button(running=False)
+            self.sync_recap_export_button(running=False)
             try:
                 active_worker.deleteLater()
             except Exception as exc:
@@ -609,7 +609,7 @@ class UnderstandingAsrGuiMixin:
 
     def _finish_ocr_extract(self, ok: bool, stopped: bool, payload: object):
         page = getattr(self, "understanding_page", None)
-        self._refresh_understanding_dialogue_step()
+        self.refresh_understanding_dialogue_step()
         summary = dict(payload or {})
         if stopped or not ok or int(summary.get("failed") or 0) > 0:
             if page is not None and stopped:
@@ -657,7 +657,7 @@ class UnderstandingAsrGuiMixin:
             self._extract_current_video_ocr()
             return
         page = getattr(self, "understanding_page", None)
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             self.show_info_dialog(
                 self.texts.get("warning_title", "Warning"),
@@ -739,7 +739,7 @@ class UnderstandingAsrGuiMixin:
             page.btn_delete_selected_dialogue.setEnabled(False)
         if hasattr(page, "btn_export_dialogue_json"):
             page.btn_export_dialogue_json.setEnabled(False)
-        self._sync_recap_export_button(running=True)
+        self.sync_recap_export_button(running=True)
         worker = AsrTranscriptWorker(
             video_id,
             video_path=str(context.get("video_path") or ""),
@@ -775,7 +775,7 @@ class UnderstandingAsrGuiMixin:
                     page.scope_combo.setEnabled(True)
                     page.video_combo.setEnabled(True)
             self._sync_asr_extract_button()
-            self._sync_recap_export_button(running=False)
+            self.sync_recap_export_button(running=False)
             try:
                 active_worker.deleteLater()
             except Exception as exc:
@@ -799,7 +799,7 @@ class UnderstandingAsrGuiMixin:
 
     def _finish_asr_extract(self, ok: bool, stopped: bool, payload: object):
         page = getattr(self, "understanding_page", None)
-        self._refresh_understanding_dialogue_step()
+        self.refresh_understanding_dialogue_step()
         if stopped or not ok:
             if page is not None and stopped:
                 page.lbl_status.setText(self.texts.get("understanding_stop_requested", "Stopping…"))
@@ -840,8 +840,8 @@ class UnderstandingAsrGuiMixin:
         ) or self._asr_job_running() or getattr(self, "_recap_worker", None) is not None
         can = (
             (not running)
-            and self._current_understanding_mode() == UNDERSTANDING_MODE_MOTION
-            and bool(self._selected_understanding_video_id())
+            and self.current_understanding_mode() == UNDERSTANDING_MODE_MOTION
+            and bool(self.selected_understanding_video_id())
         )
         page.btn_extract_asr.setEnabled(can)
         self._set_dialogue_mode_enabled(not running)
@@ -873,7 +873,7 @@ class UnderstandingAsrGuiMixin:
         if getattr(self, "understanding_controller", None) and self.understanding_controller.is_running():
             return
         page = getattr(self, "understanding_page", None)
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             self.show_info_dialog(
                 self.texts.get("warning_title", "Warning"),
@@ -959,7 +959,7 @@ class UnderstandingAsrGuiMixin:
             page.btn_delete_selected_dialogue.setEnabled(False)
         if hasattr(page, "btn_export_dialogue_json"):
             page.btn_export_dialogue_json.setEnabled(False)
-        self._sync_recap_export_button(running=True)
+        self.sync_recap_export_button(running=True)
         worker = SpeakerClusterWorker(
             video_id,
             video_path=str(context.get("video_path") or ""),
@@ -990,7 +990,7 @@ class UnderstandingAsrGuiMixin:
                     page.scope_combo.setEnabled(True)
                     page.video_combo.setEnabled(True)
             self._sync_asr_extract_button()
-            self._sync_recap_export_button(running=False)
+            self.sync_recap_export_button(running=False)
             try:
                 active_worker.deleteLater()
             except Exception as exc:
@@ -1014,7 +1014,7 @@ class UnderstandingAsrGuiMixin:
 
     def _finish_speaker_cluster(self, ok: bool, stopped: bool, payload: object):
         page = getattr(self, "understanding_page", None)
-        self._refresh_understanding_dialogue_step()
+        self.refresh_understanding_dialogue_step()
         if stopped or not ok:
             if page is not None and stopped:
                 page.lbl_status.setText(self.texts.get("understanding_stop_requested", "Stopping…"))
@@ -1119,7 +1119,7 @@ class UnderstandingAsrGuiMixin:
             return
         if getattr(self, "understanding_controller", None) and self.understanding_controller.is_running():
             return
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             self.show_info_dialog(
                 self.texts.get("warning_title", "Warning"),
@@ -1178,7 +1178,7 @@ class UnderstandingAsrGuiMixin:
                 exc,
             )
             return
-        self._refresh_understanding_dialogue_step()
+        self.refresh_understanding_dialogue_step()
         if updated <= 0:
             message = self.texts.get(
                 "understanding_speaker_rename_none",
@@ -1210,7 +1210,7 @@ class UnderstandingAsrGuiMixin:
             return
         if getattr(self, "understanding_controller", None) and self.understanding_controller.is_running():
             return
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             self.show_info_dialog(
                 self.texts.get("warning_title", "Warning"),
@@ -1246,7 +1246,7 @@ class UnderstandingAsrGuiMixin:
                 exc,
             )
             return
-        self._refresh_understanding_dialogue_step()
+        self.refresh_understanding_dialogue_step()
         if updated <= 0:
             message = self.texts.get(
                 "understanding_speaker_reset_none",
@@ -1273,7 +1273,7 @@ class UnderstandingAsrGuiMixin:
         context = getattr(self, "_understanding_video_context", None) or {}
         if not stored:
             stored = str(context.get("video_path") or "")
-        video_id = str((record or {}).get("video_id") or self._selected_understanding_video_id() or "")
+        video_id = str((record or {}).get("video_id") or self.selected_understanding_video_id() or "")
         if hasattr(self, "_current_recap_video_path"):
             current = str(self._current_recap_video_path() or "")
             if current:
@@ -1286,7 +1286,7 @@ class UnderstandingAsrGuiMixin:
         from src.services.subtitle_srt_import import srt_filename_for_video, srt_save_path_for_video
         from src.services.understanding_dialogue import load_working_copy
 
-        video_id = self._selected_understanding_video_id()
+        video_id = self.selected_understanding_video_id()
         if not video_id:
             self.show_info_dialog(
                 self.texts.get("warning_title", "Warning"),

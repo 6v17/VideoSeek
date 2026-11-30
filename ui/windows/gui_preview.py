@@ -1156,8 +1156,8 @@ class PreviewGuiMixin:
         if page is None:
             return
         self._sync_preview_layer_chrome()
-        chunks = list(getattr(self, "_understanding_index_chunks", []) or [])
-        payloads = dict(getattr(self, "_understanding_chunk_payloads", {}) or {})
+        chunks = list(getattr(self, "understanding_index_chunks", []) or [])
+        payloads = dict(getattr(self, "understanding_chunk_payloads", {}) or {})
         signature = (
             "chunks",
             self._norm_media_path(current_path),
