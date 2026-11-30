@@ -2,7 +2,7 @@
 
 import unittest
 
-from PySide6.QtWidgets import QApplication, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QSizePolicy, QWidget
 
 from src.app.i18n import get_texts
 from ui.widgets.settings.page import SettingsPage, ToggleSwitch
@@ -30,7 +30,7 @@ class SettingsFormRowTests(unittest.TestCase):
     def test_boolean_settings_are_switches_on_a_shared_edge(self):
         page = SettingsPage()
         page.configure_form_labels(get_texts("zh"))
-        page.resize(960, 720)
+        page.resize(1400, 720)
         page.show()
         self.app.processEvents()
         switches = (
@@ -47,18 +47,48 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertEqual(page.label_lance_ann_enabled.width(), 180)
         self.assertEqual(page.section_search_form.verticalSpacing(), 20)
         self.assertEqual(page.section_general_form.verticalSpacing(), 20)
+        self.assertEqual(page.input_close_window_action.width(), 200)
+        self.assertEqual(page.input_preview_seconds.width(), 200)
+        self.assertEqual(page.input_data_root.width(), 200)
+        self.assertEqual(page.input_cloud_vl_api_key.width(), 200)
+        columns = page.settings_columns
+        self.assertTrue(columns.right_column.isVisible())
+        self.assertLess(columns.left_column.geometry().x(), columns.right_column.geometry().x())
 
         def right_edge(widget):
             origin = widget.mapTo(page, widget.rect().topLeft())
             return origin.x() + widget.width()
 
-        edges = [
+        left_edges = [
             right_edge(page.input_lance_ann_enabled),
             right_edge(page.input_preview_seconds),
-            right_edge(page.btn_browse_data_root),
+            right_edge(page.input_close_window_action),
         ]
-        self.assertGreater(edges[0], 0)
-        self.assertTrue(all(abs(edge - edges[0]) <= 1 for edge in edges), edges)
+        right_edges = [
+            right_edge(page.input_data_root),
+            right_edge(page.input_sampling_fps_mode),
+            right_edge(page.input_fps),
+            right_edge(page.input_chunk_policy),
+        ]
+        self.assertGreater(left_edges[0], 0)
+        self.assertTrue(all(abs(edge - left_edges[0]) <= 1 for edge in left_edges), left_edges)
+        self.assertTrue(all(abs(edge - right_edges[0]) <= 1 for edge in right_edges), right_edges)
+        self.assertEqual(page.btn_save.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Maximum)
+        self.assertEqual(page.btn_browse_data_root.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Maximum)
+        self.assertEqual(page.label_auto_cleanup_missing_files.text(), "向量清理")
+        self.assertEqual(page.label_close_window_action.text(), "退出软件")
+        self.assertEqual(page.label_lance_ann_enabled.text(), "ANN索引")
+        self.assertEqual(page.label_frame_neighbor_rerank_enabled.text(), "邻域重排")
+        self.assertEqual(page.label_embedding_batch_size.text(), "Embedding 批")
+        self.assertEqual(page.label_indexing_video_workers.text(), "并发建索")
+        self.assertEqual(page.label_experimental_hw_decode.text(), "GPU解码")
+        self.assertEqual(page.label_gpu_probe_unknown_keep_gpu.text(), "强制 GPU")
+        self.assertEqual(page.label_legacy_migration.text(), "遗留索引")
+        self.assertEqual(page.input_inference_ep.itemText(0), "自动")
+        self.assertEqual(page.input_inference_ep.itemText(1), "CUDA")
+        self.assertFalse(page.model_profile_dialog.isVisible())
+        self.assertIs(page.btn_rediscover_models.parentWidget(), page.model_profile_dialog)
+        self.assertTrue(page.search_telemetry_body_widget.isVisible())
         labels = [label for label in page.findChildren(QLabel) if label.property("settingLabel")]
         self.assertGreater(len(labels), 0)
         for label in labels:
@@ -70,5 +100,5 @@ class SettingsFormRowTests(unittest.TestCase):
         ]
         self.assertGreater(len(containers), 0)
         for container in containers:
-            self.assertEqual(container.height(), 56)
+            self.assertGreaterEqual(container.height(), 56)
         page.hide()

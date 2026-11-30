@@ -92,6 +92,59 @@ def qq_toolbar_icon(*, is_dark: bool, size: int = 20) -> QIcon:
     return _icon_from_svg(svg, size=size)
 
 
+def _pixmap_from_svg(svg: str, *, size: int) -> QPixmap:
+    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    renderer.render(painter)
+    painter.end()
+    return pixmap
+
+
+_NAV_MARKS = {
+    "search": '<circle cx="11" cy="11" r="6"/><path d="M15.8 15.8 20 20"/>',
+    "library": '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 6v12M16 6v12"/>',
+    "dialogue": '<rect x="3.5" y="6" width="17" height="11" rx="2"/><path d="M7 10.5h10M7 13.5h6"/>',
+    "gallery": (
+        '<rect x="4" y="5" width="16" height="14" rx="2"/>'
+        '<circle cx="9" cy="10" r="1.2"/>'
+        '<path d="m6.5 16 3.8-3.6 2.2 2 1.7-1.5 3.3 3.1"/>'
+    ),
+    "understanding": '<path d="M6 6h9.5A2.5 2.5 0 0 1 18 8.5V19H8.5A2.5 2.5 0 0 0 6 21z"/><path d="M6 6v15"/>',
+    "settings": (
+        '<path d="M4 8h9M17 8h3M4 12h3M11 12h9M4 16h7M15 16h5"/>'
+        '<circle cx="15" cy="8" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="13" cy="16" r="1.7"/>'
+    ),
+}
+
+
+def _nav_svg(body: str, color: str) -> str:
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        f'stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
+    )
+
+
+def nav_page_icon(page_id: str, *, is_dark: bool, size: int = 18) -> QIcon:
+    """Line icon for a sidebar page. Checked buttons use the accent pixmap."""
+    body = _NAV_MARKS.get(str(page_id or "").strip()) or _NAV_MARKS["settings"]
+    idle = "#e6edf3" if is_dark else "#1a1a1a"
+    active = "#60a5fa" if is_dark else "#0078d4"
+    icon = QIcon()
+    icon.addPixmap(
+        _pixmap_from_svg(_nav_svg(body, idle), size=size),
+        QIcon.Mode.Normal,
+        QIcon.State.Off,
+    )
+    icon.addPixmap(
+        _pixmap_from_svg(_nav_svg(body, active), size=size),
+        QIcon.Mode.Normal,
+        QIcon.State.On,
+    )
+    return icon
+
+
 def help_toolbar_icon(*, is_dark: bool, size: int = 20) -> QIcon:
     color = _toolbar_mark_color(is_dark=is_dark)
     svg = (

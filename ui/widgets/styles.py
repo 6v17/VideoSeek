@@ -3500,6 +3500,17 @@ QToolTip {
     border: none;
     border-bottom: 1px solid __LINE__;
 }
+#ContentColumn {
+    background: __WINDOW__;
+}
+#BrandHeader {
+    background: __SIDEBAR__;
+    border: none;
+}
+#BrandTitle {
+    font-size: __FS_MD__;
+    font-weight: 700;
+}
 #TopBarTitle {
     color: __HEADLINE__;
     font-size: __FS_MD__;
@@ -3561,6 +3572,41 @@ QToolTip {
     border: none;
     color: __ACCENT__;
 }
+/* Nav items sit inside the sidebar instead of painting edge to edge. */
+#NavSidebar #GhostButton[chrome="nav"] {
+    padding: 0 14px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: __HEADLINE__;
+    font-weight: 400;
+    text-align: left;
+}
+#NavSidebar #GhostButton[chrome="nav"]:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border: none;
+    padding: 0 14px;
+    color: __HEADLINE__;
+}
+#NavSidebar #GhostButton[chrome="nav"]:pressed {
+    background: __BUTTON_SOFT_PRESSED__;
+    border: none;
+    padding: 0 14px;
+    color: __HEADLINE__;
+}
+#NavSidebar #GhostButton[chrome="nav"]:checked {
+    background: __ACCENT_SOFT__;
+    border: none;
+    padding: 0 14px;
+    color: __ACCENT__;
+    font-weight: 600;
+}
+#NavSidebar #GhostButton[chrome="nav"]:checked:hover {
+    background: __ACCENT_SOFT_HOVER__;
+    border: none;
+    padding: 0 14px;
+    color: __ACCENT__;
+}
 /* Settings rows: drop the divider, keep a fixed row. Earlier SettingRow rules stay. */
 #SettingsPage #SettingRowContainer {
     border: none;
@@ -3579,6 +3625,54 @@ QToolTip {
     border: none;
     padding: 0;
     spacing: 0;
+}
+#SettingsPage #SettingRowContainer {
+    max-height: 168px;
+}
+#SettingsPage #SettingsColumns {
+    background: transparent;
+}
+/* Settings type: one face and one size. QMainWindow prefers Segoe UI, which has no CJK,
+   so Chinese falls back and looks a different size and weight from the Latin in the same row. */
+QMainWindow {
+    font-family: "Microsoft YaHei UI", "Segoe UI";
+}
+#SettingsPage,
+#SettingsPage QLabel,
+#SettingsPage QLineEdit,
+#SettingsPage QComboBox,
+#SettingsPage QAbstractSpinBox,
+#SettingsPage QPushButton,
+#SettingsPage QToolButton,
+#SettingsPage QAbstractItemView {
+    font-family: "Microsoft YaHei UI", "Segoe UI";
+    font-size: __FS_SM__;
+    font-weight: 400;
+}
+#SettingsPage QLabel[settingLabel="true"] {
+    color: __TEXT__;
+    font-size: __FS_SM__;
+    font-weight: 400;
+}
+#SettingsPage #CardTitle,
+#SettingsPage #SettingsSectionHeader #CardTitle {
+    font-family: "Microsoft YaHei UI", "Segoe UI";
+    font-size: __FS_SM__;
+    font-weight: 700;
+    color: __HEADLINE__;
+}
+#SettingsPage #StatusHint,
+#SettingsPage #CardHint {
+    font-family: "Microsoft YaHei UI", "Segoe UI";
+    font-size: __FS_XS__;
+    font-weight: 400;
+    color: __MUTED__;
+}
+#ModelProfileDialog,
+#ModelProfileDialog QPushButton {
+    font-family: "Microsoft YaHei UI", "Segoe UI";
+    font-size: __FS_SM__;
+    font-weight: 400;
 }
 """
 

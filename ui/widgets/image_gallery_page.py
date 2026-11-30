@@ -324,6 +324,7 @@ class ImageGalleryPage(QWidget):
         table_layout = self.table_card.content_layout
         self.table_title = QLabel()
         self.table_title.setObjectName("CardTitle")
+        self.table_title.hide()
         table_layout.addWidget(self.table_title)
 
         toolbar_host = QWidget()

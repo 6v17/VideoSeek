@@ -264,10 +264,9 @@ class TopBar(QFrame):
         return button
 
     def set_heading(self, title: str, subtitle: str = "", badge: str = "", badge_tip: str = "") -> None:
+        del subtitle
         self.title.setText(title or "")
-        subtitle = str(subtitle or "").strip()
-        self.subtitle.setText(subtitle)
-        self.subtitle.setVisible(bool(subtitle))
+        self.subtitle.hide()
         badge = str(badge or "").strip()
         self.badge.setText(badge)
         self.badge.setToolTip(badge_tip or "")

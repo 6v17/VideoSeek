@@ -250,9 +250,6 @@ class MainWindow(
         root_layout = QVBoxLayout(central)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
-        self.top_bar = TopBar()
-        root_layout.addWidget(self.top_bar)
-
         body = QWidget()
         body.setObjectName("AppBody")
         root_layout.addWidget(body, 1)
@@ -269,13 +266,21 @@ class MainWindow(
         self.btn_sidebar_restore.setText("»")
         self.btn_sidebar_restore.setToolTip("显示侧边栏 (Ctrl+B)")
         self.btn_sidebar_restore.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_sidebar_restore.setFixedSize(28, 48)
+        self.btn_sidebar_restore.setFixedSize(28, 28)
         self.btn_sidebar_restore.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.btn_sidebar_restore.clicked.connect(lambda: self._set_sidebar_hidden(False))
         self.btn_sidebar_restore.hide()
         self._sidebar_shortcut = QShortcut(QKeySequence("Ctrl+B"), self)
         self._sidebar_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
         self._sidebar_shortcut.activated.connect(self._toggle_sidebar)
+
+        content_column = QWidget()
+        content_column.setObjectName("ContentColumn")
+        column_layout = QVBoxLayout(content_column)
+        column_layout.setContentsMargins(0, 0, 0, 0)
+        column_layout.setSpacing(0)
+        self.top_bar = TopBar()
+        column_layout.addWidget(self.top_bar)
 
         self.content = QWidget()
         self.content.setObjectName("ContentArea")
@@ -336,7 +341,8 @@ class MainWindow(
             else:
                 self.pages.addWidget(widget)
         content_layout.addWidget(self.pages)
-        main_layout.addWidget(self.content, 1)
+        column_layout.addWidget(self.content, 1)
+        main_layout.addWidget(content_column, 1)
 
         self.search_page.preview_placeholder.setMinimumHeight(0)
         self.search_page.preview_placeholder.setSizePolicy(
@@ -693,23 +699,30 @@ class MainWindow(
         sidebar = getattr(self, "sidebar", None)
         if sidebar is not None:
             sidebar.setVisible(not hidden)
-        restore = getattr(self, "btn_sidebar_restore", None)
-        if restore is not None:
-            restore.setVisible(hidden)
-            if hidden:
-                self._place_sidebar_restore()
+        self._place_sidebar_restore()
         QTimer.singleShot(0, self._give_search_preview_room)
 
     def _place_sidebar_restore(self) -> None:
         button = getattr(self, "btn_sidebar_restore", None)
-        if button is None or not button.isVisible():
-            return
-        top = 8
         bar = getattr(self, "top_bar", None)
-        if bar is not None and bar.isVisible():
-            top = int(bar.height()) + 8
-        button.move(0, top)
-        button.raise_()
+        if button is None or bar is None:
+            return
+        layout = bar.layout()
+        if layout is None:
+            return
+        hidden = bool(getattr(self, "_sidebar_hidden", False)) and bar.isVisible()
+        in_bar = layout.indexOf(button) >= 0
+        if hidden:
+            if not in_bar:
+                layout.insertWidget(0, button, 0, Qt.AlignmentFlag.AlignVCenter)
+            button.show()
+            return
+        if in_bar:
+            layout.removeWidget(button)
+        button.hide()
+        root = getattr(self, "_app_root", None)
+        if root is not None and button.parentWidget() is not root:
+            button.setParent(root)
 
     def _give_search_preview_room(self) -> None:
         page = getattr(self, "search_page", None)
@@ -1457,6 +1470,7 @@ class MainWindow(
         social = get_donate_payload()
         icon_size = sidebar_toolbar_icon_size()
         dark = bool(self.is_dark_mode)
+        self.sidebar.apply_nav_icons(is_dark=dark)
         self.sidebar.btn_theme.setText("")
         self.sidebar.btn_theme.setIcon(theme_toolbar_icon(is_dark=dark))
         self.sidebar.btn_theme.setIconSize(icon_size)

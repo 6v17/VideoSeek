@@ -357,7 +357,8 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         bar.show()
         self.app.processEvents()
         bar.fit_to_height()
-        self.assertTrue(bar.hero_card.isVisible())
+        self.assertFalse(bar.hero_card.isVisible())
+        self.assertFalse(bar._brand_host.isVisible())
         self.assertTrue(bar.footer_icon_row.isVisible())
         self.assertFalse(bar.btn_sidebar_more.isVisible())
 

@@ -259,17 +259,15 @@ class NavigationSidebar(QWidget):
 
         self._nav_layout = QVBoxLayout(self)
         layout = self._nav_layout
-        layout.setContentsMargins(0, 12, 0, 8)
+        layout.setContentsMargins(0, 0, 0, 8)
         layout.setSpacing(0)
 
-        self._brand_host = QWidget()
-        brand_layout = QVBoxLayout(self._brand_host)
-        brand_layout.setContentsMargins(12, 4, 12, 8)
-        brand_layout.setSpacing(8)
-
-        title_row = QHBoxLayout()
-        title_row.setContentsMargins(0, 0, 0, 0)
-        title_row.setSpacing(6)
+        self.brand_header = QWidget()
+        self.brand_header.setObjectName("BrandHeader")
+        self.brand_header.setFixedHeight(46)
+        header_layout = QHBoxLayout(self.brand_header)
+        header_layout.setContentsMargins(16, 0, 8, 0)
+        header_layout.setSpacing(6)
         self.title = QLabel("VideoSeek")
         self.title.setObjectName("BrandTitle")
         self.btn_collapse = QToolButton()
@@ -292,10 +290,15 @@ class NavigationSidebar(QWidget):
         self._sidebar_more_menu.aboutToShow.connect(self._fill_sidebar_more_menu)
         self.btn_sidebar_more.setMenu(self._sidebar_more_menu)
         self.btn_sidebar_more.hide()
-        title_row.addWidget(self.title, 1)
-        title_row.addWidget(self.btn_sidebar_more, 0, Qt.AlignmentFlag.AlignTop)
-        title_row.addWidget(self.btn_collapse, 0, Qt.AlignmentFlag.AlignTop)
-        brand_layout.addLayout(title_row)
+        header_layout.addWidget(self.title, 1)
+        header_layout.addWidget(self.btn_sidebar_more, 0, Qt.AlignmentFlag.AlignVCenter)
+        header_layout.addWidget(self.btn_collapse, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.brand_header)
+
+        self._brand_host = QWidget()
+        brand_layout = QVBoxLayout(self._brand_host)
+        brand_layout.setContentsMargins(16, 0, 16, 8)
+        brand_layout.setSpacing(8)
         self.subtitle = QLabel("Local video search workspace")
         self.subtitle.setObjectName("BrandSubtitle")
         self.subtitle.setWordWrap(True)
@@ -320,9 +323,14 @@ class NavigationSidebar(QWidget):
         hero_layout.addWidget(self.hero_title)
         hero_layout.addWidget(self.hero_body)
         brand_layout.addWidget(self.hero_card)
+        self._brand_host.hide()
         layout.addWidget(self._brand_host)
 
         self._nav_buttons: dict[str, QPushButton] = {}
+        self._nav_list = QWidget(self)
+        self._nav_list_layout = QVBoxLayout(self._nav_list)
+        self._nav_list_layout.setContentsMargins(10, 8, 10, 0)
+        self._nav_list_layout.setSpacing(6)
         self.btn_page_search = self._build_nav_button("Search", checked=True)
         self.btn_page_library = self._build_nav_button("Libraries")
         self.btn_page_dialogue = self._build_nav_button("Subtitles")
@@ -338,7 +346,8 @@ class NavigationSidebar(QWidget):
             ("settings", self.btn_page_settings),
         ):
             self._nav_buttons[page_id] = button
-            layout.addWidget(button)
+            self._nav_list_layout.addWidget(button)
+        layout.addWidget(self._nav_list)
         self.runtime_hint = QLabel("")
         self.runtime_hint.setObjectName("StatusLabel")
         self.runtime_hint.setWordWrap(True)
@@ -443,8 +452,8 @@ class NavigationSidebar(QWidget):
     def _apply_sidebar_plan(self, plan: str) -> None:
         compact = plan == "compact"
         self._nav_layout.setSpacing(0)
-        self._nav_layout.setContentsMargins(0, 8 if compact else 12, 0, 8 if compact else 8)
-        nav_h = int(COMPONENT_SIZES["nav_button_height_floor" if compact else "nav_button_height"])
+        self._nav_layout.setContentsMargins(0, 0, 0, 8 if compact else 8)
+        nav_h = 30 if compact else 40
         foot_h = int(COMPONENT_SIZES["sidebar_action_height_floor" if compact else "sidebar_action_height"])
         for button in self._nav_buttons.values():
             button.setFixedHeight(nav_h)
@@ -453,10 +462,18 @@ class NavigationSidebar(QWidget):
         for button in (self.btn_theme, self.btn_donate, self.btn_github, self.btn_bilibili, self.btn_qq):
             button.setFixedHeight(foot_h)
         self._sidebar_plan = plan
-        self.hero_card.setVisible(plan == "full")
+        self._brand_host.hide()
+        self.hero_card.setVisible(False)
         show_icons = plan in {"full", "no_hero"}
         self.footer_icon_row.setVisible(show_icons)
         self.btn_sidebar_more.setVisible(not show_icons)
+
+    def apply_nav_icons(self, *, is_dark: bool) -> None:
+        from ui.widgets.sidebar_icons import nav_page_icon
+
+        for page_id, button in self._nav_buttons.items():
+            button.setIcon(nav_page_icon(page_id, is_dark=is_dark))
+            button.setIconSize(QSize(18, 18))
 
     def _fill_sidebar_more_menu(self) -> None:
         menu = self._sidebar_more_menu
@@ -476,9 +493,7 @@ class NavigationSidebar(QWidget):
         button.setCursor(Qt.PointingHandCursor)
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         compact = getattr(self, "_sidebar_plan", "full") == "compact"
-        button.setFixedHeight(
-            int(COMPONENT_SIZES["nav_button_height_floor" if compact else "nav_button_height"])
-        )
+        button.setFixedHeight(30 if compact else 40)
         return button
 
     def register_nav_page(self, page_id: str, label: str, *, insert_after: str = "understanding"):
@@ -494,15 +509,15 @@ class NavigationSidebar(QWidget):
         setattr(self, f"btn_page_{page_id}", button)
         anchor = self._nav_buttons.get(str(insert_after or "").strip())
         if anchor is not None:
-            idx = self._nav_layout.indexOf(anchor)
-            self._nav_layout.insertWidget(idx + 1, button)
+            idx = self._nav_list_layout.indexOf(anchor)
+            self._nav_list_layout.insertWidget(idx + 1, button)
         else:
             settings_btn = self._nav_buttons.get("settings")
             if settings_btn is not None:
-                idx = self._nav_layout.indexOf(settings_btn)
-                self._nav_layout.insertWidget(idx, button)
+                idx = self._nav_list_layout.indexOf(settings_btn)
+                self._nav_list_layout.insertWidget(idx, button)
             else:
-                self._nav_layout.insertWidget(self._nav_layout.count(), button)
+                self._nav_list_layout.addWidget(button)
         return button
 
     def nav_button(self, page_id: str):
@@ -1408,6 +1423,7 @@ class LibraryPage(QWidget):
 
         self.table_title = QLabel()
         self.table_title.setObjectName("CardTitle")
+        self.table_title.hide()
         table_layout.addWidget(self.table_title)
 
         toolbar_host = QWidget()

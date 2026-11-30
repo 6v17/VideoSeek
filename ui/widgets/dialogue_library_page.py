@@ -46,6 +46,7 @@ class DialogueLibraryPage(QWidget):
 
         self.dialogue_table_title = QLabel()
         self.dialogue_table_title.setObjectName("CardTitle")
+        self.dialogue_table_title.hide()
         dialogue_table_layout.addWidget(self.dialogue_table_title)
 
         dialogue_toolbar_host = QWidget()

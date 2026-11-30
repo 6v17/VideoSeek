@@ -7,6 +7,8 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -188,6 +190,80 @@ class _ViewportWidthScrollArea(QScrollArea):
             content.setFixedWidth(width)
 
 
+# One width for every text box and dropdown. Long option text stays inside the box.
+_FIELD_WIDTH = 200
+
+
+class _SettingsColumns(QWidget):
+    """Two card columns on a wide settings page; one column when the page is narrow."""
+
+    _SPLIT_AT = 880
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("SettingsColumns")
+        self._left_cards: list[QWidget] = []
+        self._right_cards: list[QWidget] = []
+        self._order: list[QWidget] = []
+        self._wide = True
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(int(COMPONENT_SIZES["card_gap"]))
+        self.left_column = QWidget()
+        self.right_column = QWidget()
+        self.left_column.setObjectName("SettingsColumn")
+        self.right_column.setObjectName("SettingsColumn")
+        self._left_layout = QVBoxLayout(self.left_column)
+        self._right_layout = QVBoxLayout(self.right_column)
+        for layout in (self._left_layout, self._right_layout):
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(int(COMPONENT_SIZES["card_gap"]))
+            layout.addStretch(1)
+        root.addWidget(self.left_column, 1)
+        root.addWidget(self.right_column, 1)
+
+    def set_columns(self, left: list[QWidget], right: list[QWidget], order: list[QWidget]) -> None:
+        self._left_cards = list(left)
+        self._right_cards = list(right)
+        self._order = list(order)
+        self._apply(self._wide)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        wide = self.width() >= self._SPLIT_AT
+        if wide != self._wide:
+            self._wide = wide
+            self._apply(wide)
+
+    def _apply(self, wide: bool) -> None:
+        self._take_cards()
+        if wide:
+            self.right_column.show()
+            self._place(self._left_layout, self._left_cards)
+            self._place(self._right_layout, self._right_cards)
+            return
+        self.right_column.hide()
+        self._place(self._left_layout, self._order)
+
+    def _take_cards(self) -> None:
+        for layout in (self._left_layout, self._right_layout):
+            while layout.count() > 1:
+                item = layout.takeAt(0)
+                widget = item.widget() if item is not None else None
+                if widget is not None:
+                    widget.setParent(self)
+
+    def _place(self, layout: QVBoxLayout, cards: list[QWidget]) -> None:
+        for card in cards:
+            layout.insertWidget(layout.count() - 1, card)
+
+
+def _compact_action_button(button: QPushButton) -> None:
+    """Keep a settings action at its text width instead of stretching with the row."""
+    button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+    button.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
+
+
 class ToggleSwitch(QCheckBox):
     """On/off switch that still speaks the combo API the settings form already uses."""
 
@@ -308,12 +384,20 @@ class SettingsPage(QWidget, SettingsFormMixin):
         label.setProperty("settingLabel", True)
 
     def _configure_setting_input(self, widget, width, expanding=False):
+        del width, expanding
         if isinstance(widget, ToggleSwitch):
             widget.setFixedSize(44, 24)
             widget.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             widget.setProperty("settingField", True)
             return
-        SettingsFormMixin._configure_setting_input(self, widget, width, expanding)
+        widget.setFixedWidth(_FIELD_WIDTH)
+        widget.setMinimumHeight(COMPONENT_SIZES["form_field_height"])
+        widget.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        widget.setProperty("settingField", True)
+        if isinstance(widget, QComboBox):
+            widget.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            widget.setMinimumContentsLength(1)
+            widget.currentTextChanged.connect(widget.setToolTip)
 
     def _create_settings_section(self, title_label):
         card, form = SettingsFormMixin._create_settings_section(self, title_label)
@@ -343,7 +427,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
             show_help=show_help,
             label_vcenter=label_vcenter,
         )
-        row_container.setFixedHeight(56)
+        row_container.setMinimumHeight(56)
         layout = row_container.layout()
         if isinstance(layout, QGridLayout):
             layout.setColumnMinimumWidth(0, 180)
@@ -439,13 +523,13 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.btn_search_telemetry_collapse.setObjectName("VideoScopeCollapseBtn")
         self.btn_search_telemetry_collapse.setAutoRaise(True)
         self.btn_search_telemetry_collapse.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.search_telemetry_header = QWidget()
+        self.search_telemetry_header = QWidget(self)
         search_telemetry_header_layout = QHBoxLayout(self.search_telemetry_header)
         self.search_telemetry_header.setObjectName("SettingsSectionHeader")
         self.search_telemetry_header.setProperty("sectionRole", "lead")
         search_telemetry_header_layout.setContentsMargins(16, 10, 16, 10)
         search_telemetry_header_layout.setSpacing(8)
-        self.btn_refresh_search_telemetry = QPushButton()
+        self.btn_refresh_search_telemetry = QPushButton(self)
         self.btn_refresh_search_telemetry.setObjectName("AccentGhostButton")
         self.btn_refresh_search_telemetry.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
         self.btn_refresh_search_telemetry.setSizePolicy(
@@ -459,7 +543,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.search_telemetry_file.setObjectName("StatusHint")
         self.search_telemetry_file.setWordWrap(True)
         self.search_telemetry_file.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.search_telemetry_body_widget = QWidget()
+        self.search_telemetry_body_widget = QWidget(self)
         search_telemetry_body_layout = QVBoxLayout(self.search_telemetry_body_widget)
         search_telemetry_body_layout.setContentsMargins(16, 10, 16, 14)
         search_telemetry_body_layout.setSpacing(8)
@@ -472,8 +556,9 @@ class SettingsPage(QWidget, SettingsFormMixin):
         search_telemetry_header_layout.addWidget(self.search_telemetry_title, 1)
         search_telemetry_header_layout.addWidget(self.btn_refresh_search_telemetry, 0)
         self.btn_search_telemetry_collapse.clicked.connect(self._toggle_search_telemetry_panel)
-        self._search_telemetry_expanded = False
-        self._set_search_telemetry_expanded(False)
+        self._search_telemetry_expanded = True
+        self.search_telemetry_body_widget.hide()
+        self.btn_refresh_search_telemetry.hide()
 
     def _init_settings_input_widgets(self):
         self.input_fps = NoWheelDoubleSpinBox()
@@ -569,13 +654,15 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.input_team_share_url = QLineEdit()
         self.input_team_share_url.setReadOnly(True)
         self.input_team_share_url.setPlaceholderText("http://192.168.1.5:8765")
-        self.input_team_share_url.setMinimumWidth(280)
-        self.input_team_share_url.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.input_team_share_url.setFixedWidth(_FIELD_WIDTH)
+        self.input_team_share_url.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.input_team_share_url.textChanged.connect(self.input_team_share_url.setToolTip)
         self.btn_copy_team_share_url = QPushButton()
         self.btn_copy_team_share_url.setObjectName("AccentGhostButton")
         self.btn_copy_team_share_url.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
-        server_panel_layout.addWidget(self.input_team_share_url, 1)
+        server_panel_layout.addStretch(1)
         server_panel_layout.addWidget(self.btn_copy_team_share_url, 0)
+        server_panel_layout.addWidget(self.input_team_share_url, 0)
         self.share_client_panel = QWidget()
         client_panel_layout = QHBoxLayout(self.share_client_panel)
         client_panel_layout.setContentsMargins(0, 0, 0, 0)
@@ -598,10 +685,10 @@ class SettingsPage(QWidget, SettingsFormMixin):
         share_mode_row_layout = QHBoxLayout(self.share_mode_row)
         share_mode_row_layout.setContentsMargins(0, 0, 0, 0)
         share_mode_row_layout.setSpacing(8)
-        share_mode_row_layout.addWidget(self.input_team_mode, 0)
-        share_mode_row_layout.addWidget(self.share_agent_panel, 0)
-        share_mode_row_layout.addWidget(self.share_client_panel, 1)
         share_mode_row_layout.addStretch(1)
+        share_mode_row_layout.addWidget(self.share_agent_panel, 0)
+        share_mode_row_layout.addWidget(self.share_client_panel, 0)
+        share_mode_row_layout.addWidget(self.input_team_mode, 0)
         team_bundle_layout.addWidget(self.share_mode_row, 0)
         self.mobile_bridge_row = QWidget()
         mobile_bridge_layout = QHBoxLayout(self.mobile_bridge_row)
@@ -837,21 +924,27 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self._configure_setting_input(self.input_ffmpeg_path, width=COMPONENT_SIZES["settings_path_input_width"], expanding=True)
         self._configure_setting_input(self.input_model_dir, width=COMPONENT_SIZES["settings_path_input_width"], expanding=True)
         self.btn_browse_data_root.setObjectName("AccentGhostButton")
-        self.btn_browse_data_root.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
         self.btn_browse_ffmpeg_path.setObjectName("AccentGhostButton")
-        self.btn_browse_ffmpeg_path.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
         self.btn_browse_model_dir.setObjectName("SuccessGhostButton")
-        self.btn_browse_model_dir.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
         self.btn_migrate_model_dir.setObjectName("AccentGhostButton")
-        self.btn_migrate_model_dir.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
         self.btn_migrate_legacy_index.setObjectName("AccentGhostButton")
-        self.btn_migrate_legacy_index.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
+        for button in (
+            self.btn_browse_data_root,
+            self.btn_browse_ffmpeg_path,
+            self.btn_browse_model_dir,
+            self.btn_migrate_model_dir,
+            self.btn_migrate_legacy_index,
+            self.btn_download_runtime_resources,
+            self.btn_rediscover_models,
+            self.btn_remove_model_profile,
+        ):
+            _compact_action_button(button)
         self.lbl_legacy_migration_status.setObjectName("StatusHint")
         self.lbl_legacy_migration_status.setWordWrap(True)
         self.btn_export_pc_migrate.setObjectName("AccentGhostButton")
-        self.btn_export_pc_migrate.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
         self.btn_import_pc_migrate.setObjectName("AccentGhostButton")
-        self.btn_import_pc_migrate.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
+        _compact_action_button(self.btn_export_pc_migrate)
+        _compact_action_button(self.btn_import_pc_migrate)
         self.hint_pc_migrate.setObjectName("StatusHint")
         self.hint_pc_migrate.setWordWrap(True)
 
@@ -862,8 +955,9 @@ class SettingsPage(QWidget, SettingsFormMixin):
         input_data_root_bundle_layout = QHBoxLayout(self.input_data_root_bundle)
         input_data_root_bundle_layout.setContentsMargins(0, 0, 0, 0)
         input_data_root_bundle_layout.setSpacing(8)
-        input_data_root_bundle_layout.addWidget(self.input_data_root, 1)
+        input_data_root_bundle_layout.addStretch(1)
         input_data_root_bundle_layout.addWidget(self.btn_browse_data_root, 0)
+        input_data_root_bundle_layout.addWidget(self.input_data_root, 0)
 
         self.input_ffmpeg_path_bundle = QWidget()
         self.input_ffmpeg_path_bundle.setSizePolicy(
@@ -872,23 +966,29 @@ class SettingsPage(QWidget, SettingsFormMixin):
         input_ffmpeg_path_bundle_layout = QHBoxLayout(self.input_ffmpeg_path_bundle)
         input_ffmpeg_path_bundle_layout.setContentsMargins(0, 0, 0, 0)
         input_ffmpeg_path_bundle_layout.setSpacing(8)
-        input_ffmpeg_path_bundle_layout.addWidget(self.input_ffmpeg_path, 1)
+        input_ffmpeg_path_bundle_layout.addStretch(1)
         input_ffmpeg_path_bundle_layout.addWidget(self.btn_browse_ffmpeg_path, 0)
+        input_ffmpeg_path_bundle_layout.addWidget(self.input_ffmpeg_path, 0)
 
         self.input_model_dir_bundle = QWidget()
         self.input_model_dir_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
-        input_model_dir_bundle_layout = QHBoxLayout(self.input_model_dir_bundle)
+        input_model_dir_bundle_layout = QVBoxLayout(self.input_model_dir_bundle)
         input_model_dir_bundle_layout.setContentsMargins(0, 0, 0, 0)
         input_model_dir_bundle_layout.setSpacing(8)
         self.model_dir_buttons_row = QWidget()
         model_dir_buttons_layout = QHBoxLayout(self.model_dir_buttons_row)
         model_dir_buttons_layout.setContentsMargins(0, 0, 0, 0)
         model_dir_buttons_layout.setSpacing(8)
+        model_dir_buttons_layout.addStretch(1)
         model_dir_buttons_layout.addWidget(self.btn_browse_model_dir, 0)
         model_dir_buttons_layout.addWidget(self.btn_migrate_model_dir, 0)
-        input_model_dir_bundle_layout.addWidget(self.input_model_dir, 1)
+        model_dir_path_row = QHBoxLayout()
+        model_dir_path_row.setContentsMargins(0, 0, 0, 0)
+        model_dir_path_row.addStretch(1)
+        model_dir_path_row.addWidget(self.input_model_dir, 0)
+        input_model_dir_bundle_layout.addLayout(model_dir_path_row)
         input_model_dir_bundle_layout.addWidget(self.model_dir_buttons_row, 0)
 
         self.input_legacy_migration_bundle = QWidget()
@@ -908,9 +1008,9 @@ class SettingsPage(QWidget, SettingsFormMixin):
         pc_migrate_bundle_layout = QHBoxLayout(self.input_pc_migrate_bundle)
         pc_migrate_bundle_layout.setContentsMargins(0, 0, 0, 0)
         pc_migrate_bundle_layout.setSpacing(8)
+        pc_migrate_bundle_layout.addStretch(1)
         pc_migrate_bundle_layout.addWidget(self.btn_export_pc_migrate, 0)
         pc_migrate_bundle_layout.addWidget(self.btn_import_pc_migrate, 0)
-        pc_migrate_bundle_layout.addStretch(1)
 
         self.input_active_model_profile_bundle = QWidget()
         self.input_active_model_profile_bundle.setSizePolicy(
@@ -919,10 +1019,28 @@ class SettingsPage(QWidget, SettingsFormMixin):
         active_model_profile_bundle_layout = QHBoxLayout(self.input_active_model_profile_bundle)
         active_model_profile_bundle_layout.setContentsMargins(0, 0, 0, 0)
         active_model_profile_bundle_layout.setSpacing(8)
-        active_model_profile_bundle_layout.addWidget(self.input_active_model_profile, 1)
-        active_model_profile_bundle_layout.addWidget(self.btn_rediscover_models, 0)
-        active_model_profile_bundle_layout.addWidget(self.btn_download_runtime_resources, 0)
-        active_model_profile_bundle_layout.addWidget(self.btn_remove_model_profile, 0)
+        self.btn_manage_model_profile = QPushButton()
+        self.btn_manage_model_profile.setObjectName("AccentGhostButton")
+        _compact_action_button(self.btn_manage_model_profile)
+        self.model_profile_dialog = QDialog(self)
+        self.model_profile_dialog.setObjectName("ModelProfileDialog")
+        self.model_profile_dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        self.model_profile_dialog.hide()
+        self.model_profile_dialog.setMinimumWidth(220)
+        model_profile_dialog_layout = QVBoxLayout(self.model_profile_dialog)
+        model_profile_dialog_layout.setContentsMargins(16, 16, 16, 16)
+        model_profile_dialog_layout.setSpacing(8)
+        for button in (
+            self.btn_rediscover_models,
+            self.btn_download_runtime_resources,
+            self.btn_remove_model_profile,
+        ):
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            model_profile_dialog_layout.addWidget(button)
+        self.btn_manage_model_profile.clicked.connect(self._open_model_profile_actions)
+        active_model_profile_bundle_layout.addStretch(1)
+        active_model_profile_bundle_layout.addWidget(self.btn_manage_model_profile, 0)
+        active_model_profile_bundle_layout.addWidget(self.input_active_model_profile, 0)
 
         for hint_label in (
             self.hint_sampling_fps_mode,
@@ -936,16 +1054,26 @@ class SettingsPage(QWidget, SettingsFormMixin):
 
         self.input_sampling_bundle = QWidget()
         self.input_sampling_bundle.setObjectName("SamplingBundle")
-        self.input_sampling_bundle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        sampling_bundle_layout = QHBoxLayout(self.input_sampling_bundle)
+        self.input_sampling_bundle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        sampling_bundle_layout = QVBoxLayout(self.input_sampling_bundle)
         sampling_bundle_layout.setContentsMargins(0, 0, 0, 0)
         sampling_bundle_layout.setSpacing(8)
-        sampling_bundle_layout.addWidget(self.input_sampling_fps_mode, 0)
-        sampling_bundle_layout.addWidget(self.input_fps, 0)
+        for field in (self.input_sampling_fps_mode, self.input_fps):
+            field_row = QHBoxLayout()
+            field_row.setContentsMargins(0, 0, 0, 0)
+            field_row.addStretch(1)
+            field_row.addWidget(field, 0)
+            sampling_bundle_layout.addLayout(field_row)
         self.btn_edit_sampling_rules.setObjectName("AccentGhostButton")
-        sampling_bundle_layout.addWidget(self.btn_edit_sampling_rules, 0)
-        self.sampling_rules_summary.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        sampling_bundle_layout.addWidget(self.sampling_rules_summary, 1)
+        _compact_action_button(self.btn_edit_sampling_rules)
+        self.sampling_rules_summary.setWordWrap(True)
+        self.sampling_rules_summary.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        dynamic_row = QHBoxLayout()
+        dynamic_row.setContentsMargins(0, 0, 0, 0)
+        dynamic_row.setSpacing(8)
+        dynamic_row.addWidget(self.sampling_rules_summary, 1)
+        dynamic_row.addWidget(self.btn_edit_sampling_rules, 0)
+        sampling_bundle_layout.addLayout(dynamic_row)
         self.input_sampling_fps_rules.hide()
 
         self.input_chunk_policy_bundle.setObjectName("ChunkPolicyBundle")
@@ -953,8 +1081,10 @@ class SettingsPage(QWidget, SettingsFormMixin):
         chunk_policy_bundle_layout = QHBoxLayout(self.input_chunk_policy_bundle)
         chunk_policy_bundle_layout.setContentsMargins(0, 0, 0, 0)
         chunk_policy_bundle_layout.setSpacing(10)
-        chunk_policy_bundle_layout.addWidget(self.input_chunk_policy, 1)
+        chunk_policy_bundle_layout.addStretch(1)
+        _compact_action_button(self.btn_toggle_chunk_advanced)
         chunk_policy_bundle_layout.addWidget(self.btn_toggle_chunk_advanced, 0, Qt.AlignRight | Qt.AlignVCenter)
+        chunk_policy_bundle_layout.addWidget(self.input_chunk_policy, 0)
 
     def _init_settings_section_forms(self):
         self.section_search_card, self.section_search_form = self._create_settings_section(self.section_search_title)
@@ -1302,17 +1432,23 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.card_search_telemetry = self._settings_card()
         self.card_search_telemetry.content_layout.addWidget(self.search_telemetry_header)
         self.card_search_telemetry.content_layout.addWidget(self.search_telemetry_body_widget)
+        self._set_search_telemetry_expanded(True)
 
-        for card in (
-            self.card_runtime_status,
-            self.card_search_telemetry,
-            self.card_general,
-            self.card_search_preview,
-            self.card_indexing,
-            self.card_model_gpu,
-            self.card_paths,
-        ):
-            content_layout.addWidget(card)
+        self.settings_columns = _SettingsColumns()
+        self.settings_columns.set_columns(
+            [self.card_runtime_status, self.card_general, self.card_search_preview],
+            [self.card_indexing, self.card_model_gpu, self.card_paths, self.card_search_telemetry],
+            [
+                self.card_runtime_status,
+                self.card_search_telemetry,
+                self.card_general,
+                self.card_search_preview,
+                self.card_indexing,
+                self.card_model_gpu,
+                self.card_paths,
+            ],
+        )
+        content_layout.addWidget(self.settings_columns)
         content_layout.addStretch()
 
         self.action_card = VSCard(margins=(18, 14, 18, 14))
@@ -1324,6 +1460,8 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.btn_save.setObjectName("PrimaryButton")
         self.btn_reset = QPushButton()
         self.btn_reset.setObjectName("GhostButton")
+        _compact_action_button(self.btn_save)
+        _compact_action_button(self.btn_reset)
         self.lbl_status = _SettingsStatusLabel()
         action_primary_row.addWidget(self.btn_save)
         action_primary_row.addWidget(self.btn_reset)
@@ -1338,6 +1476,8 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.btn_cleanup_old_model_dir = QPushButton()
         self.btn_cleanup_old_model_dir.setObjectName("DangerGhostButton")
         self.btn_cleanup_old_model_dir.hide()
+        _compact_action_button(self.btn_cleanup_old_data_root)
+        _compact_action_button(self.btn_cleanup_old_model_dir)
         action_cleanup_row.addWidget(self.btn_cleanup_old_data_root)
         action_cleanup_row.addWidget(self.btn_cleanup_old_model_dir)
         action_cleanup_row.addStretch()
@@ -1590,6 +1730,12 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.label_active_model_profile.setText(
             _fallback_text(texts, "setting_active_model_profile", "当前模型", "Active Model")
         )
+        self.btn_manage_model_profile.setText(
+            texts.get("setting_model_profile_manage", "管理")
+        )
+        self.model_profile_dialog.setWindowTitle(
+            _fallback_text(texts, "setting_active_model_profile", "当前模型", "Active Model")
+        )
         current_chunk_policy = self.input_chunk_policy.currentData()
         self.input_chunk_policy.blockSignals(True)
         self.input_chunk_policy.clear()
@@ -1680,7 +1826,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.btn_browse_model_dir.setText(texts["browse_folder"])
         self.btn_migrate_model_dir.setText(texts["migrate_model_root"])
         self.label_legacy_migration.setText(
-            texts.get("setting_legacy_migration", "遗留索引迁移")
+            texts.get("setting_legacy_migration", "遗留索引")
         )
         self.btn_migrate_legacy_index.setText(
             texts.get("legacy_migration_run", "迁移遗留索引")
@@ -1925,4 +2071,14 @@ class SettingsPage(QWidget, SettingsFormMixin):
 
     def _toggle_search_telemetry_panel(self) -> None:
         self._set_search_telemetry_expanded(not self._search_telemetry_expanded)
+
+    def _open_model_profile_actions(self) -> None:
+        dialog = self.model_profile_dialog
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, False)
+        dialog.adjustSize()
+        anchor = self.btn_manage_model_profile.mapToGlobal(self.btn_manage_model_profile.rect().bottomRight())
+        dialog.move(anchor.x() - dialog.width(), anchor.y() + 6)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
 
