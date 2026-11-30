@@ -135,6 +135,8 @@
 | 路径 | 说明 |
 |------|------|
 | `ui/windows/gui.py` | `MainWindow`、页面堆叠、主题应用入口 |
+| `ui/windows/gui_search_actions.py` | 从当前查询页发起搜索、手机传图、打开结果文件 |
+| `ui/windows/gui_startup_notices.py` | 启动时的免费说明和更新说明 |
 | `ui/widgets/components.py` | 侧栏、各 `*Page` |
 | `ui/widgets/scaffold.py` | Phase 0 页面壳与卡片 |
 | `ui/widgets/result_view.py` | 结果表 + 缩略图 API |
