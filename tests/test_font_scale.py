@@ -58,6 +58,21 @@ class FontScaleTests(unittest.TestCase):
         self.assertIn("font-size: 16px", style)
         self.assertIn("font-size: 18px", style)
         self.assertIn("font-size: 22px", style)
+        self.assertNotIn("font-weight: 500", style)
+        self.assertNotIn("font-weight: 650", style)
+        self.assertNotIn("font-weight: 800", style)
+        self.assertNotIn('"Segoe UI", "Microsoft YaHei UI"', style)
+        self.assertIn('"Microsoft YaHei UI", "Segoe UI"', style)
+        self.assertIn('font-family: Consolas, "Microsoft YaHei UI", monospace;', style)
+        self.assertIn("#TopBarTitle {\n    color: #000;\n    font-size: 18px;", style)
+        self.assertIn("#NavSidebar #GhostButton[chrome=\"nav\"] {\n    padding: 0 14px;\n    border: none;\n    border-radius: 10px;\n    background: transparent;\n    color: #000;\n    font-size: 14px;", style)
+        self.assertIn("#SettingsPage QLabel[settingLabel=\"true\"] {\n    color: #000;\n    font-size: 14px;", style)
+        self.assertIn(
+            "#SettingsPage #CardTitle,\n#SettingsPage #SettingsSectionHeader #CardTitle {\n"
+            "    font-family: \"Microsoft YaHei UI\", \"Segoe UI\";\n"
+            "    font-size: 16px;",
+            style,
+        )
         self.assertNotIn("__FS_", style)
         self.assertNotIn("__RADIUS_", style)
         self.assertNotIn("__SPACE_", style)

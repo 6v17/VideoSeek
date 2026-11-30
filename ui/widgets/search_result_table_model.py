@@ -458,6 +458,14 @@ class SearchResultTableModel(QAbstractTableModel):
                 return ent.get("score_tip") or ""
             if col == int(LocalSearchCol.ORDER):
                 return ent.get("video_path") or ""
+        if role == Qt.ItemDataRole.FontRole and col in (
+            int(LocalSearchCol.ORDER),
+            int(LocalSearchCol.RANGE),
+            int(LocalSearchCol.SCORE),
+        ):
+            from ui.widgets.typography import tabular_qfont
+
+            return tabular_qfont()
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return int(Qt.AlignmentFlag.AlignCenter)
         if role == Qt.ItemDataRole.DecorationRole and col == int(LocalSearchCol.PREVIEW):

@@ -286,14 +286,14 @@ class SettingsSectionsMixin:
 
     def configure_form_labels(self, texts):
         self._current_texts = texts
-        self.section_search_title.setText(_fallback_text(texts, "settings_section_search", "检索", "Search"))
+        self.section_search_title.setText(_fallback_text(texts, "settings_section_search", "索引优化", "Index tuning"))
         self.section_fast_image_search_title.setText(
             _fallback_text(texts, "settings_section_fast_image_search", "快速图搜", "Fast image search")
         )
         self.section_precise_search_title.setText(
             _fallback_text(texts, "settings_section_precise_search", "图搜精搜", "Precise image search")
         )
-        self.section_preview_title.setText(_fallback_text(texts, "settings_section_preview", "预览与缩略图", "Preview"))
+        self.section_preview_title.setText(_fallback_text(texts, "settings_section_preview", "预览设置", "Preview settings"))
         self.section_indexing_title.setText(
             _fallback_text(texts, "settings_section_indexing", "视频索引", "Indexing")
         )
@@ -305,7 +305,7 @@ class SettingsSectionsMixin:
         )
         self.runtime_status_title.setText(_fallback_text(texts, "settings_runtime_status", "当前运行状态", "Runtime"))
         self.search_telemetry_title.setText(
-            _fallback_text(texts, "search_telemetry_panel_title", "截图搜索诊断", "Screenshot Search Stats")
+            _fallback_text(texts, "search_telemetry_panel_title", "搜索遥测", "Search telemetry")
         )
         self.btn_refresh_search_telemetry.setText(
             texts.get("search_telemetry_panel_refresh", "Refresh")

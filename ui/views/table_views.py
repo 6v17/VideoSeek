@@ -27,6 +27,7 @@ from src.services.search_locate import (
 from ui.widgets.table_specs import LocalSearchCol
 from ui.widgets.thumb_cell import make_thumb_label
 from ui.widgets.styles import repolish_widget
+from ui.widgets.typography import apply_tabular_item
 
 def _fallback_text(texts, key, zh_text, en_text):
     if key in texts:
@@ -303,7 +304,7 @@ def _fill_result_table_rows(
         match_kind = str(getattr(hit, "match_kind", "frame") or "frame")
         matched_text = str(getattr(hit, "matched_text", "") or "").strip()
 
-        order_item = QTableWidgetItem(str(rank_offset + offset + 1))
+        order_item = apply_tabular_item(QTableWidgetItem(str(rank_offset + offset + 1)))
         order_item.setTextAlignment(Qt.AlignCenter)
         order_item.setData(
             Qt.UserRole,
@@ -375,7 +376,9 @@ def _fill_result_table_rows(
             name_item.setTextAlignment(Qt.AlignCenter)
             table.setItem(row, LocalSearchCol.VIDEO, name_item)
 
-        time_item = QTableWidgetItem(_format_time_range(start_sec, end_sec, texts, match_kind=match_kind))
+        time_item = apply_tabular_item(
+            QTableWidgetItem(_format_time_range(start_sec, end_sec, texts, match_kind=match_kind))
+        )
         time_item.setTextAlignment(Qt.AlignCenter)
         if match_kind in {"dialogue", "tags"} and matched_text:
             time_item.setToolTip(matched_text)
@@ -392,12 +395,12 @@ def _fill_result_table_rows(
             and rank_offset + offset == 0
             and float(score) < float(low_confidence_score)
         )
-        score_item = _format_score_cell(
+        score_item = apply_tabular_item(_format_score_cell(
             score,
             texts,
             clip_mode=clip_score_mode,
             low_confidence=low_confidence,
-        )
+        ))
         table.setItem(row, LocalSearchCol.SCORE, score_item)
 
         table.setCellWidget(
@@ -429,12 +432,12 @@ def populate_link_result_table(table, results, source_link, on_preview, on_locat
     for row, result in enumerate(results):
         table.insertRow(row)
 
-        order_item = QTableWidgetItem(str(row + 1))
+        order_item = apply_tabular_item(QTableWidgetItem(str(row + 1)))
         order_item.setTextAlignment(Qt.AlignCenter)
         table.setItem(row, 0, order_item)
 
         source_time_text = _format_time_value(result["source_time"])
-        source_time_item = QTableWidgetItem(source_time_text)
+        source_time_item = apply_tabular_item(QTableWidgetItem(source_time_text))
         source_time_item.setTextAlignment(Qt.AlignCenter)
         table.setItem(row, 1, source_time_item)
 
@@ -443,11 +446,11 @@ def populate_link_result_table(table, results, source_link, on_preview, on_locat
         name_item.setTextAlignment(Qt.AlignCenter)
         table.setItem(row, 2, name_item)
 
-        match_time_item = QTableWidgetItem(_format_time_value(result["match_time"]))
+        match_time_item = apply_tabular_item(QTableWidgetItem(_format_time_value(result["match_time"])))
         match_time_item.setTextAlignment(Qt.AlignCenter)
         table.setItem(row, 3, match_time_item)
 
-        score_item = QTableWidgetItem(f"{int(result['score'] * 100)}%")
+        score_item = apply_tabular_item(QTableWidgetItem(f"{int(result['score'] * 100)}%"))
         score_item.setTextAlignment(Qt.AlignCenter)
         table.setItem(row, 4, score_item)
 

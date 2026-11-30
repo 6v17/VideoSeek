@@ -60,6 +60,23 @@ Special chrome (nav, wizard steps, mode segments, toggles) keeps the role object
 - `result_table_min_height` 420  
 - `settings_input_width` 116, `settings_path_input_width` 520  
 
+## Type
+
+One prose stack, Chinese first, so mixed Chinese and English in the same control share one size: `"Microsoft YaHei UI", "Segoe UI"` (`FONT_UI`).
+
+Digits that change while the user watches (preview clock, in/out points, chunk time, strip captions, result rank / time / score) use Consolas at a weight that face actually ships: 400 or 700 (`FONT_TABULAR`). Consolas has no 500 or 600, and Qt then substitutes YaHei, which makes `1` narrower than `8`.
+
+Weights are three steps only: 400 regular, 600 emphasis, 700 title.
+
+Size steps down inside the page. Row labels stay the same size as the sidebar nav; only the titles step up.
+
+| Layer | Token | Use |
+|-------|-------|-----|
+| Page name | LG 18 / 700 | `#TopBarTitle` |
+| Section | MD 16 / 700 | `#CardTitle`, settings section titles |
+| Nav and settings rows | SM 14 / 400 | Sidebar items and the settings page only. Other pages keep the app font. |
+| Hint | XS 12 / 400 | `#CardHint`, captions, table meta |
+
 ## Theme
 
 - Global QSS only via `MainWindow.apply_theme()` → `QApplication.setStyleSheet`  

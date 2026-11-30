@@ -22,13 +22,14 @@ from src.app.logging_utils import get_logger
 from src.app.path_display import video_display_name
 from src.utils import format_timecode_seconds
 from ui.playback.preview_glyphs import PreviewGlyphButton
-from ui.widgets.layout import COMPONENT_SIZES
 from ui.playback.preview_keyboard import (
     PreviewTransportKeyFilter,
     clamp_seek_ms,
     resolve_display_time_ms,
     resolve_seek_base_ms,
 )
+from ui.widgets.layout import COMPONENT_SIZES
+from ui.widgets.typography import tabular_qfont
 
 logger = get_logger("expanded_preview_chrome")
 
@@ -92,12 +93,16 @@ class ExpandedPreviewChrome(QWidget):
         dash.setObjectName("Hint")
         self.label_segment_start = QLabel("—")
         self.label_segment_start.setObjectName("DialogMetaLabel")
+        self.label_segment_start.setProperty("tabular", True)
+        self.label_segment_start.setFont(tabular_qfont())
         self.label_segment_start.setAlignment(Qt.AlignCenter)
-        self.label_segment_start.setMinimumWidth(0)
+        self.label_segment_start.setMinimumWidth(self.label_segment_start.fontMetrics().horizontalAdvance("0:00:00"))
         self.label_segment_end = QLabel("—")
         self.label_segment_end.setObjectName("DialogMetaLabel")
+        self.label_segment_end.setProperty("tabular", True)
+        self.label_segment_end.setFont(tabular_qfont())
         self.label_segment_end.setAlignment(Qt.AlignCenter)
-        self.label_segment_end.setMinimumWidth(0)
+        self.label_segment_end.setMinimumWidth(self.label_segment_end.fontMetrics().horizontalAdvance("0:00:00"))
         seg_layout.addWidget(self.label_segment_start)
         seg_layout.addWidget(dash, 0, Qt.AlignVCenter)
         seg_layout.addWidget(self.label_segment_end)
@@ -107,6 +112,9 @@ class ExpandedPreviewChrome(QWidget):
         self.time_label = QLabel("00:00/00:00")
         self.time_label.setObjectName("PreviewTimeLabel")
         self.time_label.setAlignment(Qt.AlignCenter)
+        self.time_label.setFont(tabular_qfont())
+        # Hold the hour form so 1→8 and crossing 60 minutes do not shove the transport.
+        self.time_label.setMinimumWidth(self.time_label.fontMetrics().horizontalAdvance("0:00:00/0:00:00") + 8)
         transport.addWidget(self.play_button, 0, Qt.AlignVCenter)
         transport.addWidget(self.replay_button, 0, Qt.AlignVCenter)
         transport.addWidget(self.collapse_button, 0, Qt.AlignVCenter)

@@ -63,6 +63,26 @@ class SearchResultTableModelTests(unittest.TestCase):
         payload = model.data(model.index(2, LocalSearchCol.ORDER), Qt.ItemDataRole.UserRole)
         self.assertEqual(payload["video_path"], r"D:\videos\clip_2.mp4")
 
+    def test_time_and_score_columns_use_a_tabular_face(self):
+        from PySide6.QtGui import QFontInfo
+
+        from ui.widgets.typography import tabular_qfont
+
+        model = SearchResultTableModel()
+        model.set_hits(_hits(1), texts=_texts())
+        for column in (LocalSearchCol.ORDER, LocalSearchCol.RANGE, LocalSearchCol.SCORE):
+            font = model.data(model.index(0, column), Qt.ItemDataRole.FontRole)
+            self.assertEqual(font.family(), tabular_qfont().family())
+        video_font = model.data(model.index(0, LocalSearchCol.VIDEO), Qt.ItemDataRole.FontRole)
+        self.assertIsNone(video_font)
+        info = QFontInfo(tabular_qfont())
+        if info.family().lower() == "consolas":
+            from PySide6.QtGui import QFontMetrics
+
+            advance = QFontMetrics(tabular_qfont())
+            self.assertEqual(advance.horizontalAdvance("1"), advance.horizontalAdvance("8"))
+            self.assertEqual(advance.horizontalAdvance("00:01/00:08"), advance.horizontalAdvance("00:08/00:01"))
+
     def test_set_thumbnail_updates_thumb_role(self):
         model = SearchResultTableModel()
         model.set_hits(_hits(3), texts=_texts())

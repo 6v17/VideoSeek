@@ -1,7 +1,7 @@
 _STYLE_SHELL = """
 QMainWindow {
     background: __WINDOW__;
-    font-family: "Segoe UI", "Microsoft YaHei UI";
+    font-family: __FONT_UI__;
     font-size: __FS_SM__;
 }
 QWidget {
@@ -148,7 +148,7 @@ QMenu::separator {
 #NoticeTitle {
     color: __NOTICE_TEXT__;
     font-size: __FS_SM__;
-    font-weight: 800;
+    font-weight: 700;
 }
 #NoticeBody {
     color: __NOTICE_TEXT__;
@@ -368,6 +368,7 @@ QCheckBox:disabled {
 }
 #UnderstandingChunkTimeLabel {
     color: __ACCENT__;
+    font-family: __FONT_TABULAR__;
     font-size: __FS_SM__;
     font-weight: 700;
     padding: 0;
@@ -533,7 +534,7 @@ QPlainTextEdit#UnderstandingOutput:focus {
 #UnderstandingChromeHint {
     color: __MUTED__;
     font-size: __FS_XS__;
-    font-weight: 500;
+    font-weight: 400;
     background: transparent;
     border: none;
     padding: 0;
@@ -855,8 +856,9 @@ QPushButton::menu-indicator {
 }
 #SearchScoreValue {
     color: __HEADLINE__;
+    font-family: __FONT_TABULAR__;
     font-size: __FS_XS__;
-    font-weight: 600;
+    font-weight: 400;
     background: transparent;
     border: none;
     padding: 0;
@@ -864,7 +866,7 @@ QPushButton::menu-indicator {
 #SearchFilterSummary {
     color: __MUTED__;
     font-size: __FS_XS__;
-    font-weight: 500;
+    font-weight: 400;
     background: transparent;
     border: none;
     padding: 0 __SPACE_1__;
@@ -933,7 +935,7 @@ QPushButton::menu-indicator {
 #PresetChipLabel {
     color: __HEADLINE__;
     font-size: __FS_XS__;
-    font-weight: 500;
+    font-weight: 400;
     background: transparent;
 }
 #PresetTrackEmpty {
@@ -1391,7 +1393,6 @@ QLabel[settingLabel="true"] {
 }
 #SubPanelCard QLabel[settingLabel="true"] {
     padding-top: __SPACE_1__;
-    font-size: __FS_SM__;
 }
 QLabel[settingLabel="true"][detailActive="true"] {
     color: __ACCENT__;
@@ -1594,7 +1595,7 @@ QSpinBox[settingField="true"]::up-button, QDoubleSpinBox[settingField="true"]::u
 #LibraryChromeHint {
     color: __MUTED__;
     font-size: __FS_XS__;
-    font-weight: 500;
+    font-weight: 400;
     background: transparent;
     border: none;
     padding: 0;
@@ -1946,12 +1947,12 @@ QTableView#LibraryGroupedLibTree::item:selected:!active {
     border: none;
     color: __MUTED__;
     font-size: __FS_SM__;
-    font-weight: 500;
+    font-weight: 400;
     padding: 0;
 }
 #ImageQueryInput[filled="true"] #ImageQueryInputText {
     color: __TEXT__;
-    font-weight: 500;
+    font-weight: 400;
 }
 #ImageQueryThumbPic {
     background: transparent;
@@ -1964,7 +1965,7 @@ QTableView#LibraryGroupedLibTree::item:selected:!active {
     border-radius: __RADIUS_SM__;
     color: __MUTED__;
     font-size: __FS_MD__;
-    font-weight: 500;
+    font-weight: 400;
     padding: 0;
     min-width: 22px;
     max-width: 22px;
@@ -2008,7 +2009,9 @@ QTableView#LibraryGroupedLibTree::item:selected:!active {
 }
 #SearchPreviewStripCaption {
     color: __MUTED__;
+    font-family: __FONT_TABULAR__;
     font-size: __FS_XS__;
+    font-weight: 400;
     padding: 0;
     background: transparent;
 }
@@ -2074,11 +2077,15 @@ QSplitter#SearchWorkspaceSplitter::handle:pressed {
     background: transparent;
     color: __MUTED__;
 }
+QLabel[tabular="true"] {
+    font-family: __FONT_TABULAR__;
+    font-weight: 400;
+}
 #PreviewTimeLabel {
     color: __MUTED__;
-    font-family: Consolas, "Microsoft YaHei UI", monospace;
+    font-family: __FONT_TABULAR__;
     font-size: __FS_XS__;
-    font-weight: 600;
+    font-weight: 400;
     padding: 0 2px;
     background: transparent;
     border: none;
@@ -2195,21 +2202,23 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     background: __ACCENT_SOFT__;
     color: __ACCENT__;
     border-radius: __RADIUS_MD__;
+    font-family: __FONT_TABULAR__;
     font-size: __FS_XS__;
     font-weight: 700;
 }
 #ResultGridTitle {
     color: __HEADLINE__;
     font-size: __FS_XS__;
-    font-weight: 650;
+    font-weight: 600;
     background: transparent;
     border: none;
     padding: 0;
 }
 #ResultGridMeta {
     color: __MUTED__;
+    font-family: __FONT_TABULAR__;
     font-size: __FS_XS__;
-    font-weight: 600;
+    font-weight: 400;
     background: transparent;
     border: none;
     padding: 0;
@@ -2242,7 +2251,7 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     max-height: 28px;
     padding: 0 6px;
     font-size: __FS_XS__;
-    font-weight: 650;
+    font-weight: 600;
     background: __PANEL__;
     border: 1px solid __LINE__;
 }
@@ -2440,7 +2449,7 @@ QWidget[strongJumpRow="true"] {
 #RecapReviewDetail {
     color: __TEXT__;
     font-size: __FS_XS__;
-    font-weight: 500;
+    font-weight: 400;
     line-height: 1.35em;
     background: __PANEL__;
     border: 1px solid __LINE__;
@@ -2558,7 +2567,7 @@ QWidget[strongJumpRow="true"] {
 #LibraryCardSubpath {
     color: __MUTED__;
     font-size: __FS_XS__;
-    font-weight: 500;
+    font-weight: 400;
 }
 #LibraryEmptyState {
     background: transparent;
@@ -2678,7 +2687,7 @@ QDialog#VSDialogShell #DialogFooter {
 #SummaryValue {
     color: __HEADLINE__;
     font-size: __FS_MD__;
-    font-weight: 800;
+    font-weight: 700;
     background: transparent;
 }
 #SummaryLabel {
@@ -2802,7 +2811,7 @@ QFrame#ExportModeOptionCard[selected="true"] {
     border: 1px solid __LINE__;
     border-radius: __RADIUS_LG__;
     padding: __SPACE_3__;
-    font-family: Consolas, "Microsoft YaHei UI", monospace;
+    font-family: __FONT_TABULAR__;
     font-size: __FS_XS__;
     selection-background-color: __ACCENT__;
     selection-color: __INVERSE_TEXT__;
@@ -3204,7 +3213,7 @@ ClickableLabel[detailActive="true"] {
 #SearchScopeLibPath {
     color: __MUTED__;
     font-size: __FS_XS__;
-    font-weight: 500;
+    font-weight: 400;
     background: transparent;
 }
 #SearchScopeLibBadge {
@@ -3249,7 +3258,7 @@ ClickableLabel[detailActive="true"] {
 #SearchPresetManageDesc {
     color: __MUTED__;
     font-size: __FS_XS__;
-    font-weight: 500;
+    font-weight: 400;
     background: transparent;
 }
 #SearchPresetManageBadge {
@@ -3529,7 +3538,7 @@ QScrollArea#PageScroll > QWidget > QWidget {
 }
 #TopBarTitle {
     color: __HEADLINE__;
-    font-size: __FS_MD__;
+    font-size: __FS_LG__;
     font-weight: 700;
     background: transparent;
     border: none;
@@ -3595,8 +3604,13 @@ QScrollArea#PageScroll > QWidget > QWidget {
     border-radius: 10px;
     background: transparent;
     color: __HEADLINE__;
+    font-size: __FS_SM__;
     font-weight: 400;
     text-align: left;
+}
+#NavSidebar #GhostButton[chrome="sidebarFooter"],
+#NavSidebar #GhostButton[chrome="sidebarFooterGhost"] {
+    font-size: __FS_SM__;
 }
 #NavSidebar #GhostButton[chrome="nav"]:hover {
     background: __BUTTON_SOFT_HOVER__;
@@ -3645,10 +3659,9 @@ QScrollArea#PageScroll > QWidget > QWidget {
 #SettingsPage #SettingsColumns {
     background: transparent;
 }
-/* Settings type: one face and one size. QMainWindow prefers Segoe UI, which has no CJK,
-   so Chinese falls back and looks a different size and weight from the Latin in the same row. */
+/* Settings type: Chinese-first stack. Body stays one size; section titles step up. */
 QMainWindow {
-    font-family: "Microsoft YaHei UI", "Segoe UI";
+    font-family: __FONT_UI__;
 }
 #SettingsPage,
 #SettingsPage QLabel,
@@ -3658,7 +3671,7 @@ QMainWindow {
 #SettingsPage QPushButton,
 #SettingsPage QToolButton,
 #SettingsPage QAbstractItemView {
-    font-family: "Microsoft YaHei UI", "Segoe UI";
+    font-family: __FONT_UI__;
     font-size: __FS_SM__;
     font-weight: 400;
 }
@@ -3669,14 +3682,14 @@ QMainWindow {
 }
 #SettingsPage #CardTitle,
 #SettingsPage #SettingsSectionHeader #CardTitle {
-    font-family: "Microsoft YaHei UI", "Segoe UI";
-    font-size: __FS_SM__;
+    font-family: __FONT_UI__;
+    font-size: __FS_MD__;
     font-weight: 700;
     color: __HEADLINE__;
 }
 #SettingsPage #StatusHint,
 #SettingsPage #CardHint {
-    font-family: "Microsoft YaHei UI", "Segoe UI";
+    font-family: __FONT_UI__;
     font-size: __FS_XS__;
     font-weight: 400;
     color: __MUTED__;
@@ -3687,7 +3700,7 @@ QMainWindow {
 #TeamShareDialog QPushButton,
 #PcMigrateDialog,
 #PcMigrateDialog QPushButton {
-    font-family: "Microsoft YaHei UI", "Segoe UI";
+    font-family: __FONT_UI__;
     font-size: __FS_SM__;
     font-weight: 400;
 }
@@ -3733,6 +3746,12 @@ _CONTROL_TOKENS = {
 }
 
 
+def _font_family_tokens() -> dict:
+    from ui.widgets.typography import FONT_TABULAR, FONT_UI
+
+    return {"FONT_UI": FONT_UI, "FONT_TABULAR": FONT_TABULAR}
+
+
 def font_scale_for_screen(screen=None) -> float:
     """Logical DPI relative to 96. Qt 6 already scales paint by devicePixelRatio."""
     if screen is None:
@@ -3769,6 +3788,7 @@ def build_style(colors, font_scale: float = 1.0):
     style = _replace_tokens(style, _RADIUS_TOKENS)
     style = _replace_tokens(style, _SPACE_TOKENS)
     style = _replace_tokens(style, _CONTROL_TOKENS)
+    style = _replace_tokens(style, _font_family_tokens())
     check_icon = _qss_url(get_resource_path("resources/icons/check.png"))
     partial_icon = _qss_url(get_resource_path("resources/icons/check_partial.png"))
     style = style.replace("__CHECK_ICON__", check_icon)

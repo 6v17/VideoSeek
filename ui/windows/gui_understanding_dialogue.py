@@ -164,6 +164,7 @@ class UnderstandingDialogueMixin:
         from PySide6.QtWidgets import QTableWidgetItem
 
         from ui.widgets.table_specs import UnderstandingDialogueCol as Col
+        from ui.widgets.typography import apply_tabular_item
 
         page = getattr(self, "understanding_page", None)
         table = getattr(page, "dialogue_table", None) if page is not None else None
@@ -189,7 +190,7 @@ class UnderstandingDialogueMixin:
             )
             check_item.setCheckState(Qt.CheckState.Unchecked)
             check_item.setData(Qt.ItemDataRole.UserRole + 1, seg_index)
-            time_item = QTableWidgetItem(format_timecode_range(start, end))
+            time_item = apply_tabular_item(QTableWidgetItem(format_timecode_range(start, end)))
             time_item.setData(Qt.ItemDataRole.UserRole, start)
             time_item.setData(Qt.ItemDataRole.UserRole + 1, seg_index)
             time_item.setData(Qt.ItemDataRole.UserRole + 2, end)

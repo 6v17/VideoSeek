@@ -72,6 +72,7 @@ class SearchResultPlainDelegate(QStyledItemDelegate):
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         paint_member_wash(painter, option.rect, selected=selected, palette=option.palette)
         painter.setPen(option.palette.highlightedText().color() if selected else option.palette.text().color())
+        painter.setFont(option.font)
         text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
         painter.drawText(
             option.rect.adjusted(10, 0, -8, 0),
