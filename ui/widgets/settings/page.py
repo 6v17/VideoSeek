@@ -158,6 +158,9 @@ class ElidedPathEdit(QLineEdit):
         icon = self.style().standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon)
         action = self.addAction(icon, QLineEdit.ActionPosition.TrailingPosition)
         action.triggered.connect(trigger)
+        for button in self.findChildren(QToolButton):
+            if not str(button.objectName() or "").strip():
+                button.setObjectName("PathBrowseButton")
 
 
 class _ViewportWidthScrollArea(QScrollArea):
@@ -1077,6 +1080,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
             field.setParent(self)
             field.hide()
         self.btn_edit_sampling_rules.setParent(self)
+        self.btn_edit_sampling_rules.setObjectName("AccentGhostButton")
         self.btn_edit_sampling_rules.hide()
         self.input_sampling_fps_rules.hide()
         self.btn_open_sampling = QPushButton()
