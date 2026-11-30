@@ -138,7 +138,7 @@
 | `ui/windows/gui_search_actions.py` | 从当前查询页发起搜索、手机传图、打开结果文件 |
 | `ui/windows/gui_search_chrome.py` | 搜索结果视图、查询区和预览区的折叠与缩放 |
 | `ui/windows/gui_shell_links.py` | 关于、捐赠，以及顶栏和侧栏的链接图标 |
-| `ui/windows/gui_navigation.py` | 窗口外框、页面切换、插件导航、顶栏标题 |
+| `ui/windows/gui_apply_texts.py` / `gui_apply_page_texts.py` / `gui_apply_shell_texts.py` | 语言切换入口在 `gui_apply_texts.py`；资料库和理解页在 `gui_apply_page_texts.py`；顶栏、搜索、相册和设置在 `gui_apply_shell_texts.py` |
 | `ui/windows/gui_theme_language.py` | 主题和语言切换 |
 | `ui/windows/gui_messages.py` | 信息、错误和确认对话框 |
 | `ui/windows/gui_startup_notices.py` | 启动时的免费说明和更新说明 |
@@ -149,7 +149,7 @@
 | `ui/widgets/setting_fields.py` | 设置标签和说明气泡 |
 | `ui/widgets/scaffold.py` | Phase 0 页面壳与卡片 |
 | `ui/widgets/result_view.py` | 结果表 + 缩略图 API |
-| `ui/widgets/search_panel.py` / `search_query_widgets.py` / `preview_panel.py` | 搜索页查询区、图片框和范围选择 / 预览区 |
+| `ui/widgets/search_panel.py` / `search_panel_build.py` / `search_query_widgets.py` / `preview_panel.py` | 搜索页查询区（装配在 `search_panel_build.py`）、图片框和范围选择 / 预览区 |
 | `ui/widgets/styles.py` | QSS 模板、明暗色表、`build_style` |
 | `ui/widgets/layout.py` | 窗口与组件建议尺寸常量 |
 | `ui/views/table_views.py` | 结果表/库列表等填充与行内控件组装 |
