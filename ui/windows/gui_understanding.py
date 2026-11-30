@@ -282,6 +282,9 @@ class UnderstandingGuiMixin:
                 hint.setVisible(False)
         if hasattr(page, "header") and hasattr(page.header, "subtitle"):
             page.header.subtitle.setVisible(False)
+        sync_top_bar = getattr(self, "_sync_top_bar", None)
+        if callable(sync_top_bar):
+            sync_top_bar()
         if page.btn_generate_evidence.objectName() != "PrimaryButton":
             page.btn_generate_evidence.setObjectName("PrimaryButton")
             style = page.btn_generate_evidence.style()

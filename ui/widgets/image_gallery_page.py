@@ -309,6 +309,7 @@ class ImageGalleryPage(QWidget):
         self.scaffold = PageScaffold()
         root.addWidget(self.scaffold)
         self.header = self.scaffold.header
+        self.scaffold.hide_title_card()
         page_body = self.scaffold.content_layout
 
         self.btn_add_folder = QPushButton()

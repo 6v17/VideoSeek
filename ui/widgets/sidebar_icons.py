@@ -92,6 +92,19 @@ def qq_toolbar_icon(*, is_dark: bool, size: int = 20) -> QIcon:
     return _icon_from_svg(svg, size=size)
 
 
+def help_toolbar_icon(*, is_dark: bool, size: int = 20) -> QIcon:
+    color = _toolbar_mark_color(is_dark=is_dark)
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        f'<circle cx="12" cy="12" r="8.2" fill="none" stroke="{color}" stroke-width="1.6"/>'
+        f'<path fill="none" stroke="{color}" stroke-width="1.6" stroke-linecap="round" '
+        f'd="M9.5 9.3a2.6 2.6 0 1 1 3.3 2.4c-.7.4-1.2.9-1.2 1.7"/>'
+        f'<circle cx="11.6" cy="16.5" r="0.9" fill="{color}"/>'
+        f"</svg>"
+    )
+    return _icon_from_svg(svg, size=size)
+
+
 def theme_toolbar_icon(*, is_dark: bool, size: int = 20) -> QIcon:
     """Sun while the app is dark (switch to light); moon while it is light."""
     color = _toolbar_mark_color(is_dark=is_dark)

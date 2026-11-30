@@ -689,7 +689,10 @@ class PreviewGuiMixin:
             if panel is not None:
                 panel.setVisible(False)
             header = getattr(page, "header", None)
-            if header is not None:
+            top_bar = getattr(self, "top_bar", None)
+            if top_bar is not None:
+                top_bar.setVisible(False)
+            elif header is not None:
                 header.setVisible(False)
             restore = getattr(self, "btn_sidebar_restore", None)
             if restore is not None:
@@ -706,7 +709,10 @@ class PreviewGuiMixin:
         if panel is not None:
             panel.setVisible(True)
         header = getattr(page, "header", None)
-        if header is not None:
+        top_bar = getattr(self, "top_bar", None)
+        if top_bar is not None:
+            top_bar.setVisible(True)
+        elif header is not None:
             header.setVisible(True)
         banner = getattr(self, "runtime_banner", None)
         if banner is not None and getattr(self, "_preview_fill_banner_was_visible", False):

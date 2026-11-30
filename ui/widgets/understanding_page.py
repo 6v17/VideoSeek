@@ -204,6 +204,7 @@ class UnderstandingEvidencePage(QWidget):
         self.scaffold = PageScaffold()
         root.addWidget(self.scaffold, 1)
         self.header = self.scaffold.header
+        self.scaffold.hide_title_card()
         page_body = self.scaffold.content_layout
 
         self.understanding_notice, self.understanding_notice_text = make_runtime_banner()

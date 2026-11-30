@@ -5,13 +5,15 @@ See docs/pyside6_ui_architecture.md §9 for component ↔ objectName mapping and
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -180,6 +182,98 @@ class PageHeader(QFrame):
         self.badge.setVisible(show and bool(label))
 
 
+class _ElidedLine(QLabel):
+    """One line that keeps the full string in ``text()`` and elides what is drawn."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._full = ""
+        self.setWordWrap(False)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+    def setText(self, text) -> None:  # noqa: N802
+        self._full = "" if text is None else str(text)
+        self.setToolTip(self._full)
+        self._elide()
+
+    def text(self) -> str:  # noqa: N802
+        return self._full
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self) -> None:
+        width = max(0, int(self.width()) - 2)
+        if width <= 1:
+            super().setText(self._full)
+            return
+        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, width)
+        if super().text() != shown:
+            super().setText(shown)
+
+
+class TopBar(QFrame):
+    """46px window bar: page title on the left, icon actions on the right."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("TopBar")
+        self.setFixedHeight(46)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 0, 10, 0)
+        layout.setSpacing(8)
+
+        text_block = QWidget()
+        text_col = QVBoxLayout(text_block)
+        text_col.setContentsMargins(0, 4, 0, 4)
+        text_col.setSpacing(0)
+        text_col.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        self.title = _ElidedLine()
+        self.title.setObjectName("TopBarTitle")
+        self.subtitle = _ElidedLine()
+        self.subtitle.setObjectName("TopBarSubtitle")
+        self.subtitle.hide()
+        text_col.addWidget(self.title)
+        text_col.addWidget(self.subtitle)
+
+        self.badge = QLabel()
+        self.badge.setObjectName("PageTitleBadge")
+        self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.badge.hide()
+
+        layout.addWidget(text_block, 1)
+        layout.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        self.btn_help = self._icon_button()
+        self.btn_github = self._icon_button()
+        self.btn_theme = self._icon_button()
+        for button in (self.btn_help, self.btn_github, self.btn_theme):
+            layout.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    @staticmethod
+    def _icon_button() -> QToolButton:
+        button = QToolButton()
+        button.setObjectName("TopBarIconButton")
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        button.setIconSize(QSize(18, 18))
+        button.setFixedSize(32, 32)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setAutoRaise(True)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        return button
+
+    def set_heading(self, title: str, subtitle: str = "", badge: str = "", badge_tip: str = "") -> None:
+        self.title.setText(title or "")
+        subtitle = str(subtitle or "").strip()
+        self.subtitle.setText(subtitle)
+        self.subtitle.setVisible(bool(subtitle))
+        badge = str(badge or "").strip()
+        self.badge.setText(badge)
+        self.badge.setToolTip(badge_tip or "")
+        self.badge.setVisible(bool(badge))
+
+
 class PageScaffold(QWidget):
     """Page shell: header + vertical content area with consistent spacing."""
 
@@ -196,3 +290,7 @@ class PageScaffold(QWidget):
         self.content_layout.setContentsMargins(0, 0, 0, 0)
         self.content_layout.setSpacing(gap)
         outer.addWidget(self.content_host, 1)
+
+    def hide_title_card(self) -> None:
+        """Page title lives in the window top bar."""
+        self.header.hide()

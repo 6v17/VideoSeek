@@ -205,6 +205,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.scaffold = PageScaffold()
         root.addWidget(self.scaffold)
         self.header = self.scaffold.header
+        self.scaffold.hide_title_card()
         shell_layout = self.scaffold.content_layout
 
         self.scroll = _ViewportWidthScrollArea()

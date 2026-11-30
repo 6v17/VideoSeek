@@ -55,13 +55,14 @@ from ui.widgets.dialogue_library_page import DialogueLibraryPage
 from ui.widgets.image_gallery_page import ImageGalleryPage
 from ui.widgets.understanding_page import UnderstandingEvidencePage
 from ui.widgets.settings import SettingsPage
-from ui.widgets.scaffold import make_runtime_inline_tip
+from ui.widgets.scaffold import TopBar, make_runtime_inline_tip
 from ui.dialogs import AboutDialog, AppMessageDialog, DonateDialog, MobileBridgeDialog, NoticeDialog, SkipEdgesDialog
 from ui.dialogs.html_links import open_html_link
 from ui.widgets.sidebar_icons import (
     bilibili_toolbar_icon,
     donate_toolbar_icon,
     github_toolbar_icon,
+    help_toolbar_icon,
     qq_toolbar_icon,
     theme_toolbar_icon,
     sidebar_toolbar_icon_size,
@@ -246,9 +247,18 @@ class MainWindow(
         self._app_root = central
         central.installEventFilter(self)
 
-        main_layout = QHBoxLayout(central)
-        main_layout.setContentsMargins(12, 12, 12, 12)
-        main_layout.setSpacing(12)
+        root_layout = QVBoxLayout(central)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+        self.top_bar = TopBar()
+        root_layout.addWidget(self.top_bar)
+
+        body = QWidget()
+        body.setObjectName("AppBody")
+        root_layout.addWidget(body, 1)
+        main_layout = QHBoxLayout(body)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
         self.sidebar = NavigationSidebar()
         self.sidebar.collapse_requested.connect(lambda: self._set_sidebar_hidden(True))
@@ -270,7 +280,7 @@ class MainWindow(
         self.content = QWidget()
         self.content.setObjectName("ContentArea")
         content_layout = QVBoxLayout(self.content)
-        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setContentsMargins(12, 12, 12, 12)
         content_layout.setSpacing(8)
 
         self.runtime_banner, self.runtime_banner_text, self.runtime_banner_action = (
@@ -383,6 +393,9 @@ class MainWindow(
         self.image_gallery_controller = ImageGalleryController(self)
         self.sidebar.btn_page_settings.clicked.connect(lambda: self.switch_page("settings"))
         self.sidebar.btn_theme.clicked.connect(self.toggle_theme)
+        self.top_bar.btn_theme.clicked.connect(self.toggle_theme)
+        self.top_bar.btn_github.clicked.connect(self.open_github)
+        self.top_bar.btn_help.clicked.connect(self.show_about)
         self.sidebar.btn_donate.clicked.connect(self.show_donate)
         self.sidebar.btn_github.clicked.connect(self.open_github)
         self.sidebar.btn_bilibili.clicked.connect(self.open_bilibili)
@@ -691,7 +704,11 @@ class MainWindow(
         button = getattr(self, "btn_sidebar_restore", None)
         if button is None or not button.isVisible():
             return
-        button.move(0, 8)
+        top = 8
+        bar = getattr(self, "top_bar", None)
+        if bar is not None and bar.isVisible():
+            top = int(bar.height()) + 8
+        button.move(0, top)
         button.raise_()
 
     def _give_search_preview_room(self) -> None:
@@ -1032,6 +1049,28 @@ class MainWindow(
         row.setParent(None)
         layout.addWidget(row)
 
+    def _sync_top_bar(self) -> None:
+        bar = getattr(self, "top_bar", None)
+        pages = getattr(self, "pages", None)
+        if bar is None or pages is None:
+            return
+        current = pages.currentWidget()
+        if isinstance(current, QScrollArea):
+            current = current.widget()
+        header = getattr(current, "header", None)
+        if header is None:
+            bar.set_heading("")
+            return
+        subtitle = ""
+        if not header.subtitle.isHidden():
+            subtitle = header.subtitle.text()
+        badge = ""
+        badge_tip = ""
+        if not header.badge.isHidden():
+            badge = header.badge.text()
+            badge_tip = header.badge.toolTip()
+        bar.set_heading(header.title.text(), subtitle, badge, badge_tip)
+
     def switch_page(self, page_name):
         mapping = {name: i for i, name in enumerate(self._nav_page_order)}
         if page_name not in mapping:
@@ -1093,6 +1132,7 @@ class MainWindow(
                 controller.refresh()
         for feature in get_registry().features:
             feature.on_page_shown(self, page_name)
+        self._sync_top_bar()
 
     def _settle_understanding_page_layout(self) -> None:
         """Switch instantly; defer settings/status/video-list/timeline/dialogue."""
@@ -1131,6 +1171,7 @@ class MainWindow(
         self._apply_texts_gallery_page(t)
         self._apply_texts_understanding_page(t)
         self._apply_texts_settings_and_finish(t, config)
+        self._sync_top_bar()
 
     def _finish_startup_sequence(self):
         t0 = time.perf_counter()
@@ -1422,6 +1463,20 @@ class MainWindow(
         self.sidebar.btn_theme.setToolTip(
             t["theme_switch_to_light"] if dark else t["theme_switch_to_dark"]
         )
+        bar = getattr(self, "top_bar", None)
+        if bar is not None:
+            theme_tip = t["theme_switch_to_light"] if dark else t["theme_switch_to_dark"]
+            bar.btn_theme.setText("")
+            bar.btn_theme.setIcon(theme_toolbar_icon(is_dark=dark))
+            bar.btn_theme.setIconSize(icon_size)
+            bar.btn_theme.setToolTip(theme_tip)
+            bar.btn_github.setIcon(github_toolbar_icon(is_dark=dark))
+            bar.btn_github.setIconSize(icon_size)
+            bar.btn_github.setToolTip(t["sidebar_github_tooltip"])
+            bar.btn_github.setVisible(bool(social.get("github_url")))
+            bar.btn_help.setIcon(help_toolbar_icon(is_dark=dark))
+            bar.btn_help.setIconSize(icon_size)
+            bar.btn_help.setToolTip(t.get("topbar_help_tooltip", "帮助"))
         self.sidebar.btn_donate.setText("")
         self.sidebar.btn_donate.setIcon(donate_toolbar_icon(is_dark=dark))
         self.sidebar.btn_donate.setIconSize(icon_size)

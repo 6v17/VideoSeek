@@ -3494,6 +3494,73 @@ QToolTip {
     padding: __SPACE_2__ __SPACE_2__;
     border-radius: __RADIUS_MD__;
 }
+/* 广 shell: top bar + full-row nav. Earlier nav/page-header rules stay. */
+#TopBar {
+    background: __SIDEBAR__;
+    border: none;
+    border-bottom: 1px solid __LINE__;
+}
+#TopBarTitle {
+    color: __HEADLINE__;
+    font-size: __FS_MD__;
+    font-weight: 700;
+    background: transparent;
+    border: none;
+    padding: 0;
+}
+#TopBarSubtitle {
+    color: __MUTED__;
+    font-size: __FS_XS__;
+    font-weight: 600;
+    background: transparent;
+    border: none;
+    padding: 0;
+}
+#TopBarIconButton {
+    background: transparent;
+    border: none;
+    border-radius: __RADIUS_MD__;
+    padding: 0;
+}
+#TopBarIconButton:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border: none;
+}
+#TopBarIconButton:pressed {
+    background: __BUTTON_SOFT_PRESSED__;
+    border: none;
+}
+#GhostButton[chrome="nav"] {
+    text-align: left;
+    padding: 0 16px;
+    font-weight: 600;
+    border: none;
+    border-radius: 0px;
+    background: transparent;
+    color: __HEADLINE__;
+}
+#GhostButton[chrome="nav"]:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border: none;
+    color: __HEADLINE__;
+}
+#GhostButton[chrome="nav"]:pressed {
+    background: __BUTTON_SOFT_PRESSED__;
+    border: none;
+    padding: 0 16px;
+    color: __HEADLINE__;
+}
+#GhostButton[chrome="nav"]:checked {
+    background: __ACCENT_SOFT__;
+    border: none;
+    color: __ACCENT__;
+    font-weight: 700;
+}
+#GhostButton[chrome="nav"]:checked:hover {
+    background: __ACCENT_SOFT_HOVER__;
+    border: none;
+    color: __ACCENT__;
+}
 """
 
 
