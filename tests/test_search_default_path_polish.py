@@ -69,7 +69,7 @@ class SearchDefaultPathPolishTests(unittest.TestCase):
         self.assertNotIn("Deep search is OFF", en["settings_section_fast_image_search_note"])
 
     def test_idle_hint_does_not_replace_a_finished_empty_search(self):
-        from ui.windows.gui_apply_texts import ApplyTextsGuiMixin
+        from ui.windows.gui_apply_shell_texts import ApplyShellTextsMixin
 
         class _View:
             def __init__(self, text: str) -> None:
@@ -78,7 +78,7 @@ class SearchDefaultPathPolishTests(unittest.TestCase):
             def set_empty_message(self, text: str) -> None:
                 self._empty_message = text
 
-        mixin = ApplyTextsGuiMixin()
+        mixin = ApplyShellTextsMixin()
         mixin.search_page = types.SimpleNamespace(result_view=_View(""))
         mixin._apply_search_idle_hint({"search_idle_hint": "Try a phrase: a rainy street"})
         self.assertEqual(mixin.search_page.result_view._empty_message, "Try a phrase: a rainy street")
