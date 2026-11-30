@@ -7,7 +7,6 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QApplication,
-    QFileDialog,
     QFrame,
     QHBoxLayout,
     QMainWindow,
@@ -22,18 +21,11 @@ from PySide6.QtWidgets import (
 from src.app.config import (
     get_app_version,
     load_config,
-    pop_migration_notice,
-    pop_startup_migration_summary,
-    save_config,
 )
 from src.app.i18n import get_texts
 from src.app.logging_utils import get_logger
 from src.app.plugins import get_registry, resolve_nav_page_order
 from src.services.about_service import get_local_about_payload
-from src.services.donate_service import get_donate_payload
-from src.services.library_service import (
-    list_partial_libraries,
-)
 from src.services.notice_service import get_local_notice_payload
 from src.utils import (
     sync_ffmpeg_path_to_config,
@@ -52,17 +44,6 @@ from ui.widgets.image_gallery_page import ImageGalleryPage
 from ui.widgets.understanding_page import UnderstandingEvidencePage
 from ui.widgets.settings import SettingsPage
 from ui.widgets.scaffold import TopBar, make_runtime_inline_tip
-from ui.dialogs import AboutDialog, AppMessageDialog, DonateDialog
-from ui.dialogs.html_links import open_html_link
-from ui.widgets.sidebar_icons import (
-    bilibili_toolbar_icon,
-    donate_toolbar_icon,
-    github_toolbar_icon,
-    help_toolbar_icon,
-    qq_toolbar_icon,
-    theme_toolbar_icon,
-    sidebar_toolbar_icon_size,
-)
 from ui.controllers.indexing_controller import IndexingController
 from ui.controllers.understanding_controller import UnderstandingController
 from ui.widgets.layout import WINDOW_SIZES, apply_window_size
@@ -90,6 +71,11 @@ from ui.windows.gui_search_scope import SearchScopeGuiMixin
 from ui.windows.gui_search_presets import SearchPresetsGuiMixin
 from ui.windows.gui_search_panel_state import SearchPanelStateMixin
 from ui.windows.gui_search_actions import SearchActionsGuiMixin
+from ui.windows.gui_search_chrome import SearchChromeGuiMixin
+from ui.windows.gui_shell_links import ShellLinksGuiMixin
+from ui.windows.gui_navigation import NavigationGuiMixin
+from ui.windows.gui_theme_language import ThemeLanguageGuiMixin
+from ui.windows.gui_messages import MessageDialogsGuiMixin
 from ui.windows.gui_shot_list import ShotListGuiMixin
 from ui.windows.gui_apply_texts import ApplyTextsGuiMixin
 
@@ -115,6 +101,11 @@ class MainWindow(
     SearchPresetsGuiMixin,
     SearchPanelStateMixin,
     SearchActionsGuiMixin,
+    SearchChromeGuiMixin,
+    ShellLinksGuiMixin,
+    NavigationGuiMixin,
+    ThemeLanguageGuiMixin,
+    MessageDialogsGuiMixin,
     ShotListGuiMixin,
 ):
     """Sidebar / stacked widget order: local search → library → gallery → evidence → settings.
@@ -972,188 +963,6 @@ class MainWindow(
         self.upload_file_path(path)
         return True
 
-    def _nav_page_index(self, page_name: str) -> int:
-        return self._nav_page_order.index(page_name)
-
-    def _init_plugin_features(self) -> None:
-        for feature in get_registry().features:
-            try:
-                feature.on_init(self)
-            except Exception:
-                raise
-        for feature in get_registry().features:
-            feature.wire_signals(self)
-        self.refresh_plugin_nav_visibility()
-
-    def refresh_plugin_nav_visibility(self) -> None:
-        """Show/hide optional plugin nav entries based on ``PageSpec.visible_fn``."""
-        sidebar = getattr(self, "sidebar", None)
-        if sidebar is None:
-            return
-        specs = getattr(self, "_plugin_page_specs", None) or {}
-        current = ""
-        try:
-            idx = int(self.pages.currentIndex()) if getattr(self, "pages", None) is not None else -1
-            order = list(getattr(self, "_nav_page_order", ()) or ())
-            if 0 <= idx < len(order):
-                current = order[idx]
-        except Exception as exc:
-            from src.app.logging_utils import note_swallowed
-
-            note_swallowed(exc, "ui/windows/gui.py:658")
-            current = ""
-        for page_id, spec in specs.items():
-            button = sidebar.nav_button(page_id)
-            if button is None:
-                continue
-            visible_fn = getattr(spec, "visible_fn", None)
-            visible = True
-            if callable(visible_fn):
-                try:
-                    visible = bool(visible_fn())
-                except Exception as exc:
-                    from src.app.logging_utils import note_swallowed
-
-                    note_swallowed(exc, "ui/windows/gui.py:669")
-                    visible = False
-            button.setVisible(visible)
-            if not visible and current == page_id:
-                self.switch_page("search")
-
-    def _alias_dialogue_library_widgets(self) -> None:
-        """Indexing still addresses subtitle controls through the video library page."""
-        dialogue = self.dialogue_page
-        library = self.library_page
-        for name in (
-            "subtitle_video_tree",
-            "dialogue_list",
-            "dialogue_table_title",
-            "dialogue_table_card",
-            "btn_build_dialogue_index",
-            "btn_reembed_dialogue",
-            "btn_clear_dialogue",
-            "btn_import_subtitle_srt",
-            "btn_export_dialogue",
-            "btn_refresh_dialogue_library",
-            "btn_subtitle_sample_advanced",
-            "btn_stop_dialogue_index",
-            "lbl_subtitle_sample_interval",
-            "lbl_subtitle_sample_strategy",
-            "lbl_subtitle_ocr_batch",
-            "input_subtitle_sample_interval",
-            "input_subtitle_sample_strategy",
-            "input_subtitle_ocr_batch",
-            "subtitle_sample_advanced_row",
-        ):
-            setattr(library, name, getattr(dialogue, name))
-
-    def _place_library_progress(self, page_name: str) -> None:
-        """One progress row follows whichever library page is open."""
-        if page_name not in {"library", "dialogue"}:
-            return
-        row = getattr(self.library_page, "progress_status", None)
-        host = self.library_page if page_name == "library" else getattr(self, "dialogue_page", None)
-        layout = getattr(host, "progress_host_layout", None) if host is not None else None
-        anchor = getattr(host, "progress_host", None) if host is not None else None
-        if row is None or layout is None or anchor is None or row.parent() is anchor:
-            return
-        row.setParent(None)
-        layout.addWidget(row)
-
-    def _sync_top_bar(self) -> None:
-        bar = getattr(self, "top_bar", None)
-        pages = getattr(self, "pages", None)
-        if bar is None or pages is None:
-            return
-        current = pages.currentWidget()
-        if isinstance(current, QScrollArea):
-            current = current.widget()
-        header = getattr(current, "header", None)
-        if header is None:
-            bar.set_heading("")
-            return
-        subtitle = ""
-        if not header.subtitle.isHidden():
-            subtitle = header.subtitle.text()
-        badge = ""
-        badge_tip = ""
-        if not header.badge.isHidden():
-            badge = header.badge.text()
-            badge_tip = header.badge.toolTip()
-        bar.set_heading(header.title.text(), subtitle, badge, badge_tip)
-
-    def switch_page(self, page_name):
-        mapping = {name: i for i, name in enumerate(self._nav_page_order)}
-        if page_name not in mapping:
-            return
-        prev_idx = self.pages.currentIndex()
-        next_idx = mapping[page_name]
-        self.pages.setCurrentIndex(next_idx)
-        self.sidebar.set_current_page(page_name)
-        search_idx = mapping.get("search")
-        understanding_idx = mapping.get("understanding")
-        embedded_preview = bool(getattr(self, "_search_preview_embedded", False))
-        understanding_preview = bool(getattr(self, "_understanding_preview_embedded", False))
-        if search_idx is not None and prev_idx == search_idx and next_idx != search_idx:
-            if hasattr(self, "_collapse_preview_maximize"):
-                self._collapse_preview_maximize()
-            self.preview_controller.stop_preview()
-            if hasattr(self, "_reset_preview_chrome"):
-                self._reset_preview_chrome()
-            if embedded_preview and hasattr(self, "_pause_embedded_preview"):
-                self._pause_embedded_preview()
-        if (
-            understanding_idx is not None
-            and prev_idx == understanding_idx
-            and next_idx != understanding_idx
-            and understanding_preview
-            and hasattr(self, "_pause_embedded_preview")
-        ):
-            self._pause_embedded_preview()
-        # A floating preview should not linger on another page. In-page players stay mounted.
-        if prev_idx != next_idx and not embedded_preview and not understanding_preview:
-            dlg = getattr(self, "_preview_dialog", None)
-            if dlg is not None:
-                try:
-                    dlg.dismiss_for_page_switch()
-                except Exception as exc:
-                    from src.app.logging_utils import note_swallowed
-
-                    note_swallowed(exc, "ui/windows/gui.py:switch_page")
-        if page_name == "search" and embedded_preview and hasattr(self, "_restore_embedded_preview_surface"):
-            QTimer.singleShot(0, self._restore_embedded_preview_surface)
-        if (
-            page_name == "understanding"
-            and understanding_preview
-            and hasattr(self, "_restore_understanding_preview_surface")
-        ):
-            QTimer.singleShot(0, self._restore_understanding_preview_surface)
-        if page_name == "settings":
-            self._refresh_agent_api_status()
-            self.refresh_search_telemetry_panel()
-        if page_name == "understanding":
-            self._settle_understanding_page_layout()
-        if page_name in {"library", "dialogue"}:
-            self._place_library_progress(page_name)
-            if hasattr(self, "_on_library_tab_changed"):
-                self._on_library_tab_changed(1 if page_name == "dialogue" else 0)
-        if page_name == "gallery":
-            controller = getattr(self, "image_gallery_controller", None)
-            if controller is not None and not controller.is_busy():
-                controller.refresh()
-        for feature in get_registry().features:
-            feature.on_page_shown(self, page_name)
-        self._sync_top_bar()
-
-    def _settle_understanding_page_layout(self) -> None:
-        """Switch instantly; defer settings/status/video-list/timeline/dialogue."""
-        # Do not touch widgets here — any sync work before the event loop paints
-        # makes the sidebar click feel stuck (unlike search/settings/library).
-        if getattr(self, "_understanding_page_refresh_pending", False):
-            return
-        self._understanding_page_refresh_pending = True
-        QTimer.singleShot(0, self._deferred_understanding_page_refresh)
-
     def _update_version_info(self, version_info):
         self.version_info = version_info
         self.apply_texts()
@@ -1236,367 +1045,6 @@ class MainWindow(
             note_swallowed(exc, "ui/windows/gui.py:1384")
             pass
 
-    def _on_results_view_mode_clicked(self, button_id: int) -> None:
-        mode = "grid" if int(button_id) == 1 else "table"
-        self._set_results_view_mode(mode, persist=True, rerender=True)
-
-    def _apply_results_view_mode_from_config(self) -> None:
-        from src.app.config import load_config
-
-        mode = str(load_config().get("search_results_view_mode") or "grid").strip().lower()
-        self._set_results_view_mode(mode, persist=False, rerender=False)
-
-    def _set_results_view_mode(self, mode: str, *, persist: bool = True, rerender: bool = True) -> None:
-        from src.app.config import load_config, save_config
-        from ui.widgets.result_view import VIEW_GRID, VIEW_TABLE
-
-        next_mode = VIEW_GRID if str(mode or "").strip().lower() == VIEW_GRID else VIEW_TABLE
-        page = self.search_page
-        page.result_view.set_view_mode(next_mode, emit=False)
-        page.btn_results_view_table.setChecked(next_mode == VIEW_TABLE)
-        page.btn_results_view_grid.setChecked(next_mode == VIEW_GRID)
-        if persist:
-            config = load_config()
-            if str(config.get("search_results_view_mode") or "") != next_mode:
-                config["search_results_view_mode"] = next_mode
-                save_config(config)
-        if rerender and getattr(self.search_controller, "_source_hits", None):
-            self.search_controller.rebuild_grouped_results(pin_top=False)
-        elif rerender and getattr(self.search_controller, "_all_results", None):
-            self.search_controller._render_current_page()
-
-    def _save_config_field(self, key: str, value) -> None:
-        from src.app.config import load_config, save_config
-
-        config = load_config()
-        if config.get(key) == value:
-            return
-        config[key] = value
-        save_config(config)
-
-    def _apply_search_chrome_from_config(self) -> None:
-        from src.app.config import load_config
-
-        config = load_config()
-        page = self.search_page
-        page.set_search_collapsed(bool(config.get("search_query_collapsed")), emit=False)
-        page.set_preview_collapsed(bool(config.get("search_preview_collapsed")), emit=False)
-        page.set_results_display_scale(
-            config.get("search_results_display_scale", 100),
-            emit=False,
-            snap=True,
-        )
-        if page.preview_collapsed:
-            QTimer.singleShot(0, self._sync_docked_native_surfaces)
-
-    def _on_search_card_collapsed(self, collapsed: bool) -> None:
-        self._save_config_field("search_query_collapsed", bool(collapsed))
-
-    def _on_preview_card_collapsed(self, collapsed: bool) -> None:
-        self._save_config_field("search_preview_collapsed", bool(collapsed))
-        self._sync_docked_native_surfaces()
-        if not collapsed:
-            self._give_search_preview_room()
-
-    def _on_results_display_scale_settled(self, percent: int) -> None:
-        from ui.widgets.result_grid import clamp_result_scale_percent
-
-        percent = clamp_result_scale_percent(percent, snap=True)
-        self.search_page.set_results_display_scale(percent, emit=False, snap=True)
-        self._save_config_field("search_results_display_scale", percent)
-        controller = getattr(self, "search_controller", None)
-        ensure = getattr(controller, "_ensure_visible_thumbnails", None)
-        if callable(ensure):
-            ensure()
-
-    def show_about(self):
-        AboutDialog(
-            self,
-            self.is_dark_mode,
-            self.language,
-            version_info=self.version_info,
-            about=self.about_payload,
-        ).exec()
-
-    def show_donate(self):
-        DonateDialog(
-            self,
-            is_dark=self.is_dark_mode,
-            language=self.language,
-            donate=get_donate_payload(),
-        ).exec()
-
-    def open_github(self):
-        self._open_social_link("github_url")
-
-    def open_bilibili(self):
-        self._open_social_link("bilibili_url")
-
-    def open_qq(self):
-        self._open_social_link("qq_url")
-
-    def _open_social_link(self, key: str):
-        url = str(get_donate_payload().get(key, "") or "").strip()
-        if url:
-            open_html_link(url)
-
-    def _refresh_sidebar_icon_buttons(self, texts=None):
-        t = texts or self.texts
-        social = get_donate_payload()
-        icon_size = sidebar_toolbar_icon_size()
-        dark = bool(self.is_dark_mode)
-        self.sidebar.apply_nav_icons(is_dark=dark)
-        bar = getattr(self, "top_bar", None)
-        if bar is not None:
-            theme_tip = t["theme_switch_to_light"] if dark else t["theme_switch_to_dark"]
-            bar.btn_theme.setText("")
-            bar.btn_theme.setIcon(theme_toolbar_icon(is_dark=dark))
-            bar.btn_theme.setIconSize(icon_size)
-            bar.btn_theme.setToolTip(theme_tip)
-            bar.btn_github.setIcon(github_toolbar_icon(is_dark=dark))
-            bar.btn_github.setIconSize(icon_size)
-            bar.btn_github.setToolTip(t["sidebar_github_tooltip"])
-            bar.btn_github.setVisible(bool(social.get("github_url")))
-            bar.btn_help.setIcon(help_toolbar_icon(is_dark=dark))
-            bar.btn_help.setIconSize(icon_size)
-            bar.btn_help.setToolTip(t.get("topbar_help_tooltip", "帮助"))
-        self.sidebar.btn_donate.setText("")
-        self.sidebar.btn_donate.setIcon(donate_toolbar_icon(is_dark=dark))
-        self.sidebar.btn_donate.setIconSize(icon_size)
-        self.sidebar.btn_donate.setToolTip(t["donate_tooltip"])
-
-        has_bilibili = bool(social.get("bilibili_url"))
-        self.sidebar.btn_bilibili.setIcon(bilibili_toolbar_icon(is_dark=dark))
-        self.sidebar.btn_bilibili.setIconSize(icon_size)
-        self.sidebar.btn_bilibili.setToolTip(t["sidebar_bilibili_tooltip"])
-        self.sidebar.btn_bilibili.setVisible(has_bilibili)
-
-        has_qq = bool(social.get("qq_url"))
-        self.sidebar.btn_qq.setIcon(qq_toolbar_icon(is_dark=dark))
-        self.sidebar.btn_qq.setIconSize(icon_size)
-        self.sidebar.btn_qq.setToolTip(t["sidebar_qq_tooltip"])
-        self.sidebar.btn_qq.setVisible(has_qq)
-
-    def upload_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, self.texts["select_image"], "", self.texts["image_filter"])
-        if path:
-            self._set_image_query(path, clear_text=True)
-
-    def apply_theme(self):
-        self.theme_manager.apply(self.is_dark_mode)
-        self.update()
-        self._refresh_sidebar_icon_buttons()
-        timeline = getattr(getattr(self, "understanding_page", None), "chunk_timeline", None)
-        if timeline is not None:
-            timeline.update()
-
-    def toggle_theme(self):
-        self.is_dark_mode = not self.is_dark_mode
-        self.apply_theme()
-        config = load_config()
-        config["theme"] = "dark" if self.is_dark_mode else "light"
-        save_config(config)
-
-    def toggle_language(self):
-        self.language = "en" if self.language == "zh" else "zh"
-        config = load_config()
-        config["language"] = self.language
-        save_config(config)
-        self.version_info = get_local_version_status(self.language)
-        self.notice_payload = get_local_notice_payload(self.language)
-        self.about_payload = get_local_about_payload(self.language)
-        self.apply_texts()
-        self.load_settings_values()
-        self.apply_theme()
-        self.app_meta_controller.refresh(self.language)
-
-    def show_error_dialog(self, message, exc=None):
-        from ui.dialogs.app_message import present_error_dialog
-
-        present_error_dialog(
-            self,
-            message,
-            exc,
-            language=self.language,
-            is_dark=self.is_dark_mode,
-            page=self._current_nav_page_id(),
-            title=str(self.texts.get("error_title") or ""),
-        )
-
-    def _current_nav_page_id(self) -> str:
-        order = list(getattr(self, "_nav_page_order", ()) or ())
-        pages = getattr(self, "pages", None)
-        if not order or pages is None:
-            return ""
-        try:
-            index = int(pages.currentIndex())
-        except Exception as exc:
-            from src.app.logging_utils import note_swallowed
-
-            note_swallowed(exc, "ui/windows/gui.py:current_nav_page")
-            return ""
-        if 0 <= index < len(order):
-            return str(order[index])
-        return ""
-
-    def show_info_dialog(self, title, text, kind="info"):
-        AppMessageDialog(
-            title,
-            text,
-            kind=kind,
-            parent=self,
-            is_dark=self.is_dark_mode,
-            language=self.language,
-        ).exec()
-
-    def show_confirm_dialog(self, title, text, kind="warning", *, confirm_text="", cancel_text=""):
-        dialog = AppMessageDialog(
-            title,
-            text,
-            kind=kind,
-            parent=self,
-            is_dark=self.is_dark_mode,
-            language=self.language,
-            confirm=True,
-            confirm_text=confirm_text,
-            cancel_text=cancel_text,
-        )
-        dialog.exec()
-        return dialog.confirmed()
-
-    def _show_startup_migration_notice(self):
-        parts = []
-        config_notice = pop_migration_notice()
-        if config_notice:
-            parts.append(
-                self.texts["migration_notice_body"].format(
-                    config_file=config_notice["config_file"],
-                    data_dir=config_notice["data_dir"],
-                )
-            )
-
-        summary = pop_startup_migration_summary()
-        summary_text = self._build_startup_migration_summary_text(summary)
-        if summary_text:
-            parts.append(summary_text)
-
-        if not parts:
-            return
-
-        if config_notice and summary_text:
-            title = self.texts["migration_combined_title"]
-        elif summary_text:
-            title = self.texts["migration_summary_title"]
-        else:
-            title = self.texts["migration_notice_title"]
-        self.show_info_dialog(title, "\n\n".join(parts), kind="info")
-
-    def _build_startup_migration_summary_text(self, summary):
-        if not isinstance(summary, dict):
-            return ""
-
-        lines = []
-        schema_lines = []
-        local_files = int(summary.get("migrated_local_asset_files", 0) or 0)
-        local_payloads = int(summary.get("migrated_local_payloads", 0) or 0)
-        global_payloads = int(summary.get("migrated_global_payloads", 0) or 0)
-        remote_payloads = int(summary.get("migrated_remote_payloads", 0) or 0)
-        if local_files > 0:
-            schema_lines.append(
-                self.texts["migration_summary_schema_local_files"].format(count=local_files)
-            )
-        if local_payloads > 0:
-            schema_lines.append(
-                self.texts["migration_summary_schema_local_payloads"].format(count=local_payloads)
-            )
-        if global_payloads > 0:
-            schema_lines.append(
-                self.texts["migration_summary_schema_global"].format(count=global_payloads)
-            )
-        if remote_payloads > 0:
-            schema_lines.append(
-                self.texts["migration_summary_schema_remote"].format(count=remote_payloads)
-            )
-        if schema_lines:
-            lines.append(self.texts["migration_summary_schema_section"])
-            lines.extend(schema_lines)
-
-        video_lines = []
-        migrated_video_ids = int(summary.get("migrated_video_ids", 0) or 0)
-        failed_video_ids = int(summary.get("failed_video_ids", 0) or 0)
-        if migrated_video_ids > 0:
-            video_lines.append(
-                self.texts["migration_summary_video_id_migrated"].format(count=migrated_video_ids)
-            )
-        if failed_video_ids > 0:
-            video_lines.append(
-                self.texts["migration_summary_video_id_failed"].format(count=failed_video_ids)
-            )
-        if summary.get("pending_legacy"):
-            video_lines.append(self.texts["migration_summary_video_id_pending"])
-        if video_lines:
-            lines.append(self.texts["migration_summary_video_id_section"])
-            lines.extend(video_lines)
-
-        if summary.get("search_index_upgraded"):
-            if int(summary.get("lance_videos_imported", 0) or 0) > 0 or int(
-                summary.get("lance_legacy_removed", 0) or 0
-            ) > 0:
-                lines.append(self.texts["migration_summary_lance_section"])
-                imported = int(summary.get("lance_videos_imported", 0) or 0)
-                if imported > 0:
-                    lines.append(
-                        self.texts["migration_summary_lance_imported"].format(count=imported)
-                    )
-                removed = int(summary.get("lance_legacy_removed", 0) or 0)
-                if removed > 0:
-                    lines.append(
-                        self.texts["migration_summary_lance_legacy_removed"].format(count=removed)
-                    )
-                failed = int(summary.get("lance_videos_failed", 0) or 0)
-                if failed > 0:
-                    lines.append(
-                        self.texts["migration_summary_lance_import_failed"].format(count=failed)
-                    )
-            else:
-                lines.append(self.texts["migration_summary_search_index_section"])
-                lines.append(
-                    self.texts["migration_summary_search_index_built"].format(
-                        count=int(summary.get("search_index_libraries_built", 0) or 0),
-                    )
-                )
-                if summary.get("search_index_global_built"):
-                    lines.append(self.texts["migration_summary_search_index_global"])
-
-        backup_dir = str(summary.get("backup_dir", "") or "").strip()
-        if backup_dir:
-            lines.append(self.texts["migration_summary_backup"].format(path=backup_dir))
-
-        if not lines:
-            return ""
-        return self.texts["migration_summary_intro"] + "\n\n" + "\n".join(lines)
-
-    def _prompt_resume_partial_indexing(self):
-        partial_libraries = list_partial_libraries(include_offline=False)
-        if not partial_libraries or self.indexing_controller.is_running():
-            return
-
-        if len(partial_libraries) == 1:
-            message = self.texts["partial_resume_body_single"].format(library=partial_libraries[0])
-        else:
-            message = self.texts["partial_resume_body_multi"].format(count=len(partial_libraries))
-
-        if not self.show_confirm_dialog(
-            self.texts["partial_resume_title"],
-            message,
-            kind="warning",
-        ):
-            return
-
-        self.switch_page("library")
-        self.library_page.lbl_status.setText(self.texts["partial_resume_status"])
-        self.start_update_index()
-
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
@@ -1606,22 +1054,6 @@ class MainWindow(
         if urls:
             dropped_path = urls[0].toLocalFile()
             self.upload_file_path(dropped_path)
-
-    def upload_file_path(self, path):
-        if self._search_active_tab() == self.SEARCH_TAB_COMPOSE:
-            self.search_page.search_panel.compose_form.add_image(path)
-            self.switch_page("search")
-            self._set_search_query_tab(self.SEARCH_TAB_COMPOSE)
-            self._refresh_search_panel_state()
-            return
-        if self._search_active_tab() == self.SEARCH_TAB_GALLERY:
-            self.search_page.search_panel.gallery_form.add_image(path)
-            self.switch_page("search")
-            self._set_search_query_tab(self.SEARCH_TAB_GALLERY)
-            self._refresh_search_panel_state()
-            return
-        self._set_image_query(path, clear_text=False)
-        self.switch_page("search")
 
     def closeEvent(self, event):
         if self._preview_export_active or self._preview_export_queue:
@@ -1652,19 +1084,3 @@ class MainWindow(
         if self._try_minimize_to_tray_on_close(event):
             return
         self._shutdown_application(event)
-
-    def _set_image_query(self, path, clear_text):
-        from src.core.image_io import pixmap_from_image_path
-
-        self._set_search_query_tab(self.SEARCH_TAB_IMAGE)
-        self.current_img_path = path
-        pixmap = pixmap_from_image_path(path, 420, 280)
-        if pixmap.isNull():
-            self.search_page.lbl_status.setText(self.texts["image_load_failed"])
-            return
-        self.search_page.img_label.setPixmap(pixmap)
-        self.search_page.img_label.set_path(path)
-        if clear_text:
-            self.search_page.search_panel.clear_text_query()
-        self.search_page.lbl_status.setText(self.texts["image_loaded"])
-        self._refresh_search_panel_state()

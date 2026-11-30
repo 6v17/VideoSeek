@@ -83,7 +83,7 @@
 ### 5.1 全局 QSS（无独立 `.qss` 文件）
 
 - 主题定义在 **`ui/widgets/styles.py`**。`STYLE_TEMPLATE` 由五段按固定顺序拼接：`_STYLE_SHELL`、`_STYLE_CONTROLS`、`_STYLE_PAGES`、`_STYLE_DIALOGS`、`_STYLE_CHROME`。`build_style()` 把占位符替换成颜色和间距后得到完整 QSS。
-- **应用方式**：仅在 **`MainWindow.apply_theme()`**（`ui/windows/gui.py`）中对 **`QApplication.setStyleSheet(...)`** 设置**全局**样式；业务代码中一般不散落 `setStyleSheet`。
+- **应用方式**：仅在 **`MainWindow.apply_theme()`**（`ui/windows/gui_theme_language.py`）中对 **`QApplication.setStyleSheet(...)`** 设置**全局**样式；业务代码中一般不散落 `setStyleSheet`。
 - **组件挂钩**：大量使用 **`objectName`（如 `#PanelCard`、`#ResultTable`）** 与 Qt 属性选择器，便于与 Design Token 对齐。
 - **按钮角色**：主窗口 `QPushButton` 只用 `PrimaryButton` / `AccentGhostButton` / `GhostButton` / `DangerGhostButton` / `SuccessGhostButton`（`ui.widgets.button_roles.set_button_role`）。侧栏导航、向导步骤、分段开关等特殊外观用 Qt 属性 `chrome`（如 `#GhostButton[chrome="nav"]`），不再单独起 objectName。
 - **动态属性**：部分控件依赖 Qt 动态属性（如 `#StatusHint[state="ok"]`），变更后通过 **`repolish_widget()`** 重新 polish。
@@ -136,6 +136,11 @@
 |------|------|
 | `ui/windows/gui.py` | `MainWindow`、页面堆叠、主题应用入口 |
 | `ui/windows/gui_search_actions.py` | 从当前查询页发起搜索、手机传图、打开结果文件 |
+| `ui/windows/gui_search_chrome.py` | 搜索结果视图、查询区和预览区的折叠与缩放 |
+| `ui/windows/gui_shell_links.py` | 关于、捐赠，以及顶栏和侧栏的链接图标 |
+| `ui/windows/gui_navigation.py` | 页面切换、插件导航、顶栏标题 |
+| `ui/windows/gui_theme_language.py` | 主题和语言切换 |
+| `ui/windows/gui_messages.py` | 信息、错误和确认对话框 |
 | `ui/windows/gui_startup_notices.py` | 启动时的免费说明和更新说明 |
 | `ui/widgets/components.py` | 侧栏、各 `*Page` |
 | `ui/widgets/scaffold.py` | Phase 0 页面壳与卡片 |

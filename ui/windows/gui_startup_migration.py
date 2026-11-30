@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QTimer
 
-from src.app.config import set_startup_migration_summary
+from src.app.config import (
+    pop_migration_notice,
+    pop_startup_migration_summary,
+    set_startup_migration_summary,
+)
+from src.services.library_service import list_partial_libraries
 from src.app.logging_utils import get_logger
 from ui.threading_utils import shutdown_thread
 from ui.widgets.styles import set_runtime_banner_warn
@@ -321,3 +326,136 @@ class StartupMigrationGuiMixin:
             btn.setVisible(show_action)
         if show_action and btn is not None:
             btn.setToolTip(status.text() if status is not None else "")
+
+    def _show_startup_migration_notice(self):
+        parts = []
+        config_notice = pop_migration_notice()
+        if config_notice:
+            parts.append(
+                self.texts["migration_notice_body"].format(
+                    config_file=config_notice["config_file"],
+                    data_dir=config_notice["data_dir"],
+                )
+            )
+
+        summary = pop_startup_migration_summary()
+        summary_text = self._build_startup_migration_summary_text(summary)
+        if summary_text:
+            parts.append(summary_text)
+
+        if not parts:
+            return
+
+        if config_notice and summary_text:
+            title = self.texts["migration_combined_title"]
+        elif summary_text:
+            title = self.texts["migration_summary_title"]
+        else:
+            title = self.texts["migration_notice_title"]
+        self.show_info_dialog(title, "\n\n".join(parts), kind="info")
+
+    def _build_startup_migration_summary_text(self, summary):
+        if not isinstance(summary, dict):
+            return ""
+
+        lines = []
+        schema_lines = []
+        local_files = int(summary.get("migrated_local_asset_files", 0) or 0)
+        local_payloads = int(summary.get("migrated_local_payloads", 0) or 0)
+        global_payloads = int(summary.get("migrated_global_payloads", 0) or 0)
+        remote_payloads = int(summary.get("migrated_remote_payloads", 0) or 0)
+        if local_files > 0:
+            schema_lines.append(
+                self.texts["migration_summary_schema_local_files"].format(count=local_files)
+            )
+        if local_payloads > 0:
+            schema_lines.append(
+                self.texts["migration_summary_schema_local_payloads"].format(count=local_payloads)
+            )
+        if global_payloads > 0:
+            schema_lines.append(
+                self.texts["migration_summary_schema_global"].format(count=global_payloads)
+            )
+        if remote_payloads > 0:
+            schema_lines.append(
+                self.texts["migration_summary_schema_remote"].format(count=remote_payloads)
+            )
+        if schema_lines:
+            lines.append(self.texts["migration_summary_schema_section"])
+            lines.extend(schema_lines)
+
+        video_lines = []
+        migrated_video_ids = int(summary.get("migrated_video_ids", 0) or 0)
+        failed_video_ids = int(summary.get("failed_video_ids", 0) or 0)
+        if migrated_video_ids > 0:
+            video_lines.append(
+                self.texts["migration_summary_video_id_migrated"].format(count=migrated_video_ids)
+            )
+        if failed_video_ids > 0:
+            video_lines.append(
+                self.texts["migration_summary_video_id_failed"].format(count=failed_video_ids)
+            )
+        if summary.get("pending_legacy"):
+            video_lines.append(self.texts["migration_summary_video_id_pending"])
+        if video_lines:
+            lines.append(self.texts["migration_summary_video_id_section"])
+            lines.extend(video_lines)
+
+        if summary.get("search_index_upgraded"):
+            if int(summary.get("lance_videos_imported", 0) or 0) > 0 or int(
+                summary.get("lance_legacy_removed", 0) or 0
+            ) > 0:
+                lines.append(self.texts["migration_summary_lance_section"])
+                imported = int(summary.get("lance_videos_imported", 0) or 0)
+                if imported > 0:
+                    lines.append(
+                        self.texts["migration_summary_lance_imported"].format(count=imported)
+                    )
+                removed = int(summary.get("lance_legacy_removed", 0) or 0)
+                if removed > 0:
+                    lines.append(
+                        self.texts["migration_summary_lance_legacy_removed"].format(count=removed)
+                    )
+                failed = int(summary.get("lance_videos_failed", 0) or 0)
+                if failed > 0:
+                    lines.append(
+                        self.texts["migration_summary_lance_import_failed"].format(count=failed)
+                    )
+            else:
+                lines.append(self.texts["migration_summary_search_index_section"])
+                lines.append(
+                    self.texts["migration_summary_search_index_built"].format(
+                        count=int(summary.get("search_index_libraries_built", 0) or 0),
+                    )
+                )
+                if summary.get("search_index_global_built"):
+                    lines.append(self.texts["migration_summary_search_index_global"])
+
+        backup_dir = str(summary.get("backup_dir", "") or "").strip()
+        if backup_dir:
+            lines.append(self.texts["migration_summary_backup"].format(path=backup_dir))
+
+        if not lines:
+            return ""
+        return self.texts["migration_summary_intro"] + "\n\n" + "\n".join(lines)
+
+    def _prompt_resume_partial_indexing(self):
+        partial_libraries = list_partial_libraries(include_offline=False)
+        if not partial_libraries or self.indexing_controller.is_running():
+            return
+
+        if len(partial_libraries) == 1:
+            message = self.texts["partial_resume_body_single"].format(library=partial_libraries[0])
+        else:
+            message = self.texts["partial_resume_body_multi"].format(count=len(partial_libraries))
+
+        if not self.show_confirm_dialog(
+            self.texts["partial_resume_title"],
+            message,
+            kind="warning",
+        ):
+            return
+
+        self.switch_page("library")
+        self.library_page.lbl_status.setText(self.texts["partial_resume_status"])
+        self.start_update_index()

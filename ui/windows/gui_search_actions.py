@@ -1,6 +1,7 @@
 """Search, mobile bridge, and result-open actions for the main window."""
 
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFileDialog
 
 from src.app.config import DEFAULT_CONFIG, load_config, save_config
 from src.services.query_text_service import prepare_text_query
@@ -843,7 +844,7 @@ class SearchActionsGuiMixin:
             except Exception as exc:
                 from src.app.logging_utils import note_swallowed
 
-                note_swallowed(exc, "ui/windows/gui.py:2344")
+                note_swallowed(exc, "ui/windows/gui_search_actions.py:open_team_result")
                 browse_url = ""
         if not browse_url:
             browse_url = share_file_url(
@@ -865,3 +866,38 @@ class SearchActionsGuiMixin:
             webbrowser.open(browse_url)
         except Exception as exc:
             self.show_error_dialog(self.texts.get("error_title", "Error"), exc)
+
+    def upload_file(self):
+        path, _ = QFileDialog.getOpenFileName(self, self.texts["select_image"], "", self.texts["image_filter"])
+        if path:
+            self._set_image_query(path, clear_text=True)
+    def upload_file_path(self, path):
+        if self._search_active_tab() == self.SEARCH_TAB_COMPOSE:
+            self.search_page.search_panel.compose_form.add_image(path)
+            self.switch_page("search")
+            self._set_search_query_tab(self.SEARCH_TAB_COMPOSE)
+            self._refresh_search_panel_state()
+            return
+        if self._search_active_tab() == self.SEARCH_TAB_GALLERY:
+            self.search_page.search_panel.gallery_form.add_image(path)
+            self.switch_page("search")
+            self._set_search_query_tab(self.SEARCH_TAB_GALLERY)
+            self._refresh_search_panel_state()
+            return
+        self._set_image_query(path, clear_text=False)
+        self.switch_page("search")
+    def _set_image_query(self, path, clear_text):
+        from src.core.image_io import pixmap_from_image_path
+
+        self._set_search_query_tab(self.SEARCH_TAB_IMAGE)
+        self.current_img_path = path
+        pixmap = pixmap_from_image_path(path, 420, 280)
+        if pixmap.isNull():
+            self.search_page.lbl_status.setText(self.texts["image_load_failed"])
+            return
+        self.search_page.img_label.setPixmap(pixmap)
+        self.search_page.img_label.set_path(path)
+        if clear_text:
+            self.search_page.search_panel.clear_text_query()
+        self.search_page.lbl_status.setText(self.texts["image_loaded"])
+        self._refresh_search_panel_state()
