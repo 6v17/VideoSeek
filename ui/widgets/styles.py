@@ -95,6 +95,9 @@ QMenu::separator {
     border: none;
     padding: 0;
 }
+#RuntimeInlineTip[bannerTone="info"] #RuntimeInlineTipMark {
+    color: __MUTED__;
+}
 #RuntimeInlineTip #RuntimeInlineTipText {
     color: __TEXT__;
     font-size: __FS_SM__;

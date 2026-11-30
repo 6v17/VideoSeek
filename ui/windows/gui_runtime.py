@@ -14,9 +14,24 @@ from src.app.config import get_configured_data_root, load_config
 from src.app.logging_utils import get_logger
 from src.utils import get_configured_model_dir, get_ffmpeg_status_text, open_folder_in_explorer
 from ui.dialogs import AppMessageDialog
-from ui.widgets.styles import set_runtime_banner_warn
 
 logger = get_logger("gui.runtime")
+
+
+def _repolish_runtime_banner(banner) -> None:
+    """Dynamic bannerTone only restyles after unpolish/polish, including the mark."""
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    style = banner.style()
+    if style is not None:
+        style.unpolish(banner)
+        style.polish(banner)
+    for child in list(banner.findChildren(QLabel)) + list(banner.findChildren(QPushButton)):
+        child_style = child.style()
+        if child_style is None:
+            continue
+        child_style.unpolish(child)
+        child_style.polish(child)
 
 
 class RuntimeGuiMixin:
@@ -755,14 +770,22 @@ class RuntimeGuiMixin:
             banner_label.setText(banner_text)
             banner_btn.show()
         if show_warn:
+            if import_failed:
+                tone = "warn"
+            elif importing:
+                tone = ""
+            else:
+                tone = "info"
             banner.setProperty("tipKind", "resources_missing")
-            set_runtime_banner_warn(banner, True)
+            banner.setProperty("bannerTone", tone)
+            _repolish_runtime_banner(banner)
             if not importing:
                 banner_btn.show()
             banner.show()
         else:
             banner.setProperty("tipKind", "")
-            set_runtime_banner_warn(banner, False)
+            banner.setProperty("bannerTone", "")
+            _repolish_runtime_banner(banner)
             banner.hide()
         if show_warn:
             self._start_runtime_inline_tip_breathing()
