@@ -48,13 +48,13 @@
 
 | 类名 | 文件 | 主要职责 |
 |------|------|----------|
-| `NavigationSidebar` | `ui/widgets/components.py` | 左侧导航。底部图标只有赞助、B站、QQ |
+| `NavigationSidebar` | `ui/widgets/sidebar.py` | 左侧导航。底部图标只有赞助、B站、QQ |
 | `TopBar` | `ui/widgets/scaffold.py` | 内容列顶栏：页标题、主题、GitHub、帮助、运行资源提示 |
 | `PageHeader` | `ui/widgets/scaffold.py` | 页内标题卡。主页面把它隐藏，标题改由顶栏显示 |
-| `SearchPage` | `ui/widgets/components.py` | 本地搜索整页（查询卡、预览卡、结果表） |
-| `LibraryPage` | `ui/widgets/components.py` | 媒体库工具条、进度、库列表滚动区 |
+| `SearchPage` | `ui/widgets/search_page.py` | 本地搜索整页（查询卡、预览卡、结果表） |
+| `LibraryPage` | `ui/widgets/library_page.py` | 媒体库工具条、进度、库列表滚动区 |
 | `UnderstandingEvidencePage` | `ui/widgets/understanding_page.py` | 理解笔录向导。模型配置的测试/保存在选片卡片内；上一步/下一步是唯一的页级动作 |
-| `SettingsPage` | `ui/widgets/settings/page.py`（表单行辅助：`form.py`） | 设置表单。内容区七张 `VSCard`（运行状态、搜索记录、通用、搜索与预览、索引、模型、路径），卡内用 `#SettingsSectionHeader` 分段；底栏另有保存条 |
+| `SettingsPage` | `ui/widgets/settings/page.py`（控件在 `controls.py`，表单行在 `form.py`） | 设置表单。内容区七张 `VSCard`（运行状态、搜索记录、通用、搜索与预览、索引、模型、路径），卡内用 `#SettingsSectionHeader` 分段；底栏另有保存条 |
 
 **可复用小组件（同文件）**
 
@@ -122,7 +122,7 @@
 
 ## 7. 代码侧改版注意点（非功能缺陷，偏协作成本）
 
-1. **`ui/widgets/components.py` 体量很大**：多页面与小组件集中在单文件，视觉改版时 diff 面大，与 Figma 组件化拆分不易一一对应。
+1. **`ui/widgets/components.py` 只保留旧导入路径**：侧栏在 `sidebar.py`，搜索页在 `search_page.py`，媒体库页在 `library_page.py`，设置标签和说明气泡在 `setting_fields.py`。
 2. **`MainWindow.apply_texts` 集中绑定多页文案**：国际化与控件状态耦合紧，新增页面或字段常需改此处。
 3. **`MainWindow` + 多个 GuiMixin**：逻辑已按文件拆分，但窗口仍是搜索、索引、预览、运行时等状态的聚合点，理解数据流需要跨文件阅读。
 4. **结果展示形态不统一**：本地/远程为表，媒体库为卡片列表；若产品上要统一为卡片流或虚拟化长列表，需改 `populate_result_table` 等，而非仅换肤。
@@ -142,7 +142,11 @@
 | `ui/windows/gui_theme_language.py` | 主题和语言切换 |
 | `ui/windows/gui_messages.py` | 信息、错误和确认对话框 |
 | `ui/windows/gui_startup_notices.py` | 启动时的免费说明和更新说明 |
-| `ui/widgets/components.py` | 侧栏、各 `*Page` |
+| `ui/widgets/components.py` | 旧导入路径，实际类在各自文件里 |
+| `ui/widgets/sidebar.py` | 左侧导航 |
+| `ui/widgets/search_page.py` | 搜索整页 |
+| `ui/widgets/library_page.py` | 媒体库整页 |
+| `ui/widgets/setting_fields.py` | 设置标签和说明气泡 |
 | `ui/widgets/scaffold.py` | Phase 0 页面壳与卡片 |
 | `ui/widgets/result_view.py` | 结果表 + 缩略图 API |
 | `ui/widgets/search_panel.py` / `preview_panel.py` | 搜索页查询区 / 预览区 |
