@@ -1,7 +1,7 @@
 """Search, mobile bridge, and result-open actions for the main window."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from src.app.config import DEFAULT_CONFIG, load_config, save_config
 from src.services.query_text_service import prepare_text_query
@@ -901,3 +901,79 @@ class SearchActionsGuiMixin:
             self.search_page.search_panel.clear_text_query()
         self.search_page.lbl_status.setText(self.texts["image_loaded"])
         self._refresh_search_panel_state()
+
+    def _try_paste_clipboard_image(self) -> bool:
+        """If the clipboard holds an image (or image file), load it into image/compose search."""
+        from src.services.clipboard_image_service import resolve_clipboard_image_path
+
+        clipboard = QApplication.clipboard()
+        mime = clipboard.mimeData() if clipboard is not None else None
+        # Only steal Ctrl+V when clipboard actually carries image bits or an image file URL.
+        # Plain text paste in dialogue/text fields must keep working.
+        has_image = bool(mime and mime.hasImage())
+        has_image_file = False
+        if mime and mime.hasUrls():
+            from src.services.clipboard_image_service import is_image_file_path
+
+            for url in mime.urls() or []:
+                if is_image_file_path(str(url.toLocalFile() or "")):
+                    has_image_file = True
+                    break
+        if not has_image and not has_image_file:
+            return False
+
+        path = resolve_clipboard_image_path(clipboard)
+        if not path:
+            return False
+        self.upload_file_path(path)
+        return True
+
+    def _wire_search_page(self):
+        """Connect the search page controls."""
+        self.search_page.btn_search.clicked.connect(self.start_search)
+        if hasattr(self.search_page, "result_view"):
+            self.search_page.result_view.example_clicked.connect(self._run_search_example)
+        self.search_page.btn_save_preset.clicked.connect(self.save_compose_as_preset)
+        self.search_page.btn_clear.clicked.connect(self.clear_all_content)
+        self.search_page._results_view_group.idClicked.connect(self._on_results_view_mode_clicked)
+        self.search_page.search_scope_select.editor_requested.connect(self.open_search_scope_editor)
+        self.search_page.btn_skip_edges.editor_requested.connect(self.open_skip_edges_dialog)
+        self.settings_page.btn_mobile_toggle.clicked.connect(self.toggle_mobile_bridge)
+        self.settings_page.btn_mobile_qr.clicked.connect(self.show_mobile_bridge_qr)
+        self.search_page.btn_export_tasks.clicked.connect(self.show_preview_export_tasks)
+        self.search_page.btn_preview_export_tasks.clicked.connect(self.show_preview_export_tasks)
+        self.search_page.search_mode.currentIndexChanged.connect(self._on_search_mode_changed)
+        if hasattr(self.search_page, "text_search_enhance"):
+            self.search_page.text_search_enhance.currentIndexChanged.connect(
+                self._on_text_search_enhance_changed
+            )
+        self.search_page.image_search_mode.currentIndexChanged.connect(self._on_image_search_mode_changed)
+        self.search_page.score_input.valueChanged.connect(self._on_search_score_threshold_changed)
+        self.search_page.score_input.sliderReleased.connect(
+            lambda: self._on_search_score_threshold_changed(self.search_page.score_input.value())
+        )
+        if hasattr(self.search_page, "result_grouping"):
+            self.search_page.result_grouping.currentIndexChanged.connect(self._on_result_grouping_changed)
+        self._load_search_score_thresholds()
+        if hasattr(self.search_page, "dialogue_search_mode"):
+            self.search_page.dialogue_search_mode.currentIndexChanged.connect(
+                self._on_dialogue_search_mode_changed
+            )
+        # Do not rebuild scope/library details on every keystroke.
+        self.search_page.text_search.textChanged.connect(
+            lambda *_: self._refresh_search_panel_state(refresh_scope=False)
+        )
+        if hasattr(self.search_page.search_panel, "tags_form"):
+            panel = self.search_page.search_panel
+            panel.tags_form.filter_changed.connect(self._on_tags_query_changed)
+            panel.tags_form.selection_changed.connect(self._on_tag_selection_changed)
+            panel.tags_form.activate_search.connect(self._on_tag_search_activate)
+            panel.tag_suggest_chosen.connect(self._on_tag_suggest_chosen)
+        elif hasattr(self.search_page.search_panel, "tags_search"):
+            tags_edit = self.search_page.search_panel.tags_search
+            tags_edit.textChanged.connect(self._on_tags_query_changed)
+        self.search_page.search_query_tabs.currentChanged.connect(self._on_search_query_tab_changed)
+        self.search_page.img_label.mousePressEvent = lambda e: self.upload_file()
+        if hasattr(self.search_page.img_label, "image_clear_requested"):
+            self.search_page.img_label.image_clear_requested.connect(self.clear_image_query)
+        self._init_search_scope_state()

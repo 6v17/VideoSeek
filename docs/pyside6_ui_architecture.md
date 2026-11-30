@@ -134,7 +134,7 @@
 
 | 路径 | 说明 |
 |------|------|
-| `ui/windows/gui.py` | `MainWindow`、页面堆叠、主题应用入口 |
+| `ui/windows/gui.py` | `MainWindow` 搭建、事件过滤、拖放和关闭 |
 | `ui/windows/gui_search_actions.py` | 从当前查询页发起搜索、手机传图、打开结果文件 |
 | `ui/windows/gui_search_chrome.py` | 搜索结果视图、查询区和预览区的折叠与缩放 |
 | `ui/windows/gui_shell_links.py` | 关于、捐赠，以及顶栏和侧栏的链接图标 |
@@ -153,6 +153,9 @@
 | `ui/controllers/understanding_controller.py` | 理解笔录生成与取消 |
 | `ui/windows/gui_understanding.py` | 理解页逻辑、时间轴、导出 JSON、段预览入口 |
 | `ui/windows/gui_preview.py` | 内嵌预览、`PreviewDialog`、`open_segment_preview_dialog` |
+| `ui/windows/gui_preview_surface.py` | 停靠预览的原生视频窗口 |
+| `ui/windows/gui_sidebar.py` | 侧栏收起和顶栏上的恢复按钮 |
+| `ui/windows/gui_startup_finish.py` | 窗口画出来之后的库刷新和理解资源安装 |
 | `ui/workers.py` | `SearchWorker`、`ThumbLoader`、`IndexUpdateWorker`、`Understanding*Worker` 等 |
 | `ui/windows/gui_runtime.py` | 运行时横幅、推理/GPU 相关文案与诊断 |
 

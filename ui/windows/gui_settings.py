@@ -2172,3 +2172,32 @@ class SettingsGuiMixin:
         if chunk_changed:
             return self.texts["settings_saved_chunk_rebuild"]
         return self.texts["settings_saved_no_rebuild"]
+
+    def _wire_settings_page(self):
+        """Connect the settings page controls."""
+        self.settings_page.btn_save.clicked.connect(self.save_settings)
+        self.settings_page.btn_reset.clicked.connect(self.reset_settings)
+        self.settings_page.btn_open_sampling.clicked.connect(self._open_sampling_rules_dialog)
+        self.settings_page.btn_browse_data_root.clicked.connect(self._browse_data_root)
+        self.settings_page.btn_browse_ffmpeg_path.clicked.connect(self._browse_ffmpeg_path)
+        self.settings_page.btn_browse_model_dir.clicked.connect(self._browse_model_dir)
+        self.settings_page.btn_migrate_model_dir.clicked.connect(self._migrate_model_root)
+        self.settings_page.btn_migrate_legacy_index.clicked.connect(self._migrate_legacy_index)
+        self.settings_page.btn_export_pc_migrate.clicked.connect(self._export_pc_migrate_bundle)
+        self.settings_page.btn_import_pc_migrate.clicked.connect(self._import_pc_migrate_bundle)
+        self.settings_page.btn_rediscover_models.clicked.connect(self.rediscover_model_profiles)
+        self.settings_page.btn_download_runtime_resources.clicked.connect(self.open_runtime_resource_dialog)
+        self.settings_page.btn_remove_model_profile.clicked.connect(self.remove_current_model_profile)
+        self.settings_page.input_active_model_profile.currentIndexChanged.connect(self._on_active_model_profile_changed)
+        self.settings_page.btn_show_runtime_diagnostics.clicked.connect(self.show_runtime_diagnostics)
+        self.settings_page.btn_export_logs.clicked.connect(self.export_app_logs)
+        self.settings_page.btn_refresh_search_telemetry.clicked.connect(self.refresh_search_telemetry_panel)
+        self.settings_page.btn_cleanup_old_data_root.clicked.connect(self.cleanup_old_data_root)
+        self.settings_page.btn_cleanup_old_model_dir.clicked.connect(self.cleanup_old_model_dir)
+        self.settings_page.btn_copy_agent_api_url.clicked.connect(self.copy_agent_api_url)
+        self.settings_page.btn_copy_agent_starter.clicked.connect(self.copy_agent_starter)
+        self.settings_page.btn_copy_mcp_config.clicked.connect(self.copy_mcp_config)
+        self.settings_page.btn_copy_team_share_url.clicked.connect(self._on_copy_team_share_url)
+        self.settings_page.btn_edit_team_client_url.clicked.connect(self._on_edit_team_client_url)
+        self.settings_page.input_team_mode.currentIndexChanged.connect(self._on_team_mode_ui_changed)
+        # team_server_url is edited via dialog; no inline editingFinished apply.

@@ -3498,3 +3498,142 @@ class UnderstandingGuiMixin:
                 note_swallowed(_swallowed, 'ui/windows/gui_understanding.py:3016')
                 dialog.status_hint.setText(str(exc))
                 return
+
+    def _wire_understanding_page(self):
+        """Connect the understanding page and its service forms."""
+        self.understanding_page.btn_generate_evidence.clicked.connect(self.start_generate_understanding_evidence)
+        self.understanding_page.btn_generate_batch.clicked.connect(self.start_generate_understanding_batch)
+        if hasattr(self.understanding_page, "btn_project_tags"):
+            self.understanding_page.btn_project_tags.clicked.connect(self.project_understanding_tags_index)
+        self.understanding_page.btn_evidence_details.clicked.connect(self.show_local_evidence_details)
+        self.understanding_page.btn_export_video_json.clicked.connect(self.export_current_video_understanding_json)
+        self.understanding_page.btn_export_recap.clicked.connect(
+            lambda *_args: self.export_current_video_recap("plan")
+        )
+        if hasattr(self.understanding_page, "btn_recap_step_plan"):
+            self.understanding_page.btn_recap_step_plan.clicked.connect(
+                lambda *_args: self.export_current_video_recap("plan_only")
+            )
+        if hasattr(self.understanding_page, "btn_recap_step_match"):
+            self.understanding_page.btn_recap_step_match.clicked.connect(
+                lambda *_args: self.export_current_video_recap("match")
+            )
+        if hasattr(self.understanding_page, "btn_recap_step_captions"):
+            self.understanding_page.btn_recap_step_captions.clicked.connect(
+                lambda *_args: self.export_current_video_recap("captions")
+            )
+        if hasattr(self.understanding_page, "btn_edit_recap_beats"):
+            self.understanding_page.btn_edit_recap_beats.clicked.connect(self.edit_current_recap_beats)
+        if hasattr(self.understanding_page, "btn_recap_jianying"):
+            self.understanding_page.btn_recap_jianying.clicked.connect(self.export_current_recap_jianying)
+        if hasattr(self.understanding_page, "btn_recap_fcpxml"):
+            self.understanding_page.btn_recap_fcpxml.clicked.connect(self.export_current_recap_fcpxml)
+        if hasattr(self.understanding_page, "btn_open_subtitle_library"):
+            self.understanding_page.btn_open_subtitle_library.clicked.connect(
+                self.open_subtitle_library_for_recap
+            )
+        if hasattr(self.understanding_page, "btn_extract_asr"):
+            self.understanding_page.btn_extract_asr.clicked.connect(self.extract_current_video_asr)
+        if hasattr(self.understanding_page, "btn_reload_dialogue_from_library"):
+            self.understanding_page.btn_reload_dialogue_from_library.clicked.connect(
+                self.reload_understanding_dialogue_from_library
+            )
+        if hasattr(self.understanding_page, "btn_dialogue_mode_ocr"):
+            self.understanding_page.btn_dialogue_mode_ocr.toggled.connect(self._sync_dialogue_extract_label)
+        if hasattr(self.understanding_page, "btn_dialogue_mode_asr"):
+            self.understanding_page.btn_dialogue_mode_asr.toggled.connect(self._sync_dialogue_extract_label)
+        if hasattr(self.understanding_page, "btn_cluster_speakers"):
+            self.understanding_page.btn_cluster_speakers.clicked.connect(self.cluster_current_video_speakers)
+        if hasattr(self.understanding_page, "btn_rename_speakers"):
+            self.understanding_page.btn_rename_speakers.clicked.connect(self.rename_current_video_speakers)
+        if hasattr(self.understanding_page, "btn_reset_speakers"):
+            self.understanding_page.btn_reset_speakers.clicked.connect(self.reset_current_video_speakers)
+        if hasattr(self.understanding_page, "btn_delete_selected_dialogue"):
+            self.understanding_page.btn_delete_selected_dialogue.clicked.connect(
+                self._delete_selected_understanding_dialogue_cues
+            )
+        if hasattr(self.understanding_page, "btn_export_dialogue_json"):
+            self.understanding_page.btn_export_dialogue_json.clicked.connect(
+                self.export_current_video_dialogue_json
+            )
+        if hasattr(self.understanding_page, "btn_reset_recap_prompt"):
+            self.understanding_page.btn_reset_recap_prompt.clicked.connect(self.reset_recap_prompt)
+        if hasattr(self.understanding_page, "dialogue_table"):
+            self.understanding_page.dialogue_table.cellClicked.connect(
+                self._on_understanding_dialogue_cell_clicked
+            )
+            self.understanding_page.dialogue_table.cellDoubleClicked.connect(
+                self._on_understanding_dialogue_cell_double_clicked
+            )
+            self.understanding_page.dialogue_table.itemChanged.connect(
+                self._on_understanding_dialogue_speaker_changed
+            )
+            selection_model = self.understanding_page.dialogue_table.selectionModel()
+            if selection_model is not None:
+                selection_model.selectionChanged.connect(
+                    self._on_understanding_dialogue_selection_changed
+                )
+        if hasattr(self.understanding_page, "recap_review_tree"):
+            self.understanding_page.recap_review_tree.itemClicked.connect(
+                self._on_recap_review_item_clicked
+            )
+            self.understanding_page.recap_review_tree.itemDoubleClicked.connect(
+                self._on_recap_review_item_double_clicked
+            )
+            self.understanding_page.recap_review_tree.itemSelectionChanged.connect(
+                self._sync_recap_review_rewrite_button
+            )
+        if hasattr(self.understanding_page, "btn_edit_recap_unit_vo"):
+            self.understanding_page.btn_edit_recap_unit_vo.clicked.connect(
+                self.edit_selected_recap_unit_vo
+            )
+        if hasattr(self.understanding_page, "btn_recap_shot_up"):
+            self.understanding_page.btn_recap_shot_up.clicked.connect(
+                lambda: self.move_selected_recap_shot(-1)
+            )
+        if hasattr(self.understanding_page, "btn_recap_shot_down"):
+            self.understanding_page.btn_recap_shot_down.clicked.connect(
+                lambda: self.move_selected_recap_shot(1)
+            )
+        if hasattr(self.understanding_page, "btn_add_recap_shot"):
+            self.understanding_page.btn_add_recap_shot.clicked.connect(
+                self.add_shot_to_selected_recap_unit
+            )
+        if hasattr(self.understanding_page, "btn_delete_recap"):
+            self.understanding_page.btn_delete_recap.clicked.connect(
+                self.delete_selected_recap_review
+            )
+        self.understanding_page.btn_understanding_setup.clicked.connect(self.open_understanding_settings)
+        if hasattr(self.understanding_page, "btn_open_services"):
+            self.understanding_page.btn_open_services.clicked.connect(self.open_understanding_settings)
+        self.understanding_page.btn_stop.clicked.connect(self.stop_understanding_generation)
+        if hasattr(self.understanding_page, "btn_stop_asr"):
+            self.understanding_page.btn_stop_asr.clicked.connect(self.stop_understanding_generation)
+        self.understanding_services_dialog.btn_save_config.clicked.connect(self.save_understanding_settings)
+        self.understanding_services_dialog.btn_test_vlm_connection.clicked.connect(
+            self.test_understanding_service_connection
+        )
+        form = self.understanding_services_dialog.vlm_form
+        self.understanding_page.btn_reset_custom_prompts.clicked.connect(self._on_reset_custom_prompts_clicked)
+        self.understanding_page.input_caption_language.currentIndexChanged.connect(
+            self._on_understanding_caption_language_changed
+        )
+        if hasattr(self.understanding_page, "input_understanding_mode"):
+            self.understanding_page.input_understanding_mode.currentIndexChanged.connect(
+                self._on_understanding_mode_changed
+            )
+        form.input_vlm_provider_mode.currentIndexChanged.connect(self._on_vlm_provider_mode_changed)
+        form.input_vlm_provider_preset.currentIndexChanged.connect(self._on_vlm_provider_preset_changed)
+        llm_form = self.understanding_services_dialog.llm_form
+        llm_form.input_llm_provider_mode.currentIndexChanged.connect(self._on_llm_provider_mode_changed)
+        llm_form.input_llm_provider_preset.currentIndexChanged.connect(self._on_llm_provider_preset_changed)
+        asr_form = self.understanding_services_dialog.asr_form
+        asr_form.input_asr_provider_mode.currentIndexChanged.connect(self._on_asr_provider_mode_changed)
+        asr_form.input_asr_provider_preset.currentIndexChanged.connect(self._on_asr_provider_preset_changed)
+        self.understanding_page.scope_combo.currentIndexChanged.connect(self._on_understanding_scope_changed)
+        self.understanding_page.video_combo.currentIndexChanged.connect(self._on_understanding_video_changed)
+        self.understanding_page.chunk_timeline.chunk_clicked.connect(self._on_understanding_chunk_clicked)
+        self.understanding_page.chunk_timeline.chunk_double_clicked.connect(self._on_understanding_chunk_double_clicked)
+        self.understanding_page.btn_chunk_preview_close.clicked.connect(self._leave_understanding_preview)
+        self._understanding_chunk_payloads = {}
+        self._understanding_index_chunks = []

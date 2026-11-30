@@ -3666,3 +3666,47 @@ class LibraryIndexingGuiMixin:
         )
         QApplication.clipboard().setText(str(target_path))
         dialog.status_hint.setText(self.texts["details_copy_done"])
+
+    def _wire_library_page(self):
+        """Connect the library and dialogue index controls."""
+        self.library_page.btn_add_lib.clicked.connect(self.select_video_folder)
+        self.library_page.btn_remove_lib.clicked.connect(self.remove_selected_libraries)
+        self.dialogue_page.btn_add_lib.clicked.connect(self.select_video_folder)
+        self.dialogue_page.btn_remove_lib.clicked.connect(self.remove_selected_libraries)
+        self.library_page.btn_remove_selected_videos.clicked.connect(
+            self.remove_selected_library_videos
+        )
+        self.library_page.btn_sync_db.clicked.connect(
+            lambda: self.start_update_index(checked_only=True)
+        )
+        self.library_page.btn_refresh_visual_library.clicked.connect(
+            self.refresh_selected_visual_libraries
+        )
+        self.library_page.btn_build_dialogue_index.clicked.connect(self.start_dialogue_index)
+        self.library_page.btn_reembed_dialogue.clicked.connect(self.start_dialogue_reembed)
+        self.library_page.btn_clear_dialogue.clicked.connect(self.clear_selected_dialogue_transcripts)
+        self.library_page.btn_refresh_dialogue_library.clicked.connect(
+            self.refresh_selected_subtitle_libraries
+        )
+        self.library_page.btn_import_subtitle_srt.clicked.connect(self.import_subtitle_srt)
+        self.library_page.btn_export_dialogue.clicked.connect(self.export_dialogue_library)
+        self.library_page.input_subtitle_sample_interval.editingFinished.connect(
+            self._on_subtitle_sample_interval_changed
+        )
+        self.library_page.input_subtitle_sample_strategy.currentIndexChanged.connect(
+            self._on_subtitle_sample_strategy_changed
+        )
+        self.library_page.input_subtitle_ocr_batch.editingFinished.connect(
+            self._on_subtitle_ocr_batch_changed
+        )
+        self.library_page.input_subtitle_ocr_batch.valueChanged.connect(
+            self._on_subtitle_ocr_batch_changed
+        )
+        self.library_page.btn_stop_dialogue_index.clicked.connect(self.stop_update_index)
+        self.library_page.btn_stop_index.clicked.connect(self.stop_update_index)
+        self.library_page.btn_index_issues.clicked.connect(self.show_last_index_issue_details)
+        self.library_page.btn_fix_missing_vectors.clicked.connect(self.start_fix_missing_vectors)
+        self.library_page.btn_cleanup_missing.clicked.connect(self.cleanup_missing_library_vectors)
+        self.library_page.btn_vector_details.clicked.connect(self.show_local_vector_details)
+        self.library_page.btn_debug_gpu_oom.clicked.connect(self.start_debug_gpu_oom)
+        self.library_page.btn_debug_system_oom.clicked.connect(self.start_debug_system_oom)

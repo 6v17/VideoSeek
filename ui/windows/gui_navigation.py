@@ -1,9 +1,15 @@
 """Page stack, plugin nav, and the top-bar heading."""
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QScrollArea
+from PySide6.QtWidgets import QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
-from src.app.plugins import get_registry
+from src.app.plugins import get_registry, resolve_nav_page_order
+from ui.controllers.image_gallery_controller import ImageGalleryController
+from ui.widgets.components import LibraryPage, SearchPage
+from ui.widgets.dialogue_library_page import DialogueLibraryPage
+from ui.widgets.image_gallery_page import ImageGalleryPage
+from ui.widgets.settings import SettingsPage
+from ui.widgets.understanding_page import UnderstandingEvidencePage
 
 
 class NavigationGuiMixin:
@@ -190,3 +196,81 @@ class NavigationGuiMixin:
             return
         self._understanding_page_refresh_pending = True
         QTimer.singleShot(0, self._deferred_understanding_page_refresh)
+
+    def _build_content_pages(self, main_layout, column_layout, content_column):
+        """Stack the builtin pages and any plugin pages."""
+        self.content = QWidget()
+        self.content.setObjectName("ContentArea")
+        content_layout = QVBoxLayout(self.content)
+        content_layout.setContentsMargins(12, 12, 12, 12)
+        content_layout.setSpacing(8)
+
+        self.pages = QStackedWidget()
+        self.search_page = SearchPage()
+        self.library_page = LibraryPage()
+        self.dialogue_page = DialogueLibraryPage()
+        self._alias_dialogue_library_widgets()
+        self.gallery_page = ImageGalleryPage()
+        self.understanding_page = UnderstandingEvidencePage()
+        self.understanding_services_dialog = self.understanding_page.services_panel
+        self.settings_page = SettingsPage()
+        self._plugin_page_widgets = {}
+        self._plugin_page_specs = {}
+        registry = get_registry()
+        self._nav_page_order = resolve_nav_page_order(self._BUILTIN_NAV_PAGE_ORDER, registry)
+        for spec in registry.pages:
+            widget = spec.factory()
+            self._plugin_page_widgets[spec.page_id] = widget
+            self._plugin_page_specs[spec.page_id] = spec
+            setattr(self, f"{spec.page_id}_page", widget)
+            label = self.texts.get(spec.label_key, spec.page_id)
+            button = self.sidebar.register_nav_page(
+                spec.page_id,
+                label,
+                insert_after=spec.insert_after,
+            )
+            button.clicked.connect(lambda _checked=False, name=spec.page_id: self.switch_page(name))
+        self.refresh_plugin_nav_visibility()
+
+        builtin_widgets = {
+            "search": lambda: self._build_scroll_page(self.search_page, pin_to_viewport=True),
+            "library": lambda: self._build_scroll_page(self.library_page),
+            "dialogue": lambda: self._build_scroll_page(self.dialogue_page),
+            "gallery": lambda: self._build_scroll_page(self.gallery_page),
+            "understanding": lambda: self._build_scroll_page(self.understanding_page),
+            "settings": lambda: self.settings_page,
+        }
+        for page_id in self._nav_page_order:
+            if page_id in builtin_widgets:
+                self.pages.addWidget(builtin_widgets[page_id]())
+                continue
+            widget = self._plugin_page_widgets.get(page_id)
+            if widget is None:
+                continue
+            spec = self._plugin_page_specs.get(page_id)
+            if spec is None or spec.scrollable:
+                self.pages.addWidget(self._build_scroll_page(widget))
+            else:
+                self.pages.addWidget(widget)
+        content_layout.addWidget(self.pages)
+        column_layout.addWidget(self.content, 1)
+        main_layout.addWidget(content_column, 1)
+
+    def _wire_shell_commands(self):
+        """Connect sidebar pages, the top bar, and the gallery controller."""
+        self.sidebar.btn_page_search.clicked.connect(lambda: self.switch_page("search"))
+        self.sidebar.btn_page_library.clicked.connect(lambda: self.switch_page("library"))
+        self.sidebar.btn_page_dialogue.clicked.connect(lambda: self.switch_page("dialogue"))
+        self.sidebar.btn_page_gallery.clicked.connect(lambda: self.switch_page("gallery"))
+        self.sidebar.btn_page_understanding.clicked.connect(lambda: self.switch_page("understanding"))
+        self.image_gallery_controller = ImageGalleryController(self)
+        self.sidebar.btn_page_settings.clicked.connect(lambda: self.switch_page("settings"))
+        self.top_bar.btn_theme.clicked.connect(self.toggle_theme)
+        self.top_bar.btn_github.clicked.connect(self.open_github)
+        self.top_bar.btn_help.clicked.connect(self.show_about)
+        self.sidebar.btn_donate.clicked.connect(self.show_donate)
+        self.sidebar.btn_bilibili.clicked.connect(self.open_bilibili)
+        self.sidebar.btn_qq.clicked.connect(self.open_qq)
+        self.sidebar.btn_language.clicked.connect(self.toggle_language)
+        self.sidebar.btn_about.clicked.connect(self.show_about)
+        self.sidebar.btn_notice.clicked.connect(self.show_notice)
