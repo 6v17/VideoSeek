@@ -1,17 +1,24 @@
-"""Work that runs after the main window has painted."""
+"""Window fields, the first presentation, and work after the first paint."""
 
 import time
+from collections import deque
 
 from PySide6.QtCore import QTimer
 
+from src.app.config import load_config
+from src.app.i18n import get_texts
 from src.app.logging_utils import get_logger
+from src.app.plugins import resolve_nav_page_order
+from src.services.about_service import get_local_about_payload
+from src.services.notice_service import get_local_notice_payload
+from src.services.version_service import get_local_version_status
 from src.utils import sync_ffmpeg_path_to_config, sync_model_dir_to_config
 
 _startup_logger = get_logger("gui.startup")
 
 
 class StartupFinishGuiMixin:
-    """Refreshes the library and installs built-in understanding files after first paint."""
+    """Owns the window fields, the first presentation, and the idle startup work."""
 
     def _finish_startup_sequence(self):
         t0 = time.perf_counter()
@@ -64,3 +71,65 @@ class StartupFinishGuiMixin:
 
             note_swallowed(exc, "ui/windows/gui_startup_finish.py:bootstrap_understanding")
             pass
+
+    def _init_window_fields(self):
+        """Set the fields the rest of startup reads before any page is shown."""
+        self._init_startup_migration_state()
+        self.startup_cancelled = False
+        self._close_when_indexing_stops = False
+        self.current_img_path = None
+        self.notice_payload = None
+        self.about_payload = None
+        self._startup_complete = False
+        self._update_notice_auto_show_pending = False
+        self._runtime_warmup_ready = False
+        self._warmup_ready_callbacks = []
+        self._warmup_started_bundle = False
+        self._clip_warmup_done = False
+        self._vlc_warmup_done = False
+        self._defer_runtime_warmup = False
+        self._preview_dialog_cooldown_until = 0.0
+        self._preview_dialog_opening = False
+        self._preview_export_queue = deque()
+        self._preview_export_active = {}
+        self._preview_export_seq = 0
+        self._preview_export_tasks = []
+        self._local_vector_detail_worker = None
+        self._model_package_import_worker = None
+        self._ffmpeg_imported_with_package = False
+        self._settings_dirty = False
+        self._settings_loading = False
+        self._settings_dirty_tracking_bound = False
+        self._last_index_issues = []
+        self._last_index_issue_target = None
+        self._search_indexing_notice_effect = None
+        self._search_indexing_notice_animation = None
+        self._plugin_page_widgets = {}
+        self._plugin_page_specs = {}
+        self._nav_page_order = resolve_nav_page_order(self._BUILTIN_NAV_PAGE_ORDER)
+        cfg = load_config()
+        self._debug_tools_enabled = bool(cfg.get("show_debug_test_buttons", False))
+        self.is_dark_mode = cfg.get("theme", "dark") == "dark"
+        self.language = cfg.get("language", "zh")
+        self.texts = get_texts(self.language)
+        self.version_info = get_local_version_status(self.language)
+        self.notice_payload = get_local_notice_payload(self.language)
+        self.about_payload = get_local_about_payload(self.language)
+
+    def _present_main_window(self):
+        """Apply saved settings and theme once the controllers exist."""
+        self.apply_texts()
+        self._bind_settings_dirty_tracking()
+        self.load_settings_values()
+        # Do not force image_search_mode after load — persisted frame / video_discovery /
+        # chunk / precise must survive restart. New installs already default to frame.
+        if hasattr(self, "_refresh_search_panel_state"):
+            self._refresh_search_panel_state()
+        self._set_settings_dirty(False)
+        self.check_runtime_resources(show_dialog=False)
+        if self.startup_cancelled:
+            self.search_controller.shutdown()
+            self.preview_controller.shutdown()
+            return
+        self.theme_manager.bind_screen()
+        self.apply_theme()

@@ -9,6 +9,7 @@ from PySide6.QtCore import QEasingCurve, QPropertyAnimation
 from PySide6.QtWidgets import QApplication, QFileDialog, QGraphicsOpacityEffect, QAbstractItemView
 
 from src.app.config import load_config
+from ui.controllers.indexing_controller import IndexingController
 from src.app.indexing_progress import format_progress_text
 from src.services.indexing_service import filter_index_problem_issues, list_missing_library_files
 from src.services.library_service import (
@@ -3710,3 +3711,15 @@ class LibraryIndexingGuiMixin:
         self.library_page.btn_vector_details.clicked.connect(self.show_local_vector_details)
         self.library_page.btn_debug_gpu_oom.clicked.connect(self.start_debug_gpu_oom)
         self.library_page.btn_debug_system_oom.clicked.connect(self.start_debug_system_oom)
+
+    def _bind_indexing_controller(self):
+        """Create the library indexing controller."""
+        self.indexing_controller = IndexingController(self)
+        self.indexing_controller.status_changed.connect(self._update_indexing_progress)
+        self.indexing_controller.runtime_status_changed.connect(self.push_inference_status)
+        self.indexing_controller.error_occurred.connect(self._handle_indexing_error)
+        self.indexing_controller.finished.connect(self._finish_indexing)
+        self.indexing_controller.register_progress.connect(self._update_library_register_progress)
+        self.indexing_controller.register_error.connect(self._handle_library_register_error)
+        self.indexing_controller.register_finished.connect(self._finish_library_register)
+        self.dialogue_index_worker = None

@@ -7,6 +7,9 @@ import os
 from PySide6.QtCore import QEventLoop
 from PySide6.QtWidgets import QApplication, QFileDialog
 
+from ui.controllers.agent_api_controller import AgentApiController
+from ui.controllers.team_mode_controller import TeamModeController
+
 from src.app.config import (
     DEFAULT_CONFIG,
     get_configured_data_root,
@@ -2201,3 +2204,8 @@ class SettingsGuiMixin:
         self.settings_page.btn_edit_team_client_url.clicked.connect(self._on_edit_team_client_url)
         self.settings_page.input_team_mode.currentIndexChanged.connect(self._on_team_mode_ui_changed)
         # team_server_url is edited via dialog; no inline editingFinished apply.
+
+    def _bind_share_controllers(self):
+        """Create the agent API and team-share controllers."""
+        self.agent_api_controller = AgentApiController(self)
+        self.team_mode_controller = TeamModeController(self)

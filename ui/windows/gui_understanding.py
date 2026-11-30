@@ -12,6 +12,7 @@ from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QAbstractItemView, QFileDialog, QScrollArea
 
 from src.app.config import load_config, save_config, DEFAULT_CONFIG
+from ui.controllers.understanding_controller import UnderstandingController
 from src.app.indexing_progress import format_progress_text
 from src.services.library_service import list_libraries
 from src.services.understanding_resource_service import (
@@ -3637,3 +3638,12 @@ class UnderstandingGuiMixin:
         self.understanding_page.btn_chunk_preview_close.clicked.connect(self._leave_understanding_preview)
         self._understanding_chunk_payloads = {}
         self._understanding_index_chunks = []
+
+    def _bind_understanding_controller(self):
+        """Create the understanding generation controller."""
+        self.understanding_controller = UnderstandingController(self)
+        self.understanding_controller.status_changed.connect(self._update_understanding_progress)
+        self.understanding_controller.error_occurred.connect(self._handle_understanding_error)
+        self.understanding_controller.chunk_completed.connect(self._handle_understanding_chunk_completed)
+        self.understanding_controller.video_started.connect(self._on_understanding_batch_video_started)
+        self.understanding_controller.finished.connect(self._finish_understanding_generation)

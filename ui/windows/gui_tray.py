@@ -298,3 +298,34 @@ class TrayGuiMixin:
         event.accept()
         if app is not None:
             app.quit()
+
+    def _close_main_window(self, event):
+        """Stop an in-flight export, or hide to the tray, before quitting."""
+        if self._preview_export_active or self._preview_export_queue:
+            cancelled = self._cancel_all_preview_exports()
+            if not cancelled:
+                self.search_page.lbl_status.setText(
+                    self.texts.get("preview_dialog_export_running", "Clip export is still running. Please wait.")
+                )
+                event.ignore()
+                return
+        if (
+            (
+                self.indexing_controller.is_running()
+                or (
+                    getattr(self, "understanding_controller", None)
+                    and self.understanding_controller.is_running()
+                )
+                or (
+                    hasattr(self, "understanding_side_workers_busy")
+                    and self.understanding_side_workers_busy()
+                )
+                or any(feature.is_busy(self) for feature in get_registry().features)
+            )
+            and not self._force_application_quit
+        ):
+            if self._handle_indexing_window_close(event):
+                return
+        if self._try_minimize_to_tray_on_close(event):
+            return
+        self._shutdown_application(event)

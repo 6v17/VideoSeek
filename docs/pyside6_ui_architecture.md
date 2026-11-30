@@ -155,7 +155,7 @@
 | `ui/windows/gui_preview.py` | 内嵌预览、`PreviewDialog`、`open_segment_preview_dialog` |
 | `ui/windows/gui_preview_surface.py` | 停靠预览的原生视频窗口 |
 | `ui/windows/gui_sidebar.py` | 侧栏收起和顶栏上的恢复按钮 |
-| `ui/windows/gui_startup_finish.py` | 窗口画出来之后的库刷新和理解资源安装 |
+| `ui/windows/gui_startup_finish.py` | 窗口字段、首次显示，以及画出来之后的库刷新 |
 | `ui/workers.py` | `SearchWorker`、`ThumbLoader`、`IndexUpdateWorker`、`Understanding*Worker` 等 |
 | `ui/windows/gui_runtime.py` | 运行时横幅、推理/GPU 相关文案与诊断 |
 

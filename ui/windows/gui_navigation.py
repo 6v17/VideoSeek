@@ -1,7 +1,7 @@
 """Page stack, plugin nav, and the top-bar heading."""
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QScrollArea, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QFrame, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 from src.app.plugins import get_registry, resolve_nav_page_order
 from ui.controllers.image_gallery_controller import ImageGalleryController
@@ -274,3 +274,23 @@ class NavigationGuiMixin:
         self.sidebar.btn_language.clicked.connect(self.toggle_language)
         self.sidebar.btn_about.clicked.connect(self.show_about)
         self.sidebar.btn_notice.clicked.connect(self.show_notice)
+
+    def _build_scroll_page(self, page_widget, *, pin_to_viewport: bool = False):
+        scroll = QScrollArea()
+        scroll.setObjectName("PageScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # Reserve the vertical scrollbar gutter so first open does not shrink
+        # content width when AsNeeded suddenly shows a bar.
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        # Focused children (buttons/tables) must not yank the viewport.
+        scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        scroll.setWidget(page_widget)
+        if pin_to_viewport:
+            # Player + results share this viewport. The page must not grow a
+            # second scrollbar that scrolls the player off the results.
+            self._pinned_scroll_viewport = scroll.viewport()
+            self._pinned_scroll_page = page_widget
+            scroll.viewport().installEventFilter(self)
+        return scroll

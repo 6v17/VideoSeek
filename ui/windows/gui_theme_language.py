@@ -1,6 +1,8 @@
 """Theme and language toggles for the main window."""
 
 from src.app.config import load_config, save_config
+from ui.controllers.app_meta_controller import AppMetaController
+from ui.controllers.theme_manager import ThemeManager
 from src.services.about_service import get_local_about_payload
 from src.services.notice_service import get_local_notice_payload
 from src.services.version_service import get_local_version_status
@@ -36,3 +38,11 @@ class ThemeLanguageGuiMixin:
         self.load_settings_values()
         self.apply_theme()
         self.app_meta_controller.refresh(self.language)
+
+    def _bind_theme_and_meta(self):
+        """Create the theme manager and the about/notice loader."""
+        self.theme_manager = ThemeManager(self)
+        self.app_meta_controller = AppMetaController(self)
+        self.app_meta_controller.version_ready.connect(self._update_version_info)
+        self.app_meta_controller.notice_ready.connect(self._update_notice_payload)
+        self.app_meta_controller.about_ready.connect(self._update_about_payload)

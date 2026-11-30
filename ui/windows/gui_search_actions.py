@@ -7,6 +7,8 @@ from src.app.config import DEFAULT_CONFIG, load_config, save_config
 from src.services.query_text_service import prepare_text_query
 from src.utils import open_in_explorer
 from src.web.display_qr import build_qr_pixmap
+from ui.controllers.mobile_bridge_controller import MobileBridgeController
+from ui.controllers.search_controller import SearchController
 from ui.dialogs import MobileBridgeDialog, SkipEdgesDialog
 
 
@@ -977,3 +979,29 @@ class SearchActionsGuiMixin:
         if hasattr(self.search_page.img_label, "image_clear_requested"):
             self.search_page.img_label.image_clear_requested.connect(self.clear_image_query)
         self._init_search_scope_state()
+
+    def _bind_search_session(self):
+        """Create the search controller and restore the search chrome."""
+        self.search_controller = SearchController(self)
+        self.search_page.search_collapsed_changed.connect(self._on_search_card_collapsed)
+        self.search_page.preview_collapsed_changed.connect(self._on_preview_card_collapsed)
+        self.search_page.results_scale_settled.connect(self._on_results_display_scale_settled)
+        self._apply_results_view_mode_from_config()
+        self._apply_search_chrome_from_config()
+        self._init_search_presets_ui()
+        self._init_shot_list_ui()
+
+    def _bind_mobile_bridge(self):
+        """Create the phone-upload bridge."""
+        self.mobile_bridge_controller = MobileBridgeController(self)
+        self.mobile_bridge_controller.status_changed.connect(self._handle_mobile_bridge_status_changed)
+
+    def _accept_search_file_drag(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def _drop_search_file(self, event):
+        urls = event.mimeData().urls()
+        if urls:
+            dropped_path = urls[0].toLocalFile()
+            self.upload_file_path(dropped_path)

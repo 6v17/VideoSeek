@@ -13,6 +13,7 @@ from src.app.app_meta import get_app_meta
 from src.app.config import get_configured_data_root, load_config
 from src.app.logging_utils import get_logger
 from src.utils import get_configured_model_dir, get_ffmpeg_status_text, open_folder_in_explorer
+from ui.controllers.runtime_resource_controller import RuntimeResourceController
 from ui.dialogs import AppMessageDialog
 
 logger = get_logger("gui.runtime")
@@ -839,3 +840,10 @@ class RuntimeGuiMixin:
         for effect in effects.values():
             if effect is not None:
                 effect.setOpacity(1.0)
+
+    def _bind_runtime_resources(self):
+        """Create the model and FFmpeg resource controller."""
+        self.runtime_resource_controller = RuntimeResourceController(self)
+        self.runtime_resource_controller.startup_cancelled.connect(self._handle_runtime_resource_exit)
+        self.runtime_resource_controller.resources_ready.connect(self._finish_runtime_resource_download)
+        self.runtime_resource_controller.status_changed.connect(self.push_resources_status)

@@ -24,6 +24,7 @@ from src.domain.search_hit import coerce_search_hit
 from src.utils import format_timecode_range, format_timecode_seconds, open_folder_in_explorer, open_in_explorer
 from ui.dialogs.export_clip_mode_dialog import prompt_export_encode_mode
 from ui.dialogs import ResourceTableDialog
+from ui.controllers.preview_controller import PreviewController
 from ui.playback.preview_dialog import ExportCancelledError, ExportClipWorker, PreviewDialog
 from ui.views.table_views import result_mode_label as _result_mode_label
 from ui.widgets.styles import repolish_widget
@@ -2353,3 +2354,12 @@ class PreviewGuiMixin:
             save_path,
             encode_mode=encode_mode,
         )
+
+    def _bind_preview_controller(self):
+        """Create the preview controller."""
+        self.preview_controller = PreviewController(self)
+
+    def _wire_result_table_preview(self):
+        """Open a preview when a search result row is double-clicked."""
+        self.result_table = self.search_page.result_table
+        self.result_table.doubleClicked.connect(self._open_result_table_preview)

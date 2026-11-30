@@ -1,6 +1,11 @@
 """Show and hide the navigation sidebar."""
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QToolButton, QVBoxLayout, QWidget
+
+from ui.widgets.components import NavigationSidebar
+from ui.widgets.scaffold import TopBar, make_runtime_inline_tip
 
 
 class SidebarGuiMixin:
@@ -46,3 +51,35 @@ class SidebarGuiMixin:
         adopt = getattr(page, "adopt_preview_width", None)
         if callable(adopt):
             adopt()
+
+    def _build_window_chrome(self, main_layout, central):
+        """Build the sidebar, restore button, and top bar."""
+        self.sidebar = NavigationSidebar()
+        self.sidebar.collapse_requested.connect(lambda: self._set_sidebar_hidden(True))
+        main_layout.addWidget(self.sidebar)
+        self._sidebar_hidden = False
+        self.btn_sidebar_restore = QToolButton(central)
+        self.btn_sidebar_restore.setObjectName("SidebarIconButton")
+        self.btn_sidebar_restore.setText("»")
+        self.btn_sidebar_restore.setToolTip("显示侧边栏 (Ctrl+B)")
+        self.btn_sidebar_restore.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_sidebar_restore.setFixedSize(28, 28)
+        self.btn_sidebar_restore.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.btn_sidebar_restore.clicked.connect(lambda: self._set_sidebar_hidden(False))
+        self.btn_sidebar_restore.hide()
+        self._sidebar_shortcut = QShortcut(QKeySequence("Ctrl+B"), self)
+        self._sidebar_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._sidebar_shortcut.activated.connect(self._toggle_sidebar)
+
+        content_column = QWidget()
+        content_column.setObjectName("ContentColumn")
+        column_layout = QVBoxLayout(content_column)
+        column_layout.setContentsMargins(0, 0, 0, 0)
+        column_layout.setSpacing(0)
+        self.top_bar = TopBar()
+        column_layout.addWidget(self.top_bar)
+        self.runtime_banner, self.runtime_banner_text, self.runtime_banner_action = (
+            make_runtime_inline_tip(self.top_bar)
+        )
+        self.top_bar.place_status_tip(self.runtime_banner)
+        return content_column

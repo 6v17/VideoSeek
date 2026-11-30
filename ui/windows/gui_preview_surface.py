@@ -1,6 +1,7 @@
 """Native preview windows for the docked search player."""
 
 from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import QFrame, QSizePolicy, QStackedWidget, QWidget
 
@@ -234,4 +235,13 @@ class PreviewSurfaceGuiMixin:
         self.search_page.preview_host_layout.addWidget(self.preview_surface_stack, 1)
         self.preview_surface_stack.setCurrentWidget(self.search_page.preview_placeholder)
         self.preview_surface_stack.currentChanged.connect(lambda _index: self._sync_docked_native_surfaces())
+        self._sync_docked_native_surfaces()
+
+    def _bind_preview_player(self):
+        """Attach the Qt media player to the docked video surface."""
+        self.media_player = QMediaPlayer()
+        self.audio_output = QAudioOutput()
+        self.audio_output.setVolume(1.0)
+        self.media_player.setAudioOutput(self.audio_output)
+        self.media_player.setVideoOutput(self.video_widget)
         self._sync_docked_native_surfaces()
