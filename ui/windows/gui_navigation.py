@@ -1,8 +1,17 @@
 """Page stack, plugin nav, and the top-bar heading."""
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QFrame, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
+from src.app.config import get_app_version
 from src.app.plugins import get_registry, resolve_nav_page_order
 from ui.controllers.image_gallery_controller import ImageGalleryController
 from ui.widgets.components import LibraryPage, SearchPage
@@ -10,6 +19,7 @@ from ui.widgets.dialogue_library_page import DialogueLibraryPage
 from ui.widgets.image_gallery_page import ImageGalleryPage
 from ui.widgets.settings import SettingsPage
 from ui.widgets.understanding_page import UnderstandingEvidencePage
+from ui.widgets.layout import WINDOW_SIZES, apply_window_size
 
 
 class NavigationGuiMixin:
@@ -294,3 +304,48 @@ class NavigationGuiMixin:
             self._pinned_scroll_page = page_widget
             scroll.viewport().installEventFilter(self)
         return scroll
+
+    def _assemble_main_window(self):
+        """Build the root column, pages, and the docked preview surface."""
+        self.setWindowTitle(f"VideoSeek v{get_app_version()}")
+        apply_window_size(
+            self,
+            WINDOW_SIZES["main"]["preferred"],
+            WINDOW_SIZES["main"]["minimum"],
+            WINDOW_SIZES["main"]["screen_margin"],
+        )
+
+        central = QWidget()
+        central.setObjectName("AppRoot")
+        self.setCentralWidget(central)
+        self._app_root = central
+        central.installEventFilter(self)
+
+        root_layout = QVBoxLayout(central)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+        body = QWidget()
+        body.setObjectName("AppBody")
+        root_layout.addWidget(body, 1)
+        main_layout = QHBoxLayout(body)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+
+        content_column = self._build_window_chrome(main_layout, central)
+        column_layout = content_column.layout()
+
+        self._build_content_pages(main_layout, column_layout, content_column)
+        self._install_docked_preview_surface()
+
+        self._wire_result_table_preview()
+        self._wire_shell_commands()
+        self._wire_search_page()
+        self._wire_library_page()
+        self._wire_understanding_page()
+        self._wire_settings_page()
+
+        self.setAcceptDrops(True)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
+        self.runtime_banner_action.clicked.connect(self._on_runtime_banner_action)

@@ -1,6 +1,6 @@
 """Search, mobile bridge, and result-open actions for the main window."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from src.app.config import DEFAULT_CONFIG, load_config, save_config
@@ -1005,3 +1005,11 @@ class SearchActionsGuiMixin:
         if urls:
             dropped_path = urls[0].toLocalFile()
             self.upload_file_path(dropped_path)
+
+    def _consume_pasted_image(self, event) -> bool:
+        """Load a pasted image into search and mark the key event handled."""
+        if event.type() != QEvent.Type.KeyPress:
+            return False
+        from PySide6.QtGui import QKeySequence
+
+        return bool(event.matches(QKeySequence.StandardKey.Paste) and self._try_paste_clipboard_image())

@@ -134,11 +134,11 @@
 
 | 路径 | 说明 |
 |------|------|
-| `ui/windows/gui.py` | `MainWindow` 搭建、事件过滤、拖放和关闭 |
+| `ui/windows/gui.py` | `MainWindow` 的启动顺序和 Qt 事件入口 |
 | `ui/windows/gui_search_actions.py` | 从当前查询页发起搜索、手机传图、打开结果文件 |
 | `ui/windows/gui_search_chrome.py` | 搜索结果视图、查询区和预览区的折叠与缩放 |
 | `ui/windows/gui_shell_links.py` | 关于、捐赠，以及顶栏和侧栏的链接图标 |
-| `ui/windows/gui_navigation.py` | 页面切换、插件导航、顶栏标题 |
+| `ui/windows/gui_navigation.py` | 窗口外框、页面切换、插件导航、顶栏标题 |
 | `ui/windows/gui_theme_language.py` | 主题和语言切换 |
 | `ui/windows/gui_messages.py` | 信息、错误和确认对话框 |
 | `ui/windows/gui_startup_notices.py` | 启动时的免费说明和更新说明 |

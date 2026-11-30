@@ -1,6 +1,6 @@
 """Show and hide the navigation sidebar."""
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QEvent, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QToolButton, QVBoxLayout, QWidget
 
@@ -83,3 +83,8 @@ class SidebarGuiMixin:
         )
         self.top_bar.place_status_tip(self.runtime_banner)
         return content_column
+
+    def _on_shell_resize(self, watched, event) -> None:
+        """Keep the sidebar restore button on the top bar when the window resizes."""
+        if event.type() == QEvent.Type.Resize and watched is getattr(self, "_app_root", None):
+            self._place_sidebar_restore()

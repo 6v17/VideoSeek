@@ -1,9 +1,12 @@
 """Native preview windows for the docked search player."""
 
-from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import QFrame, QSizePolicy, QStackedWidget, QWidget
+
+from ui.widgets.preview_panel import scroll_ancestor_vertically as _scroll_ancestor_vertically
 
 
 class PreviewSurfaceGuiMixin:
@@ -245,3 +248,38 @@ class PreviewSurfaceGuiMixin:
         self.media_player.setAudioOutput(self.audio_output)
         self.media_player.setVideoOutput(self.video_widget)
         self._sync_docked_native_surfaces()
+
+    def _on_preview_surface_event(self, watched, event) -> None:
+        """Park a stray Qt video window and keep the pinned search page sized."""
+        if watched is getattr(self, "video_widget", None) and event.type() in (
+            QEvent.Type.Resize,
+            QEvent.Type.Show,
+            QEvent.Type.Move,
+        ):
+            stack = getattr(self, "preview_surface_stack", None)
+            if stack is None or stack.currentWidget() is not watched:
+                if event.type() != QEvent.Type.Resize or watched.width() > 2 or watched.height() > 2:
+                    self._park_qt_video_surface()
+        if (
+            event.type() == QEvent.Type.Resize
+            and watched is getattr(self, "_pinned_scroll_viewport", None)
+        ):
+            self._queue_pinned_page_height(int(watched.height()))
+
+    def _scroll_native_preview(self, watched, event):
+        """Let the page scroll when the pointer is over the native video window.
+
+        Returns True or False when this event belongs to the preview surface.
+        Returns None for every other event so the window filter can keep going.
+        """
+        if event.type() != QEvent.Type.Wheel or not isinstance(event, QWheelEvent):
+            return None
+        if watched in (
+            getattr(self, "video_widget", None),
+            getattr(self, "preview_video_host", None),
+        ) or watched is getattr(getattr(self, "search_page", None), "btn_manage_presets", None):
+            if _scroll_ancestor_vertically(watched, event):
+                return True
+            event.ignore()
+            return False
+        return None
