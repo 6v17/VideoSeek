@@ -7,11 +7,11 @@
 ## 1. 整体布局结构（`QMainWindow` 如何拆分）
 
 - **根结构**：`MainWindow`（`QMainWindow`，`ui/windows/gui.py`）的 `centralWidget` 为横向 `QHBoxLayout` 容器（`objectName: AppRoot`）。
-- **左侧**：固定宽度的 **`NavigationSidebar`**（宽度见 `ui/widgets/layout.py` 中 `COMPONENT_SIZES["sidebar_width"]`，约 248px）——品牌标题、副标题、工作区说明卡片、**七个**主导航按钮（搜索 / 视频库 / 字幕库 / 图库 / 理解 / 远程链接 / 设置），底部为通知、关于、语言切换、主题切换；可选 **`runtime_hint`**（推理后端简短提示，默认隐藏）。
-- **右侧**：**`ContentArea`** 内为 **`QStackedWidget`**，页面顺序为：搜索 → 视频库 → 字幕库 → 图库 → 理解 → 远程链接 → 设置（`MainWindow._BUILTIN_NAV_PAGE_ORDER`）。
-- **页面滚动**：除**设置页**外，搜索、视频库、字幕库、图库、理解、链接页均包在 **`QScrollArea`**（`_build_scroll_page`）中，`setWidgetResizable(True)`，整页纵向滚动；设置页直接放入 `QStackedWidget`，无外层 `QScrollArea`。
-- **典型「搜索页」纵向层次**（`SearchPage`，`ui/widgets/components.py`）：`PageHeader`（标题、副标题、运行时资源横幅）→ 索引进行中提示条 → 「会话」横条卡片 → **左右分栏**（左：查询与操作；右：内嵌 `QVideoWidget` 预览区，`stretch` 约 5:7）→ 底部「结果」卡片。
-- **典型「理解页」纵向层次**（`UnderstandingEvidencePage`）：`PageHeader` → 步骤条 → **当前一步的卡片** → 页级「上一步 / 下一步」。步骤是选片、语音、说明、剪辑、审稿（标签模式只有选片和说明）。选片卡片里是范围、视频和模型服务；「测试连接」「保存」在**这张卡片底部**，只作用于模型配置。它们不放到卡片外面，避免和「下一步」变成同一层动作。解说剪辑可用片库硬字幕 OCR + 语音 ASR；对白空说话人可用本地 CAM++ 聚声线。
+- **左侧**：固定宽度的 **`NavigationSidebar`**（宽度见 `ui/widgets/layout.py` 中 `COMPONENT_SIZES["sidebar_width"]`，约 248px）——品牌标题、主导航（搜索 / 视频库 / 字幕库 / 图库 / 理解 / 设置，插件页可插入）。底部文字是通知、关于、语言；底部图标是赞助、B站、QQ。
+- **右侧顶栏**：`TopBar` 只盖在内容列上，和侧栏品牌行同高。页标题在这里。右侧图标是主题、GitHub、帮助。运行资源提示 `RuntimeInlineTip` 也放在顶栏里，在帮助按钮之前。
+- **右侧内容**：`ContentArea` 内为 `QStackedWidget`。除设置页外，各页包在 `QScrollArea`（`_build_scroll_page`，`objectName` 为 `PageScroll`）里。设置页自己带滚动区。
+- **典型「搜索页」纵向层次**（`SearchPage`）：页标题在顶栏，页内 `PageHeader` 隐藏。下面是查询卡、预览卡和结果卡。
+- **典型「理解页」纵向层次**（`UnderstandingEvidencePage`）：页标题在顶栏。页内是步骤条、当前一步的卡片，以及页级「上一步 / 下一步」。步骤是选片、语音、说明、剪辑、审稿（标签模式只有选片和说明）。选片卡片里是范围、视频和模型服务；「测试连接」「保存」在这张卡片底部，只作用于模型配置。解说剪辑可用片库硬字幕 OCR + 语音 ASR；对白空说话人可用本地 CAM++ 聚声线。
 
 **设计一句话**：左侧固定导航 + 右侧整页堆叠；内容以 **`#PanelCard`** 等大卡片分段，而非顶部 Tab 导航。
 
@@ -48,8 +48,9 @@
 
 | 类名 | 文件 | 主要职责 |
 |------|------|----------|
-| `NavigationSidebar` | `ui/widgets/components.py` | 左侧导航、品牌与主题/语言入口 |
-| `PageHeader` | `ui/widgets/scaffold.py` | 各页统一页头（标题、副标题）。运行时资源缺失提示在内容区顶部一条，不在每个页头里重复 |
+| `NavigationSidebar` | `ui/widgets/components.py` | 左侧导航。底部图标只有赞助、B站、QQ |
+| `TopBar` | `ui/widgets/scaffold.py` | 内容列顶栏：页标题、主题、GitHub、帮助、运行资源提示 |
+| `PageHeader` | `ui/widgets/scaffold.py` | 页内标题卡。主页面把它隐藏，标题改由顶栏显示 |
 | `SearchPage` | `ui/widgets/components.py` | 本地搜索整页（查询卡、预览卡、结果表） |
 | `LibraryPage` | `ui/widgets/components.py` | 媒体库工具条、进度、库列表滚动区 |
 | `UnderstandingEvidencePage` | `ui/widgets/understanding_page.py` | 理解笔录向导。模型配置的测试/保存在选片卡片内；上一步/下一步是唯一的页级动作 |
@@ -81,7 +82,7 @@
 
 ### 5.1 全局 QSS（无独立 `.qss` 文件）
 
-- 主题定义在 **`ui/widgets/styles.py`**：长字符串 **`STYLE_TEMPLATE`**，配合 **`build_style()`** 将占位符替换为具体颜色后得到完整 QSS。
+- 主题定义在 **`ui/widgets/styles.py`**。`STYLE_TEMPLATE` 由五段按固定顺序拼接：`_STYLE_SHELL`、`_STYLE_CONTROLS`、`_STYLE_PAGES`、`_STYLE_DIALOGS`、`_STYLE_CHROME`。`build_style()` 把占位符替换成颜色和间距后得到完整 QSS。
 - **应用方式**：仅在 **`MainWindow.apply_theme()`**（`ui/windows/gui.py`）中对 **`QApplication.setStyleSheet(...)`** 设置**全局**样式；业务代码中一般不散落 `setStyleSheet`。
 - **组件挂钩**：大量使用 **`objectName`（如 `#PanelCard`、`#ResultTable`）** 与 Qt 属性选择器，便于与 Design Token 对齐。
 - **按钮角色**：主窗口 `QPushButton` 只用 `PrimaryButton` / `AccentGhostButton` / `GhostButton` / `DangerGhostButton` / `SuccessGhostButton`（`ui.widgets.button_roles.set_button_role`）。侧栏导航、向导步骤、分段开关等特殊外观用 Qt 属性 `chrome`（如 `#GhostButton[chrome="nav"]`），不再单独起 objectName。
@@ -90,7 +91,7 @@
 ### 5.2 明暗双主题（两套完整皮肤）
 
 - **不是「只有暗黑」**：同一套 `STYLE_TEMPLATE` 中颜色以 token 占位（如 `__WINDOW__`、`__ACCENT__`）；**`THEME_COLORS_DARK`** 与 **`THEME_COLORS_LIGHT`** 两套色表分别生成 **`DARK_STYLE`** / **`LIGHT_STYLE`**。切换主题 = 替换整张全局 QSS。
-- **切换与持久化**：侧栏主题按钮触发 **`toggle_theme()`**，更新 `is_dark_mode` 并 **`save_config`** 写入 `config["theme"]` 为 `"dark"` 或 `"light"`**；启动时从 **`load_config()`** 恢复。
+- **切换与持久化**：顶栏主题按钮触发 **`toggle_theme()`**，更新 `is_dark_mode` 并 **`save_config`** 写入 `config["theme"]` 为 `"dark"` 或 `"light"`；启动时从 **`load_config()`** 恢复。
 - **与国际化联动**：**`toggle_language()`** 在更新文案后会再次调用 **`apply_theme()`**，减少语言切换后的样式不一致。
 - **第三方 UI 皮肤库**：无（依赖 PySide6 自带控件 + 自写 QSS）。若设计稿仅针对某一主题，建议在模板中**继续使用 token** 或为另一主题单独维护色表，避免硬编码单色把浅色主题破坏。
 
@@ -114,7 +115,7 @@
 ### 6.3 GPU / 推理状态展示
 
 - **设置页**：**`RuntimeGuiMixin._update_inference_backend_hint`**（`ui/windows/gui_runtime.py`）根据 **`get_engine_runtime_status()`** 更新设置区内推理后端、FFmpeg、数据目录等文案；**「查看 GPU 诊断」** 等入口在此 mixin。
-- **全页横幅**：模型或 FFmpeg 未就绪时，内容区顶部**一条** `RuntimeInlineTip`（`MainWindow.runtime_banner`）显示缺失说明和「前往导入」。各页页头不再各放一份。
+- **顶栏提示**：模型或 FFmpeg 未就绪时，顶栏里一条 `RuntimeInlineTip`（`MainWindow.runtime_banner`）显示说明和「前往导入」。首次未就绪是中性色，导入失败才用琥珀色。各页页头不再各放一份。
 - **搜索失败且存在 runtime 警告**：`SearchController` 可能弹出 GPU 不可用类提示（带一次性展示控制）。
 
 ---
@@ -162,7 +163,7 @@
 | `VSProgressStatusRow` | 子控件 `StatusLabel` + 默认 `QProgressBar` | 进度条 + 状态文案横排 | `LibraryPage`（`progress_bar`、`lbl_status` 别名保留） |
 | `PageScaffold` | 子控件 `PageHeader` | 页头 + 内容区 `content_layout` | `SearchPage`、`LibraryPage`、`SettingsPage` |
 | `PageHeader` | `PageHeader` | 标题 / 副标题 | 经各页 `PageScaffold.header` |
-| `make_runtime_inline_tip()` | `RuntimeInlineTip`、`RuntimeInlineTipText`、`AccentGhostButton` | 内容区顶部一条运行时提示（全页共用「前往导入」） | `MainWindow.runtime_banner` |
+| `make_runtime_inline_tip()` | `RuntimeInlineTip`、`RuntimeInlineTipText`、`AccentGhostButton` | 顶栏里的运行资源提示（「前往导入」） | `MainWindow.runtime_banner`，由 `TopBar.place_status_tip` 放入顶栏 |
 | `make_runtime_banner()` | `RuntimeBanner`、`RuntimeBannerText` | 索引进行中等页内横幅 | `SearchPage.indexing_notice` |
 
 **弹窗卡片**：`VSCard` 支持 `variant="dialog"`（`QFrame#Card`，与 `styles.py` 对话框区样式一致），以及关键字参数 **`object_name=`** 覆盖为 `ToolbarCard`、`DetailsCard`、`SummaryCard` 等；`link_editor`、`search_scope_editor` 等整页内容亦包在 **`VSCard`** 内。
@@ -215,3 +216,13 @@
 **约定**：业务层仍用各 Controller；跨页展示状态优先 `push_*` 更新 `ui_state`，避免直接散落改多个 `lbl_status` / 横幅。
 
 **资源就绪**：`MainWindow.models_ready` / `resources_ready` 为只读属性，转发 `ui_state`；`push_resources_status()` 为唯一写入路径（经 `RuntimeResourceController.status_changed`）。
+
+---
+
+## 12. 壳子约定
+
+- 新样式写进 `styles.py` 里对应的段（外壳、控件、表格与页面、对话框、顶栏与设置），不在文件末尾再盖一条同名规则。同一选择器出现两次时，先不要盲合并：Qt 按属性后来者覆盖。
+- 一个对话框只做一件事。进度用 `AppBusyDialog`。模型包导入的进度不写在选择文件的对话框上。
+- 顶栏放全局动作：主题、GitHub、帮助。侧栏底部只放赞助、B站、QQ。
+- 浅色底三层：内容 `#f7f7f7`、侧栏 `#f3f3f3`、卡片白。
+- 中英文文案成对改。没有调用方的隐藏控件删掉。

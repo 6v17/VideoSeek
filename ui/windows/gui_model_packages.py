@@ -13,6 +13,7 @@ from src.services.model_package_service import (
     remove_model_profile,
 )
 from src.storage.config_store import get_active_model_profile, get_effective_model_dir, resolve_provider_dir
+from ui.dialogs.busy_progress import AppBusyDialog
 from ui.workers import ModelPackageImportWorker
 
 
@@ -182,7 +183,7 @@ class ModelPackagesGuiMixin:
         worker.finished_signal.connect(self._on_model_package_import_finished)
         worker.error_signal.connect(self._on_model_package_import_error)
         worker.finished.connect(lambda active_worker=worker: self._cleanup_model_package_import_worker(active_worker))
-        self._on_model_package_import_progress(0, self.texts.get("model_download_starting", "Starting..."))
+        self._on_model_package_import_progress(0, self.texts.get("model_import_in_progress", "Importing model package"))
         worker.start()
 
     def _active_model_import_dialog(self):
@@ -191,18 +192,44 @@ class ModelPackagesGuiMixin:
             return None
         return dialog
 
-    def _on_model_package_import_progress(self, value, text):
-        dialog = self._active_model_import_dialog()
+    def _import_progress_detail(self, text: str) -> str:
+        raw = str(text or "").strip()
+        lower = raw.lower()
+        if lower.startswith("importing ") and lower.endswith(".zip"):
+            return os.path.basename(raw[len("Importing ") :])
+        if lower.endswith(".zip"):
+            return os.path.basename(raw)
+        return raw
+
+    def _ensure_model_import_busy(self):
+        dialog = getattr(self, "_model_import_busy", None)
         if dialog is not None:
-            dialog.set_import_progress_state(max(0, min(100, int(value))), str(text or ""))
-        else:
-            self.settings_page.lbl_status.setText(str(text or ""))
+            return dialog
+        title = self.texts.get("model_import_in_progress", "Importing model package")
+        dialog = AppBusyDialog(self, title=title, label=title, maximum=0, minimum_width=420)
+        self._model_import_busy = dialog
+        dialog.show()
+        return dialog
+
+    def _close_model_import_busy(self):
+        dialog = getattr(self, "_model_import_busy", None)
+        self._model_import_busy = None
+        if dialog is None:
+            return
+        dialog.close()
+
+    def _on_model_package_import_progress(self, value, text):
+        del value
+        detail = self._import_progress_detail(text)
+        title = self.texts.get("model_import_in_progress", "Importing model package")
+        self._ensure_model_import_busy().set_status(detail or title)
 
     def _on_model_package_import_finished(self, result):
         imported = int(result.get("imported", 0))
         updated = int(result.get("updated", 0))
         errors = [str(item) for item in result.get("errors", []) if str(item).strip()]
         checksum_verified_count = int(result.get("checksum_verified_count", 0))
+        self._close_model_import_busy()
         dialog = self._active_model_import_dialog()
         if imported or updated:
             from src.core.clip_embedding import reset_engine
@@ -275,6 +302,7 @@ class ModelPackagesGuiMixin:
         self._ffmpeg_imported_with_package = False
 
     def _on_model_package_import_error(self, error_text):
+        self._close_model_import_busy()
         dialog = self._active_model_import_dialog()
         if dialog is not None:
             status = self.runtime_resource_controller.get_status_snapshot()

@@ -27,16 +27,6 @@ from ui.widgets.sidebar_icons import github_toolbar_icon, package_toolbar_icon
 from ui.widgets.styles import THEME_COLORS_DARK, THEME_COLORS_LIGHT, repolish_widget
 
 
-def _import_busy_detail(text: str) -> str:
-    raw = str(text or "").strip()
-    lower = raw.lower()
-    if lower.startswith("importing ") and lower.endswith(".zip"):
-        return os.path.basename(raw[len("Importing ") :])
-    if lower.endswith(".zip"):
-        return os.path.basename(raw)
-    return ""
-
-
 def _format_bytes(size: int) -> str:
     value = float(max(0, int(size or 0)))
     for unit in ("B", "KB", "MB", "GB"):
@@ -157,7 +147,6 @@ class ModelDownloadDialog(QDialog):
         self._downloading = False
         self._selected_files = []
         self._mode = "manage"
-        self._shell_compact = False
 
         self.setObjectName("ModelImportDialog")
         self.setWindowTitle(self.texts.get("model_import_dialog_title", self.texts["models_missing_title"]))
@@ -477,7 +466,6 @@ class ModelDownloadDialog(QDialog):
         self.go_github_download_button.show()
         self.go_github_download_button.setEnabled(True)
         self.done_button.hide()
-        self._use_compact_shell(False)
         self._refresh_file_list()
 
     def _set_busy_chrome(self):
@@ -531,44 +519,6 @@ class ModelDownloadDialog(QDialog):
         self.progress_bar.setValue(value)
         self.progress_label.setText(text)
         self._set_busy_chrome()
-
-    def set_import_progress_state(self, value, text):
-        del value
-        self._downloading = True
-        title = self.texts.get("model_import_in_progress", "Importing model package")
-        self.title_label.setText(title)
-        self.setWindowTitle(title)
-        self.subtitle_label.hide()
-        self.progress_title.hide()
-        detail = _import_busy_detail(text)
-        self.progress_label.setText(detail)
-        self.progress_label.setVisible(bool(detail))
-        self.progress_bar.setRange(0, 0)
-        self.progress_bar.setTextVisible(False)
-        self._set_busy_chrome()
-        self.progress_title.hide()
-        self.progress_label.setVisible(bool(detail))
-        self._use_compact_shell(True)
-
-    def _use_compact_shell(self, compact: bool):
-        if compact:
-            self._shell_compact = True
-            self.setMinimumSize(360, 140)
-            self.resize(420, 168)
-            QTimer.singleShot(0, self._center_over_parent_or_screen)
-            return
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setTextVisible(False)
-        if not self._shell_compact:
-            return
-        self._shell_compact = False
-        apply_dialog_size(
-            self,
-            QSize(560, 500),
-            QSize(520, 440),
-            WINDOW_SIZES["notice_dialog"]["screen_margin"],
-        )
-        QTimer.singleShot(0, self._center_over_parent_or_screen)
 
     def set_error_state(self, error_text, missing_files, folder, download_enabled=True):
         self._downloading = False
@@ -634,10 +584,6 @@ class ModelDownloadDialog(QDialog):
         self.progress_label.hide()
         self.import_button.hide()
         self.done_button.show()
-        if self._shell_compact:
-            self.setMinimumSize(360, 180)
-            self.resize(420, 210)
-            QTimer.singleShot(0, self._center_over_parent_or_screen)
 
     def set_manage_state(self):
         self._downloading = False

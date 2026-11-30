@@ -1,4 +1,4 @@
-STYLE_TEMPLATE = """
+_STYLE_SHELL = """
 QMainWindow {
     background: __WINDOW__;
     font-family: "Segoe UI", "Microsoft YaHei UI";
@@ -1098,7 +1098,9 @@ QPushButton::menu-indicator {
     border: 1px solid __ACCENT_HOVER__;
     border-left: 3px solid __ACCENT_HOVER__;
 }
-/* Sidebar bottom row + link-page file/cache utilities: visible on light panels (avoid four identical AccentGhost). */
+"""
+
+_STYLE_CONTROLS = """/* Sidebar bottom row + link-page file/cache utilities: visible on light panels (avoid four identical AccentGhost). */
 #GhostButton[chrome="sidebarFooter"], #NeutralToolButton {
     border-radius: __RADIUS_MD__;
     border: 1px solid __LINE_STRONG__;
@@ -2163,7 +2165,9 @@ QSplitter#SearchWorkspaceSplitter::handle:pressed {
     background: __SELECTION_BG__;
     color: __HEADLINE__;
 }
-/* Inline cell editors: global QLineEdit padding is too fat for table rows. */
+"""
+
+_STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat for table rows. */
 #ResultTable QLineEdit, #DataTable QLineEdit {
     background: __FIELD__;
     color: __HEADLINE__;
@@ -2576,7 +2580,9 @@ QWidget[strongJumpRow="true"] {
     font-weight: 600;
     padding: 0 __SPACE_4__;
 }
-/* --- Dialog & popup chrome (object names + theme tokens) --- */
+"""
+
+_STYLE_DIALOGS = """/* --- Dialog & popup chrome (object names + theme tokens) --- */
 QDialog#VSDialogShell,
 QDialog#AppBusyDialog {
     background: __WINDOW__;
@@ -3508,7 +3514,9 @@ QToolTip {
     padding: __SPACE_2__ __SPACE_2__;
     border-radius: __RADIUS_MD__;
 }
-/* 广 shell: top bar + full-row nav. Earlier nav/page-header rules stay. */
+"""
+
+_STYLE_CHROME = """/* 广 shell: top bar + full-row nav. Earlier nav/page-header rules stay. */
 #TopBar {
     background: __WINDOW__;
     border: none;
@@ -3695,6 +3703,15 @@ QMainWindow {
     font-weight: 400;
 }
 """
+
+STYLE_TEMPLATE = (
+    _STYLE_SHELL
+    + _STYLE_CONTROLS
+    + _STYLE_PAGES
+    + _STYLE_DIALOGS
+    + _STYLE_CHROME
+)
+
 
 
 def _qss_url(path: str) -> str:
