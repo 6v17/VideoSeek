@@ -2101,7 +2101,7 @@ QSplitter#SearchWorkspaceSplitter::handle:pressed {
     padding: 0;
 }
 #PreviewSegmentQueueHint {
-    color: #38bdf8;
+    color: __ACCENT__;
     font-size: __FS_SM__;
     font-weight: 700;
     background: transparent;
