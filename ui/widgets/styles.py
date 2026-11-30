@@ -3561,6 +3561,25 @@ QToolTip {
     border: none;
     color: __ACCENT__;
 }
+/* Settings rows: drop the divider, keep a fixed row. Earlier SettingRow rules stay. */
+#SettingsPage #SettingRowContainer {
+    border: none;
+    border-bottom: none;
+    background: transparent;
+    min-height: 56px;
+    max-height: 56px;
+}
+#SettingsPage #SettingRowContainer:hover {
+    background: transparent;
+    border: none;
+    border-bottom: none;
+}
+#SettingsPage #ToggleSwitch {
+    background: transparent;
+    border: none;
+    padding: 0;
+    spacing: 0;
+}
 """
 
 

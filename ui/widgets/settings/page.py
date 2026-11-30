@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QSize, Qt
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -30,7 +32,7 @@ from ui.widgets.button_roles import set_button_role
 from ui.widgets.layout import COMPONENT_SIZES
 from ui.widgets.scaffold import PageScaffold, VSCard
 from ui.widgets.settings.form import SettingsFormMixin
-from ui.widgets.styles import repolish_widget
+from ui.widgets.styles import repolish_widget, theme_color_map
 
 
 class _SettingsStatusLabel(QLabel):
@@ -186,9 +188,110 @@ class _ViewportWidthScrollArea(QScrollArea):
             content.setFixedWidth(width)
 
 
+class ToggleSwitch(QCheckBox):
+    """On/off switch that still speaks the combo API the settings form already uses."""
+
+    currentIndexChanged = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("ToggleSwitch")
+        self.setText("")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(44, 24)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._items: list[tuple[str, object]] = []
+        self._index = -1
+        self.toggled.connect(self._on_toggled)
+
+    def addItem(self, text: str, userData=None) -> None:  # noqa: N802 — combo API
+        self._items.append((str(text or ""), userData))
+
+    def clear(self) -> None:  # noqa: N802 — combo API
+        self._items.clear()
+        self._index = -1
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def findData(self, data) -> int:  # noqa: N802 — combo API
+        for index, (_text, item) in enumerate(self._items):
+            if type(item) is bool or type(data) is bool:
+                if type(item) is bool and type(data) is bool and item is data:
+                    return index
+                continue
+            if item == data:
+                return index
+        return -1
+
+    def currentIndex(self) -> int:  # noqa: N802 — combo API
+        return self._index
+
+    def currentData(self):  # noqa: N802 — combo API
+        if 0 <= self._index < len(self._items):
+            return self._items[self._index][1]
+        return None
+
+    def setCurrentIndex(self, index: int) -> None:  # noqa: N802 — combo API
+        index = int(index)
+        if not 0 <= index < len(self._items):
+            return
+        changed = index != self._index
+        self._index = index
+        checked = bool(self._items[index][1])
+        if self.isChecked() != checked:
+            blocked = self.signalsBlocked()
+            self.blockSignals(True)
+            self.setChecked(checked)
+            self.blockSignals(blocked)
+        self.update()
+        if changed and not self.signalsBlocked():
+            self.currentIndexChanged.emit(self._index)
+
+    def _on_toggled(self, checked: bool) -> None:
+        target = -1
+        for index, (_text, data) in enumerate(self._items):
+            if type(data) is bool and data is bool(checked):
+                target = index
+                break
+        if target < 0 or target == self._index:
+            self.update()
+            return
+        self._index = target
+        self.currentIndexChanged.emit(target)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        del event
+        dark = True
+        app = QApplication.instance()
+        if app is not None and app.property("videoseek_is_dark") is not None:
+            dark = bool(app.property("videoseek_is_dark"))
+        else:
+            window = self.window()
+            if window is not None and hasattr(window, "is_dark_mode"):
+                dark = bool(window.is_dark_mode)
+        colors = theme_color_map(dark)
+        track = QColor(str(colors["ACCENT"] if self.isChecked() else colors["LINE_STRONG"]))
+        knob = QColor(str(colors["INVERSE_TEXT"]))
+        if not self.isEnabled():
+            track = QColor(str(colors["MUTED"]))
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        bounds = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        painter.setBrush(track)
+        painter.drawRoundedRect(bounds, bounds.height() / 2, bounds.height() / 2)
+        diameter = bounds.height() - 4
+        x = bounds.right() - diameter - 2 if self.isChecked() else bounds.left() + 2
+        painter.setBrush(knob)
+        painter.drawEllipse(QRectF(x, bounds.top() + 2, diameter, diameter))
+        painter.end()
+
+
 class SettingsPage(QWidget, SettingsFormMixin):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("SettingsPage")
         content_layout, shell_layout = self._init_settings_shell()
         self._init_settings_status_headers()
         self._init_settings_input_widgets()
@@ -196,6 +299,69 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self._init_settings_control_layout()
         self._init_settings_section_forms()
         self._assemble_settings_page(content_layout, shell_layout)
+
+    def _configure_setting_label(self, label):
+        label.setFixedWidth(180)
+        label.setMinimumHeight(0)
+        label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        label.setWordWrap(True)
+        label.setProperty("settingLabel", True)
+
+    def _configure_setting_input(self, widget, width, expanding=False):
+        if isinstance(widget, ToggleSwitch):
+            widget.setFixedSize(44, 24)
+            widget.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            widget.setProperty("settingField", True)
+            return
+        SettingsFormMixin._configure_setting_input(self, widget, width, expanding)
+
+    def _create_settings_section(self, title_label):
+        card, form = SettingsFormMixin._create_settings_section(self, title_label)
+        form.setVerticalSpacing(20)
+        form.setColumnMinimumWidth(0, 180)
+        return card, form
+
+    def _add_setting_row(
+        self,
+        grid,
+        row,
+        label,
+        field,
+        hint_label,
+        *extra_hint_labels,
+        show_help=True,
+        label_vcenter=True,
+    ):
+        row_container = SettingsFormMixin._add_setting_row(
+            self,
+            grid,
+            row,
+            label,
+            field,
+            hint_label,
+            *extra_hint_labels,
+            show_help=show_help,
+            label_vcenter=label_vcenter,
+        )
+        row_container.setFixedHeight(56)
+        layout = row_container.layout()
+        if isinstance(layout, QGridLayout):
+            layout.setColumnMinimumWidth(0, 180)
+        return row_container
+
+    def _build_setting_row(self, field):
+        row = QWidget()
+        row.setObjectName("SettingRow")
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        expanding = field.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+        if expanding:
+            layout.addWidget(field, 1, Qt.AlignmentFlag.AlignVCenter)
+        else:
+            layout.addStretch(1)
+            layout.addWidget(field, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        return row
 
     def _init_settings_shell(self):
         root = QVBoxLayout(self)
@@ -234,7 +400,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         runtime_status_header_layout = QHBoxLayout(self.runtime_status_header)
         self.runtime_status_header.setObjectName("SettingsSectionHeader")
         self.runtime_status_header.setProperty("sectionRole", "lead")
-        runtime_status_header_layout.setContentsMargins(16, 10, 12, 10)
+        runtime_status_header_layout.setContentsMargins(16, 10, 16, 10)
         runtime_status_header_layout.setSpacing(8)
         self.runtime_status_backend = QLabel()
         self.runtime_status_backend.setObjectName("StatusHint")
@@ -277,7 +443,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         search_telemetry_header_layout = QHBoxLayout(self.search_telemetry_header)
         self.search_telemetry_header.setObjectName("SettingsSectionHeader")
         self.search_telemetry_header.setProperty("sectionRole", "lead")
-        search_telemetry_header_layout.setContentsMargins(16, 10, 12, 10)
+        search_telemetry_header_layout.setContentsMargins(16, 10, 16, 10)
         search_telemetry_header_layout.setSpacing(8)
         self.btn_refresh_search_telemetry = QPushButton()
         self.btn_refresh_search_telemetry.setObjectName("AccentGhostButton")
@@ -316,8 +482,8 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.input_fps.setSingleStep(0.1)
         self.input_sampling_fps_mode = NoWheelComboBox()
         self.input_sampling_fps_rules = QLineEdit(self)
-        self.input_lance_ann_enabled = NoWheelComboBox()
-        self.input_frame_neighbor_rerank_enabled = NoWheelComboBox()
+        self.input_lance_ann_enabled = ToggleSwitch()
+        self.input_frame_neighbor_rerank_enabled = ToggleSwitch()
         self.input_frame_neighbor_rerank_top_n = NoWheelSpinBox()
         self.input_frame_neighbor_rerank_top_n.setRange(1, 100)
         self.input_frame_neighbor_rerank_window = NoWheelSpinBox()
@@ -358,12 +524,12 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.input_min_chunk_duration.setDecimals(1)
         self.input_prefer_gpu = NoWheelComboBox()
         self.input_inference_ep = NoWheelComboBox()
-        self.input_experimental_hw_decode = NoWheelComboBox()
-        self.input_gpu_probe_unknown_keep_gpu = NoWheelComboBox()
-        self.input_auto_cleanup_missing_files = NoWheelComboBox()
+        self.input_experimental_hw_decode = ToggleSwitch()
+        self.input_gpu_probe_unknown_keep_gpu = ToggleSwitch()
+        self.input_auto_cleanup_missing_files = ToggleSwitch()
         self.input_close_window_action = NoWheelComboBox()
         # Hidden legacy toggle: kept in sync from the unified share-mode combo.
-        self.input_agent_api_enabled = NoWheelComboBox(self)
+        self.input_agent_api_enabled = ToggleSwitch(self)
         self.input_agent_api_enabled.hide()
         self.lbl_agent_api_status = QLabel(self)
         self.lbl_agent_api_status.hide()
@@ -460,9 +626,9 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.share_agent_panel.hide()
         self.share_server_panel.hide()
         self.share_client_panel.hide()
-        self.input_export_video_silent = NoWheelComboBox()
+        self.input_export_video_silent = ToggleSwitch()
         self.input_active_model_profile = NoWheelComboBox()
-        self.input_cloud_vl_enabled = NoWheelComboBox()
+        self.input_cloud_vl_enabled = ToggleSwitch()
         self.input_cloud_vl_api_key = QLineEdit()
         self.input_cloud_vl_api_key.setEchoMode(QLineEdit.Password)
         self.input_cloud_vl_dimension = NoWheelComboBox()
@@ -807,10 +973,10 @@ class SettingsPage(QWidget, SettingsFormMixin):
             self.set_settings_section_role(card, "follow")
         self.section_indexing_card, self.section_indexing_form = self._create_settings_section(self.section_indexing_title)
         self.chunk_advanced_form = QGridLayout(self.chunk_advanced_body)
-        self.chunk_advanced_form.setContentsMargins(20, 8, 12, 10)
+        self.chunk_advanced_form.setContentsMargins(16, 8, 16, 12)
         self.chunk_advanced_form.setHorizontalSpacing(16)
-        self.chunk_advanced_form.setVerticalSpacing(0)
-        self.chunk_advanced_form.setColumnMinimumWidth(0, 248)
+        self.chunk_advanced_form.setVerticalSpacing(20)
+        self.chunk_advanced_form.setColumnMinimumWidth(0, 180)
         self.chunk_advanced_form.setColumnStretch(0, 0)
         self.chunk_advanced_form.setColumnStretch(1, 1)
         self.section_model_gpu_card, self.section_model_gpu_form = self._create_settings_section(self.section_model_gpu_title)
@@ -819,8 +985,8 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.section_general_form = QGridLayout(self.section_general_form_host)
         self.section_general_form.setContentsMargins(16, 8, 16, 12)
         self.section_general_form.setHorizontalSpacing(16)
-        self.section_general_form.setVerticalSpacing(0)
-        self.section_general_form.setColumnMinimumWidth(0, 200)
+        self.section_general_form.setVerticalSpacing(20)
+        self.section_general_form.setColumnMinimumWidth(0, 180)
         self.section_general_form.setColumnStretch(0, 0)
         self.section_general_form.setColumnStretch(1, 1)
         self._add_setting_row(
