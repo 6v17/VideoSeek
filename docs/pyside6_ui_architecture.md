@@ -54,7 +54,7 @@
 | `SearchPage` | `ui/widgets/search_page.py` | 本地搜索整页（查询卡、预览卡、结果表） |
 | `LibraryPage` | `ui/widgets/library_page.py` | 媒体库工具条、进度、库列表滚动区 |
 | `UnderstandingEvidencePage` | `ui/widgets/understanding_page.py` | 理解笔录向导。模型配置的测试/保存在选片卡片内；上一步/下一步是唯一的页级动作 |
-| `SettingsPage` | `ui/widgets/settings/page.py`（卡片行和文案在 `sections.py`，控件在 `controls.py`，表单行在 `form.py`） | 设置表单。内容区七张 `VSCard`（运行状态、搜索记录、通用、搜索与预览、索引、模型、路径），卡内用 `#SettingsSectionHeader` 分段；底栏另有保存条 |
+| `SettingsPage` | `ui/widgets/settings/page.py`（外壳、字段和卡片叠放在 `build.py`，行和文案在 `sections.py`，控件在 `controls.py`） | 设置表单。内容区七张 `VSCard`（运行状态、搜索记录、通用、搜索与预览、索引、模型、路径），卡内用 `#SettingsSectionHeader` 分段；底栏另有保存条 |
 
 **可复用小组件（同文件）**
 
