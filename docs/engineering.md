@@ -67,7 +67,7 @@ The former monolith `src/web/agent_api.py` is split into `src/web/agent_api/` (`
 ## MainWindow mixins
 
 - Prefer feature-local state. New cross-mixin `self._` fields need a reason (quit, busy flag, shared refresh entry).
-- Sibling splits (`gui_understanding` / `_asr` / `_llm`, search panel / presets / scope) will share hooks — that is expected, not a crisis.
+- Sibling splits (`gui_understanding` / `_asr` / `_llm`, search actions / panel / scope) will share hooks — that is expected, not a crisis. A file that cannot fill one sentence goes back into the sibling that owns that job. Search stays at those three files.
 - Do not start a “move all shared attrs onto page objects” project; the ratchet is there so coupling does not quietly grow.
 
 ## What not to do

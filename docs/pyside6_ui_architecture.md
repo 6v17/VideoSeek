@@ -26,7 +26,7 @@
 - **搜索范围**：`SearchScopeSelect`（点击打开 `search_scope_editor`）。
 - **跳过时段**：搜索栏上的时钟区间。同一段套在每一条视频上。用户机按钮锁住，文案是「服务机」。
 - **图搜深入搜索**：`search_precision_toggle` 与手机传图同一行；仅图搜 Tab 显示（`gui_search_panel_state.py`）。用户机图搜把本机图片发给服务机编码。
-- **组合搜**：临时图文融合搜索；可「保存为预设」。预设 chip / 管理见 `gui_search_presets.py`。
+- **组合搜**：临时图文融合搜索；可「保存为预设」。预设 chip / 管理在 `gui_search_panel_state.py`。
 - **找图**：搜已同步的图片库，入口在搜索页；文件夹和同步在侧栏图库页。
 - **动作**：搜索 / 清空；组合搜 Tab 另有「保存为预设」。
 
@@ -136,7 +136,8 @@
 |------|------|
 | `ui/windows/gui.py` | `MainWindow` 的启动顺序和 Qt 事件入口 |
 | `ui/windows/gui_search_actions.py` | 从当前查询页发起搜索、手机传图、打开结果文件 |
-| `ui/windows/gui_search_chrome.py` | 搜索结果视图、查询区和预览区的折叠与缩放 |
+| `ui/windows/gui_search_panel_state.py` | 搜索栏状态、预设、结果视图，以及查询区和预览区的折叠与缩放 |
+| `ui/windows/gui_search_scope.py` | 这次搜索覆盖哪些资料库 |
 | `ui/windows/gui_shell_links.py` | 关于、捐赠，以及顶栏和侧栏的链接图标 |
 | `ui/windows/gui_apply_texts.py` / `gui_apply_page_texts.py` / `gui_apply_shell_texts.py` | 语言切换入口在 `gui_apply_texts.py`；资料库和理解页在 `gui_apply_page_texts.py`；顶栏、搜索、相册和设置在 `gui_apply_shell_texts.py` |
 | `ui/windows/gui_theme_language.py` | 主题和语言切换 |
@@ -241,3 +242,40 @@
 - 顶栏放全局动作：主题、GitHub、帮助。侧栏底部只放赞助、B站、QQ。
 - 浅色底三层：内容 `#f7f7f7`、侧栏 `#f3f3f3`、卡片白。
 - 中英文文案成对改。没有调用方的隐藏控件删掉。
+- 一个 mixin 文件只做一件能用一句话说清的事。一句话装不满的文件收回去，不按单个方法再拆。搜索停在三块：发起搜索（`gui_search_actions.py`）、搜索栏和结果区怎么显示（`gui_search_panel_state.py`）、搜索范围（`gui_search_scope.py`）。设置停在加载保存、路径搬家、团队、采样、本机 Agent。`gui_library_indexing.py` 和 `gui_understanding.py` 先留着；真要改其中一块、而且这一改超过一百行时，再按那一块的职责切开。资料库索引若切开，只分成库管理、索引任务、失败处理。
+
+找方法先看文件名，不要在全部 mixin 里搜：
+
+| 要找的事 | 文件 |
+|---|---|
+| 启动顺序和 Qt 事件 | `gui.py` |
+| 语言切换入口 | `gui_apply_texts.py` |
+| 资料库和理解页文案 | `gui_apply_page_texts.py` |
+| 顶栏、搜索、相册、设置文案 | `gui_apply_shell_texts.py` |
+| 资料库路径、索引、失败 | `gui_library_indexing.py` |
+| 模型包导入 | `gui_model_packages.py` |
+| 信息、错误、确认 | `gui_messages.py` |
+| 页面切换、顶栏标题 | `gui_navigation.py` |
+| 预览播放和导出 | `gui_preview.py` |
+| 停靠预览的视频窗口 | `gui_preview_surface.py` |
+| 运行时横幅、GPU | `gui_runtime.py` |
+| 发起搜索、打开结果 | `gui_search_actions.py` |
+| 搜索栏、预设、结果视图、折叠和缩放 | `gui_search_panel_state.py` |
+| 搜索范围 | `gui_search_scope.py` |
+| 加载和保存设置 | `gui_settings.py` |
+| 本机 Agent API | `gui_settings_agent.py` |
+| 采样预览 | `gui_settings_sampling.py` |
+| 路径搬家 | `gui_settings_storage.py` |
+| 团队共享 | `gui_settings_team.py` |
+| 关于、赞助、链接图标 | `gui_shell_links.py` |
+| 镜头列表 | `gui_shot_list.py` |
+| 侧栏收起 | `gui_sidebar.py` |
+| 启动时的数据迁移 | `gui_startup_migration.py` |
+| 免费说明、更新说明 | `gui_startup_notices.py` |
+| 窗口字段、首次显示 | `gui_startup_finish.py` |
+| 主题和语言 | `gui_theme_language.py` |
+| 托盘 | `gui_tray.py` |
+| 理解页 | `gui_understanding.py` |
+| 理解页语音 | `gui_understanding_asr.py` |
+| 理解页文稿 | `gui_understanding_llm.py` |
+| 跨页状态 | `gui_ui_state.py` |

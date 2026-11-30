@@ -1,13 +1,16 @@
-"""Search panel tab state, visibility, and flow hints."""
+"""Search bar, presets, and how the search page shows results."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
+from src.services.search_preset_model import list_presets
 from src.storage.config_store import get_search_scope_library_paths
 
 
 class SearchPanelStateMixin:
+    """Search bar state, saved presets, and result-view chrome; mixed into MainWindow."""
+
     SEARCH_TAB_IMAGE = "image"
     SEARCH_TAB_TEXT = "text"
     SEARCH_TAB_COMPOSE = "compose"
@@ -999,3 +1002,149 @@ class SearchPanelStateMixin:
         self.switch_page("search")
         self._set_search_query_tab(self.SEARCH_TAB_COMPOSE)
         self._refresh_search_panel_state()
+
+    def _init_search_presets_ui(self):
+        bar = getattr(self.search_page, "search_presets_bar", None)
+        if bar is None:
+            return
+        bar.preset_clicked.connect(self.run_search_preset)
+        btn_manage = getattr(self.search_page, "btn_manage_presets", None)
+        if btn_manage is not None:
+            btn_manage.clicked.connect(self.open_search_preset_manager)
+
+    def refresh_search_presets_ui(self):
+        bar = getattr(self.search_page, "search_presets_bar", None)
+        if bar is None:
+            return
+        bar.set_texts(self.texts)
+        bar.set_presets(list_presets())
+        btn_manage = getattr(self.search_page, "btn_manage_presets", None)
+        if btn_manage is not None:
+            btn_manage.setText(self.texts.get("search_presets_manage", "Manage presets"))
+
+    def build_search_preset_draft(self) -> tuple[dict, dict]:
+        if self._search_active_tab() == self.SEARCH_TAB_COMPOSE:
+            return self.search_page.search_panel.compose_form.to_draft(), {}
+
+        text_query = self.search_page.search_panel.text_query()
+        image_path = str(getattr(self, "current_img_path", "") or "").strip()
+        default_name = text_query[:24] if text_query else self.texts.get("search_presets_default_image_name", "Preset")
+        if not default_name:
+            default_name = self.texts.get("search_presets_save_prompt", "Preset")
+
+        return (
+            {
+                "name": default_name,
+                "query": text_query,
+                "source_image_paths": [image_path] if image_path else [],
+            },
+            {},
+        )
+
+    def apply_search_preset_to_ui(self, preset):
+        preset = dict(preset or {})
+        self._set_search_query_tab(self.SEARCH_TAB_COMPOSE)
+        self.current_img_path = None
+        self.search_page.img_label.clear()
+        self.search_page.search_panel.compose_form.load_preset(preset)
+        self._refresh_search_panel_state()
+
+    def run_search_preset(self, preset_id: str):
+        if not self._ensure_startup_migration_idle("feature_search"):
+            return
+        if not self.check_runtime_resources():
+            self.search_page.lbl_status.setText(self.texts["model_features_disabled"])
+            return
+        if not self._validate_search_scope():
+            self.search_page.lbl_status.setText(self.texts.get("search_scope_none_selected", ""))
+            return
+        if self.search_controller.is_search_running():
+            self.search_page.lbl_status.setText(self.texts.get("search_busy", self.texts["searching"]))
+            return
+        self.switch_page("search")
+        self.search_controller.start_preset_search(preset_id)
+
+    def open_search_preset_manager(self):
+        if not self.check_runtime_resources():
+            self.search_page.lbl_status.setText(self.texts["model_features_disabled"])
+            return
+        from ui.dialogs.search_preset_dialog import SearchPresetManageDialog
+
+        dialog = SearchPresetManageDialog(self, language=self.language, is_dark=self.is_dark_mode)
+        dialog.exec()
+        self.refresh_search_presets_ui()
+
+    def _on_results_view_mode_clicked(self, button_id: int) -> None:
+        mode = "grid" if int(button_id) == 1 else "table"
+        self._set_results_view_mode(mode, persist=True, rerender=True)
+
+    def _apply_results_view_mode_from_config(self) -> None:
+        from src.app.config import load_config
+
+        mode = str(load_config().get("search_results_view_mode") or "grid").strip().lower()
+        self._set_results_view_mode(mode, persist=False, rerender=False)
+
+    def _set_results_view_mode(self, mode: str, *, persist: bool = True, rerender: bool = True) -> None:
+        from src.app.config import load_config, save_config
+        from ui.widgets.result_view import VIEW_GRID, VIEW_TABLE
+
+        next_mode = VIEW_GRID if str(mode or "").strip().lower() == VIEW_GRID else VIEW_TABLE
+        page = self.search_page
+        page.result_view.set_view_mode(next_mode, emit=False)
+        page.btn_results_view_table.setChecked(next_mode == VIEW_TABLE)
+        page.btn_results_view_grid.setChecked(next_mode == VIEW_GRID)
+        if persist:
+            config = load_config()
+            if str(config.get("search_results_view_mode") or "") != next_mode:
+                config["search_results_view_mode"] = next_mode
+                save_config(config)
+        if rerender and getattr(self.search_controller, "_source_hits", None):
+            self.search_controller.rebuild_grouped_results(pin_top=False)
+        elif rerender and getattr(self.search_controller, "_all_results", None):
+            self.search_controller._render_current_page()
+
+    def _save_config_field(self, key: str, value) -> None:
+        from src.app.config import load_config, save_config
+
+        config = load_config()
+        if config.get(key) == value:
+            return
+        config[key] = value
+        save_config(config)
+
+    def _apply_search_chrome_from_config(self) -> None:
+        from src.app.config import load_config
+
+        config = load_config()
+        page = self.search_page
+        page.set_search_collapsed(bool(config.get("search_query_collapsed")), emit=False)
+        page.set_preview_collapsed(bool(config.get("search_preview_collapsed")), emit=False)
+        page.set_results_display_scale(
+            config.get("search_results_display_scale", 100),
+            emit=False,
+            snap=True,
+        )
+        if page.preview_collapsed:
+            QTimer.singleShot(0, self._sync_docked_native_surfaces)
+
+    def _on_search_card_collapsed(self, collapsed: bool) -> None:
+        self._save_config_field("search_query_collapsed", bool(collapsed))
+
+    def _on_preview_card_collapsed(self, collapsed: bool) -> None:
+        self._save_config_field("search_preview_collapsed", bool(collapsed))
+        self._sync_docked_native_surfaces()
+        if not collapsed:
+            from ui.windows.gui_sidebar import adopt_search_preview_width
+
+            adopt_search_preview_width(self)
+
+    def _on_results_display_scale_settled(self, percent: int) -> None:
+        from ui.widgets.result_grid import clamp_result_scale_percent
+
+        percent = clamp_result_scale_percent(percent, snap=True)
+        self.search_page.set_results_display_scale(percent, emit=False, snap=True)
+        self._save_config_field("search_results_display_scale", percent)
+        controller = getattr(self, "search_controller", None)
+        ensure = getattr(controller, "_ensure_visible_thumbnails", None)
+        if callable(ensure):
+            ensure()

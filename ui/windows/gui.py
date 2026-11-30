@@ -20,10 +20,8 @@ from ui.windows.gui_tray import TrayGuiMixin
 from ui.windows.gui_startup_migration import StartupMigrationGuiMixin
 from ui.windows.gui_startup_notices import StartupNoticesGuiMixin
 from ui.windows.gui_search_scope import SearchScopeGuiMixin
-from ui.windows.gui_search_presets import SearchPresetsGuiMixin
 from ui.windows.gui_search_panel_state import SearchPanelStateMixin
 from ui.windows.gui_search_actions import SearchActionsGuiMixin
-from ui.windows.gui_search_chrome import SearchChromeGuiMixin
 from ui.windows.gui_shell_links import ShellLinksGuiMixin
 from ui.windows.gui_navigation import NavigationGuiMixin
 from ui.windows.gui_theme_language import ThemeLanguageGuiMixin
@@ -59,10 +57,8 @@ class MainWindow(
     AppUiStateMixin,
     ModelPackagesGuiMixin,
     SearchScopeGuiMixin,
-    SearchPresetsGuiMixin,
     SearchPanelStateMixin,
     SearchActionsGuiMixin,
-    SearchChromeGuiMixin,
     ShellLinksGuiMixin,
     NavigationGuiMixin,
     ThemeLanguageGuiMixin,
