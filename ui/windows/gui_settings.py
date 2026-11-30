@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtWidgets import QApplication
 
 from ui.controllers.agent_api_controller import AgentApiController
 from ui.controllers.team_mode_controller import TeamModeController
@@ -28,7 +27,7 @@ from src.utils import (
 
 
 class SettingsGuiMixin:
-    """Load/save settings and the agent API; mixed into `MainWindow`."""
+    """Load and save settings; mixed into `MainWindow`."""
 
     def load_settings_values(self):
         self._settings_loading = True
@@ -214,8 +213,8 @@ class SettingsGuiMixin:
             self._refresh_legacy_migration_settings_ui()
         if hasattr(self, "_refresh_search_precision_controls"):
             self._refresh_search_precision_controls()
-        if hasattr(self, "_refresh_skip_edges_summary"):
-            self._refresh_skip_edges_summary()
+        if hasattr(self, "refresh_skip_edges_summary"):
+            self.refresh_skip_edges_summary()
         if hasattr(self, "load_understanding_settings"):
             self.load_understanding_settings()
 
@@ -659,221 +658,6 @@ class SettingsGuiMixin:
                 self.show_error_dialog(self.texts.get("data_root_move_failed", self.texts["settings_save_failed"]), exc)
             else:
                 self.show_error_dialog(self.texts["settings_save_failed"], exc)
-
-    def apply_agent_api_settings(self):
-        if not hasattr(self, "agent_api_controller"):
-            return
-        from src.web.agent_api import is_agent_api_enabled
-        from src.services.team_mode_service import get_team_mode
-
-        if get_team_mode() == "server":
-            self.agent_api_controller.stop()
-            self._refresh_agent_api_status()
-            return
-        if is_agent_api_enabled():
-            url = self.agent_api_controller.start()
-            if not url:
-                self.show_info_dialog(
-                    self.texts["error_title"],
-                    self.texts.get("setting_agent_api_start_failed", "Failed to start local API."),
-                    kind="warning",
-                )
-        else:
-            self.agent_api_controller.stop()
-        self._refresh_agent_api_status()
-
-    def _apply_team_mode_settings(self, *, refresh_library: bool = True):
-        if not hasattr(self, "team_mode_controller"):
-            return
-        status = self.team_mode_controller.apply_from_config()
-        self.refresh_team_mode_status(status)
-        # Library data source follows team_mode; refresh so 用户机 shows the
-        # shared tree without requiring an app restart. Callers that already
-        # refreshed (startup) should pass refresh_library=False.
-        if refresh_library and hasattr(self, "refresh_library_table"):
-            self.refresh_library_table()
-        if hasattr(self, "_refresh_skip_edges_summary"):
-            self._refresh_skip_edges_summary()
-
-    def refresh_team_mode_status(self, status=None):
-        if not hasattr(self, "settings_page"):
-            return
-        page = self.settings_page
-        from src.services.team_mode_service import get_team_mode
-
-        team = get_team_mode()
-        combo_mode = str(page.input_team_mode.currentData() or "off")
-
-        if team == "server" or combo_mode == "server":
-            if status is None and hasattr(self, "team_mode_controller") and team == "server":
-                status = self.team_mode_controller.refresh_status()
-            status = status or {}
-            api = str(status.get("api_base_url") or self.preview_server_api_url()).strip()
-            media = str(status.get("media_base_url") or self._preview_server_media_url()).strip()
-            err = str(status.get("error") or "").strip()
-            mounts = int(len(status.get("mounts") or []))
-            if team == "server":
-                text = self.texts.get(
-                    "setting_team_status_server",
-                    "服务机已启动 · 视频 {media} · 挂载库 {n}",
-                ).format(api=api, media=media, n=mounts)
-                note = str(status.get("port_note") or "").strip()
-                if note:
-                    text = f"{text}\n{note}"
-                if err and err != note:
-                    text = f"{text}\n{err}"
-            else:
-                text = self.texts.get(
-                    "setting_team_status_server_pending",
-                    "待保存：启动服务机后，用户机填写上方 API 地址即可连接",
-                )
-            page.lbl_team_status.setText(text)
-            self.update_share_mode_chrome("server", pending=team != "server")
-            page.input_team_server_url.hide()
-            return
-
-        if team == "client" or combo_mode == "client":
-            url = str(page.input_team_server_url.text() or "").strip()
-            if status is None and hasattr(self, "team_mode_controller") and team == "client":
-                status = self.team_mode_controller.refresh_status()
-            status = status or {}
-            url = str(status.get("server_url") or url).strip()
-            if url:
-                page.input_team_server_url.blockSignals(True)
-                page.input_team_server_url.setText(url)
-                page.input_team_server_url.blockSignals(False)
-            if team == "client":
-                page.lbl_team_status.setText(
-                    self.texts.get("setting_team_status_client", "用户机 · 已连接")
-                )
-            else:
-                page.lbl_team_status.setText(
-                    self.texts.get(
-                        "setting_team_status_client_pending",
-                        "待保存：用户机将连接上方地址",
-                    )
-                )
-            self.update_share_mode_chrome("client", pending=team != "client")
-            page.input_team_server_url.hide()
-            return
-
-        running = hasattr(self, "agent_api_controller") and self.agent_api_controller.is_running()
-        cfg = load_config()
-        agent_pref = bool(cfg.get("agent_api_enabled", DEFAULT_CONFIG["agent_api_enabled"]))
-        if combo_mode == "agent" or (combo_mode == "off" and agent_pref):
-            if running:
-                page.lbl_team_status.setText(
-                    self.texts.get(
-                        "setting_team_status_agent",
-                        "本机 Agent API · {url}",
-                    ).format(url=self.agent_api_controller.get_base_url())
-                )
-            elif combo_mode == "agent" and bool(getattr(self, "_settings_dirty", False)):
-                page.lbl_team_status.setText(
-                    self.texts.get(
-                        "setting_team_status_agent_pending",
-                        "待保存：开启本机 Agent API（仅本机可访问）",
-                    )
-                )
-            else:
-                page.lbl_team_status.setText(
-                    self.texts.get(
-                        "setting_team_status_agent_stopped",
-                        "本机 Agent API · 未启动",
-                    )
-                )
-            self.update_share_mode_chrome(
-                "agent",
-                pending=not running or bool(getattr(self, "_settings_dirty", False)),
-            )
-        else:
-            page.lbl_team_status.setText(
-                self.texts.get("setting_team_status_off", "已关闭")
-            )
-            self.update_share_mode_chrome("off")
-        page.input_team_server_url.hide()
-
-    def _refresh_agent_api_status(self):
-        # Status lives on the unified share-mode row now.
-        self.refresh_team_mode_status()
-
-    def _build_agent_starter_text(self) -> str:
-        if not hasattr(self, "agent_api_controller") or not self.agent_api_controller.is_running():
-            return ""
-        from src.services.agent_starter_service import build_agent_starter_text
-        from src.web.agent_api import build_health_payload
-
-        base_url = self.agent_api_controller.get_base_url()
-        health = build_health_payload()
-        locale = getattr(self, "language", "zh") or "zh"
-        return build_agent_starter_text(base_url, health, locale=locale)
-
-    def _current_share_api_url(self) -> str:
-        from src.services.team_mode_service import get_team_mode
-
-        if get_team_mode() == "server" and hasattr(self, "team_mode_controller"):
-            status = self.team_mode_controller.refresh_status()
-            return str(status.get("api_base_url") or "").strip()
-        if hasattr(self, "agent_api_controller") and self.agent_api_controller.is_running():
-            return str(self.agent_api_controller.get_base_url() or "").strip()
-        return ""
-
-    def copy_agent_api_url(self):
-        url = self._current_share_api_url()
-        if not url:
-            return
-        QApplication.clipboard().setText(url)
-        self.settings_page.lbl_status.setText(
-            self.texts.get("setting_agent_api_copy_url_done", "Interface URL copied.")
-        )
-
-    def copy_agent_starter(self):
-        starter = self._build_agent_starter_text()
-        if not starter:
-            self.settings_page.lbl_status.setText(
-                self.texts.get(
-                    "setting_agent_api_starter_unavailable",
-                    "API is not running; cannot build setup notes.",
-                )
-            )
-            return
-        QApplication.clipboard().setText(starter)
-        self.settings_page.lbl_status.setText(
-            self.texts.get(
-                "setting_agent_api_copy_starter_done",
-                "Setup notes copied.",
-            )
-        )
-
-    def copy_mcp_config(self):
-        from src.web.mcp_server import cursor_mcp_config_text
-
-        self._enable_local_agent_api_for_mcp()
-        QApplication.clipboard().setText(cursor_mcp_config_text())
-        self.settings_page.lbl_status.setText(
-            self.texts.get(
-                "setting_agent_api_copy_mcp_done",
-                "MCP config copied.",
-            )
-        )
-
-    def _enable_local_agent_api_for_mcp(self) -> None:
-        """Turning on MCP is the consent to open the loopback search API."""
-        share_mode = str(self.settings_page.input_team_mode.currentData() or "off")
-        if share_mode in {"server", "client"}:
-            return
-        config = load_config()
-        config["agent_api_enabled"] = True
-        save_config(config)
-        page = self.settings_page
-        page.input_agent_api_enabled.setCurrentIndex(1)
-        agent_index = page.input_team_mode.findData("agent")
-        if agent_index >= 0:
-            page.input_team_mode.blockSignals(True)
-            page.input_team_mode.setCurrentIndex(agent_index)
-            page.input_team_mode.blockSignals(False)
-        self.update_share_mode_chrome("agent")
-        self.apply_agent_api_settings()
 
     def reset_settings(self):
         try:

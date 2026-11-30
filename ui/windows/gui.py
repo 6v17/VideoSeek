@@ -4,6 +4,7 @@ from ui.windows.gui_settings import SettingsGuiMixin
 from ui.windows.gui_settings_storage import SettingsStorageMixin
 from ui.windows.gui_settings_team import SettingsTeamMixin
 from ui.windows.gui_settings_sampling import SettingsSamplingMixin
+from ui.windows.gui_settings_agent import SettingsAgentMixin
 from ui.windows.gui_preview import PreviewGuiMixin
 from ui.windows.gui_preview_surface import PreviewSurfaceGuiMixin
 from ui.windows.gui_sidebar import SidebarGuiMixin
@@ -45,6 +46,7 @@ class MainWindow(
     SettingsStorageMixin,
     SettingsTeamMixin,
     SettingsSamplingMixin,
+    SettingsAgentMixin,
     PreviewGuiMixin,
     PreviewSurfaceGuiMixin,
     SidebarGuiMixin,

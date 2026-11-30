@@ -141,8 +141,8 @@ class ApplyShellTextsMixin:
         panel.score_value.setToolTip(score_hint)
         self.search_page.search_scope_label.setText(t.get("search_scope_label", ""))
         self.search_page.skip_edges_label.setText(t.get("search_skip_edges_label", "跳过时段"))
-        if hasattr(self, "_refresh_skip_edges_summary"):
-            self._refresh_skip_edges_summary()
+        if hasattr(self, "refresh_skip_edges_summary"):
+            self.refresh_skip_edges_summary()
         panel = getattr(self.search_page, "search_panel", None)
         if panel is not None and hasattr(panel, "relayout_inline_fields"):
             panel.relayout_inline_fields()

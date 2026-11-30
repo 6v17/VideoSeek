@@ -161,7 +161,7 @@
 | `ui/windows/gui_sidebar.py` | 侧栏收起和顶栏上的恢复按钮 |
 | `ui/windows/gui_startup_finish.py` | 窗口字段、首次显示，以及画出来之后的库刷新 |
 | `ui/workers.py` | `SearchWorker`、`ThumbLoader`、`IndexUpdateWorker`、`Understanding*Worker` 等 |
-| `ui/windows/gui_settings.py` / `gui_settings_storage.py` / `gui_settings_team.py` / `gui_settings_sampling.py` | 设置的加载和保存在 `gui_settings.py`；路径搬家在 `gui_settings_storage.py`；团队共享在 `gui_settings_team.py`；采样预览在 `gui_settings_sampling.py` |
+| `ui/windows/gui_settings.py` / `gui_settings_storage.py` / `gui_settings_team.py` / `gui_settings_sampling.py` / `gui_settings_agent.py` | 设置的加载和保存在 `gui_settings.py`；路径搬家、团队共享、采样预览、本机 Agent API 各自一个文件 |
 | `ui/windows/gui_runtime.py` | 运行时横幅、推理/GPU 相关文案与诊断 |
 
 文档随代码演进可能滞后；以仓库当前实现为准。

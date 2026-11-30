@@ -693,7 +693,7 @@ class SearchActionsGuiMixin:
         except Exception as exc:
             self.show_error_dialog(self.texts["settings_save_failed"], exc)
 
-    def _refresh_skip_edges_summary(self) -> None:
+    def refresh_skip_edges_summary(self) -> None:
         from src.services.search_edge_filter import (
             get_search_skip_ranges_text,
             resolve_skip_edges_chrome,
@@ -763,7 +763,7 @@ class SearchActionsGuiMixin:
             config["search_skip_intro_sec"] = 0
             config["search_skip_outro_sec"] = 0
             save_config(config)
-            self._refresh_skip_edges_summary()
+            self.refresh_skip_edges_summary()
         except Exception as exc:
             self.show_error_dialog(self.texts["settings_save_failed"], exc)
 
