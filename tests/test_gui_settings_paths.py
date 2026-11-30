@@ -9,8 +9,9 @@ def _get_gui_target():
     from ui.windows.gui_library_indexing import LibraryIndexingGuiMixin
     from ui.windows.gui_runtime import RuntimeGuiMixin
     from ui.windows.gui_settings import SettingsGuiMixin
+    from ui.windows.gui_settings_storage import SettingsStorageMixin
 
-    class _GuiTarget(RuntimeGuiMixin, SettingsGuiMixin, LibraryIndexingGuiMixin):
+    class _GuiTarget(RuntimeGuiMixin, SettingsGuiMixin, SettingsStorageMixin, LibraryIndexingGuiMixin):
         pass
 
     return _GuiTarget
@@ -404,19 +405,19 @@ class GuiSettingsPathTests(unittest.TestCase):
                 lbl_status=MagicMock(),
                 btn_cleanup_old_data_root=types.SimpleNamespace(setVisible=MagicMock(), setToolTip=MagicMock()),
             ),
-            _normalize_requested_data_root=lambda value: value.replace("\\", "/"),
+            normalize_requested_data_root=lambda value: value.replace("\\", "/"),
             _get_pending_cleanup_data_root=lambda config=None: "D:/old",
-            _refresh_pending_cleanup_actions=MagicMock(),
+            refresh_pending_cleanup_actions=MagicMock(),
             show_confirm_dialog=MagicMock(return_value=True),
             show_info_dialog=MagicMock(),
             show_error_dialog=MagicMock(),
         )
 
         with (
-            patch("ui.windows.gui_settings.load_config", return_value={"data_root": "D:/new", "pending_cleanup_data_root": "D:/old"}),
-            patch("ui.windows.gui_settings.save_config", side_effect=saved_configs.append),
-            patch("ui.windows.gui_settings.get_configured_data_root", return_value="D:/new"),
-            patch("ui.windows.gui_settings.cleanup_old_data_root_service", return_value={"cleaned": True, "old_data_dir": "D:/old/data"}) as mock_cleanup,
+            patch("ui.windows.gui_settings_storage.load_config", return_value={"data_root": "D:/new", "pending_cleanup_data_root": "D:/old"}),
+            patch("ui.windows.gui_settings_storage.save_config", side_effect=saved_configs.append),
+            patch("ui.windows.gui_settings_storage.get_configured_data_root", return_value="D:/new"),
+            patch("ui.windows.gui_settings_storage.cleanup_old_data_root_service", return_value={"cleaned": True, "old_data_dir": "D:/old/data"}) as mock_cleanup,
         ):
             self.Target.cleanup_old_data_root(dummy)
 
@@ -430,7 +431,7 @@ class GuiSettingsPathTests(unittest.TestCase):
         mock_cleanup.assert_called_once_with("D:/old", active_data_root="D:/new")
         self.assertEqual(saved_configs[-1]["data_root"], "D:/new")
         self.assertNotIn("pending_cleanup_data_root", saved_configs[-1])
-        dummy._refresh_pending_cleanup_actions.assert_called_once()
+        dummy.refresh_pending_cleanup_actions.assert_called_once()
         dummy.settings_page.lbl_status.setText.assert_called_once_with("Cleaned D:/old/data")
         dummy.show_info_dialog.assert_called_once_with("Done", "Cleaned D:/old/data", kind="success")
 
@@ -454,18 +455,18 @@ class GuiSettingsPathTests(unittest.TestCase):
                 lbl_status=MagicMock(),
                 btn_cleanup_old_data_root=types.SimpleNamespace(setVisible=MagicMock(), setToolTip=MagicMock()),
             ),
-            _normalize_requested_data_root=lambda value: value.replace("\\", "/"),
+            normalize_requested_data_root=lambda value: value.replace("\\", "/"),
             _get_pending_cleanup_data_root=lambda config=None: "D:/same",
-            _refresh_pending_cleanup_actions=MagicMock(),
+            refresh_pending_cleanup_actions=MagicMock(),
             show_confirm_dialog=MagicMock(return_value=True),
             show_info_dialog=MagicMock(),
             show_error_dialog=MagicMock(),
         )
 
         with (
-            patch("ui.windows.gui_settings.load_config", return_value={"data_root": "D:/same", "pending_cleanup_data_root": "D:/same"}),
-            patch("ui.windows.gui_settings.get_configured_data_root", return_value="D:/same"),
-            patch("ui.windows.gui_settings.cleanup_old_data_root_service") as mock_cleanup,
+            patch("ui.windows.gui_settings_storage.load_config", return_value={"data_root": "D:/same", "pending_cleanup_data_root": "D:/same"}),
+            patch("ui.windows.gui_settings_storage.get_configured_data_root", return_value="D:/same"),
+            patch("ui.windows.gui_settings_storage.cleanup_old_data_root_service") as mock_cleanup,
         ):
             self.Target.cleanup_old_data_root(dummy)
 

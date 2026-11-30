@@ -1,6 +1,7 @@
 from PySide6.QtWidgets import QMainWindow
 
 from ui.windows.gui_settings import SettingsGuiMixin
+from ui.windows.gui_settings_storage import SettingsStorageMixin
 from ui.windows.gui_preview import PreviewGuiMixin
 from ui.windows.gui_preview_surface import PreviewSurfaceGuiMixin
 from ui.windows.gui_sidebar import SidebarGuiMixin
@@ -39,6 +40,7 @@ class MainWindow(
     ApplyPageTextsMixin,
     ApplyShellTextsMixin,
     SettingsGuiMixin,
+    SettingsStorageMixin,
     PreviewGuiMixin,
     PreviewSurfaceGuiMixin,
     SidebarGuiMixin,

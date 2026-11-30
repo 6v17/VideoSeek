@@ -171,7 +171,7 @@ class ApplyShellTextsMixin:
         if hasattr(self, "_rebuild_tray_menu"):
             self._rebuild_tray_menu()
         self.push_inference_status()
-        self._refresh_pending_cleanup_actions(config)
+        self.refresh_pending_cleanup_actions(config)
 
         if not self.current_img_path and not self.search_page.img_label.pixmap():
             self.search_page.img_label.setText(t["image_drop_hint"])
