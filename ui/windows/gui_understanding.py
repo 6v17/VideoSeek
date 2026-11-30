@@ -1663,19 +1663,15 @@ class UnderstandingGuiMixin:
         indexing_running = self.indexing_controller.is_running()
         page = self.understanding_page
 
-        show_notice = self._is_current_page("understanding") and not ready and not understanding_running
-        # Keep the banner widget in the layout with a stable min height so
-        # show/hide does not shove the timeline on first open.
-        page.understanding_notice.setMinimumHeight(40 if show_notice else 0)
-        page.understanding_notice.setMaximumHeight(16777215 if show_notice else 0)
-        page.understanding_notice.setVisible(show_notice)
-        if show_notice:
-            page.understanding_notice_text.setText(
-                self.texts.get(
-                    "understanding_not_ready_banner",
-                    "Understanding models are not ready: {missing}. Import components and choose a profile in Settings.",
-                ).format(missing=missing or self.texts.get("understanding_not_ready", "Not ready"))
-            )
+        # The shell already has one status chip in the top bar. This page keeps
+        # the description-service line inside the step, not as a second strip.
+        page.understanding_notice.hide()
+        page.understanding_notice.setMinimumHeight(0)
+        page.understanding_notice.setMaximumHeight(0)
+        not_ready_text = self.texts.get(
+            "understanding_not_ready_banner",
+            "Understanding models are not ready: {missing}. Import components and choose a profile in Settings.",
+        ).format(missing=missing or self.texts.get("understanding_not_ready", "Not ready"))
 
         has_video = bool(self._selected_understanding_video_id())
         page.btn_generate_evidence.setEnabled(
@@ -1700,12 +1696,7 @@ class UnderstandingGuiMixin:
                 )
             )
         else:
-            page.lbl_understanding_hint.setText(
-                self.texts.get(
-                    "understanding_library_not_ready_hint",
-                    "Configure the description service below, then use Test connection.",
-                )
-            )
+            page.lbl_understanding_hint.setText(not_ready_text)
         if not ready:
             tip = self.texts.get("understanding_not_ready", "Not ready")
             page.btn_generate_evidence.setToolTip(tip)

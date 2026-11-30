@@ -281,17 +281,16 @@ class MainWindow(
         column_layout.setSpacing(0)
         self.top_bar = TopBar()
         column_layout.addWidget(self.top_bar)
+        self.runtime_banner, self.runtime_banner_text, self.runtime_banner_action = (
+            make_runtime_inline_tip(self.top_bar)
+        )
+        self.top_bar.place_status_tip(self.runtime_banner)
 
         self.content = QWidget()
         self.content.setObjectName("ContentArea")
         content_layout = QVBoxLayout(self.content)
         content_layout.setContentsMargins(12, 12, 12, 12)
         content_layout.setSpacing(8)
-
-        self.runtime_banner, self.runtime_banner_text, self.runtime_banner_action = (
-            make_runtime_inline_tip(self.content)
-        )
-        content_layout.addWidget(self.runtime_banner, 0, Qt.AlignmentFlag.AlignRight)
 
         self.pages = QStackedWidget()
         self.search_page = SearchPage()
@@ -639,7 +638,7 @@ class MainWindow(
 
         self.settings_page.btn_save.clicked.connect(self.save_settings)
         self.settings_page.btn_reset.clicked.connect(self.reset_settings)
-        self.settings_page.btn_edit_sampling_rules.clicked.connect(self._open_sampling_rules_dialog)
+        self.settings_page.btn_open_sampling.clicked.connect(self._open_sampling_rules_dialog)
         self.settings_page.btn_browse_data_root.clicked.connect(self._browse_data_root)
         self.settings_page.btn_browse_ffmpeg_path.clicked.connect(self._browse_ffmpeg_path)
         self.settings_page.btn_browse_model_dir.clicked.connect(self._browse_model_dir)

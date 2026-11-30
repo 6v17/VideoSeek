@@ -43,6 +43,7 @@ from src.media.sampling_fps import (
     resolve_sampling_fps as resolve_sampling_fps,
     validate_sampling_fps_rules as validate_sampling_fps_rules,
     validate_sampling_fps_rules_full_coverage as validate_sampling_fps_rules_full_coverage,
+    uniform_sampling_fps as uniform_sampling_fps,
 )
 from src.storage.meta_io import load_meta as load_meta, save_meta as save_meta
 from src.storage.video_identity import (

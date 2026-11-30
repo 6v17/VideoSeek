@@ -60,6 +60,11 @@ def redact_log_text(text: str) -> str:
     return _USER_DIR_PREFIX.sub("~", str(text or ""))
 
 
+def display_home_path(path: str) -> str:
+    """Same shortening as log export, for text shown in the window."""
+    return redact_log_text(path)
+
+
 def _redacted_log_bytes(path: str) -> bytes:
     with open(path, "rb") as handle:
         raw = handle.read()

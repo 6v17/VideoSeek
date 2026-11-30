@@ -283,6 +283,7 @@ class StartupMigrationGuiMixin:
 
                 note_swallowed(exc, "ui/windows/gui_startup_migration.py:235")
                 pass
+        self._refresh_legacy_migration_settings_ui()
         btn = getattr(self.settings_page, "btn_migrate_legacy_index", None)
         if btn is not None:
             btn.setFocus()
@@ -301,19 +302,22 @@ class StartupMigrationGuiMixin:
         needed = False if busy else needs_background_startup_migration()
         if status is not None:
             if busy:
-                status.setText(
-                    self.texts.get("legacy_migration_status_busy", "Migration in progress…")
-                )
+                status_text = self.texts.get("legacy_migration_status_busy", "Migration in progress…")
             elif needed:
-                status.setText(
-                    self.texts.get(
-                        "legacy_migration_status_needed",
-                        "Legacy index found — migrate when convenient.",
-                    )
+                status_text = self.texts.get(
+                    "legacy_migration_status_needed",
+                    "Legacy index found — migrate when convenient.",
                 )
             else:
-                status.setText(
-                    self.texts.get("legacy_migration_status_ready", "Already up to date.")
-                )
+                status_text = self.texts.get("legacy_migration_status_ready", "Already up to date.")
+            status.setText(status_text)
+            status.setToolTip(status_text)
         if btn is not None and not busy:
             btn.setEnabled(True)
+        show_action = needed and not busy
+        if hasattr(page, "set_legacy_migration_action_visible"):
+            page.set_legacy_migration_action_visible(show_action)
+        elif btn is not None:
+            btn.setVisible(show_action)
+        if show_action and btn is not None:
+            btn.setToolTip(status.text() if status is not None else "")

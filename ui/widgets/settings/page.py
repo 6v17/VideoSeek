@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QApplication,
@@ -17,11 +17,14 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QStyle,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from src.app.logging_utils import display_home_path
+from ui.widgets.button_roles import set_button_role
 from ui.widgets.components import (
     ClickableLabel,
     NoWheelComboBox,
@@ -30,7 +33,6 @@ from ui.widgets.components import (
     SettingDetailPopup,
     fallback_text as _fallback_text,
 )
-from ui.widgets.button_roles import set_button_role
 from ui.widgets.layout import COMPONENT_SIZES
 from ui.widgets.scaffold import PageScaffold, VSCard
 from ui.widgets.settings.form import SettingsFormMixin
@@ -38,7 +40,7 @@ from ui.widgets.styles import repolish_widget, theme_color_map
 
 
 class _SettingsStatusLabel(QLabel):
-    """One line beside Save. Long messages elide; the tooltip keeps the full text."""
+    """One line beside Save. A longer result is already shown in the save dialog."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -50,27 +52,10 @@ class _SettingsStatusLabel(QLabel):
         self._full = ""
         self.hide()
 
-    def _line_height(self) -> int:
-        # Match the save button. A fixed 22px clips the glyphs once the font scales up.
-        return max(self.fontMetrics().height() + 4, int(COMPONENT_SIZES["text_button_height"]))
-
-    def sizeHint(self) -> QSize:  # noqa: N802 — Qt API
-        return QSize(160, self._line_height())
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt API
-        return QSize(0, self._line_height())
-
-    def changeEvent(self, event) -> None:  # noqa: N802 — Qt API
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.FontChange:
-            self.updateGeometry()
-            self._elide()
-
     def setText(self, text: str) -> None:  # noqa: N802 — Qt API
         self._full = str(text or "")
         self.setToolTip(self._full)
-        self.setVisible(bool(self._full))
-        self.updateGeometry()
+        self.setVisible(bool(self._full.strip()))
         self._elide()
 
     def text(self) -> str:  # noqa: N802 — Qt API
@@ -80,12 +65,16 @@ class _SettingsStatusLabel(QLabel):
         super().resizeEvent(event)
         self._elide()
 
+    def _single_line(self) -> str:
+        return " ".join(part.strip() for part in self._full.splitlines() if part.strip())
+
     def _elide(self) -> None:
+        single = self._single_line()
         width = max(0, int(self.width()) - 8)
         if width <= 1:
-            super().setText(self._full)
+            super().setText(single)
             return
-        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, width)
+        shown = self.fontMetrics().elidedText(single, Qt.TextElideMode.ElideRight, width)
         super().setText(shown)
 
 
@@ -151,7 +140,11 @@ class ElidedPathEdit(QLineEdit):
 
     def _paint_elided(self) -> None:
         width = max(48, self.contentsRect().width() - 8)
-        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideMiddle, width)
+        shown = self.fontMetrics().elidedText(
+            display_home_path(self._full),
+            Qt.TextElideMode.ElideMiddle,
+            width,
+        )
         if super().text() == shown:
             return
         self._applying = True
@@ -159,6 +152,12 @@ class ElidedPathEdit(QLineEdit):
         super().setText(shown)
         self.blockSignals(False)
         self._applying = False
+
+    def attach_browse(self, trigger) -> None:
+        """Trailing folder icon. The path stays editable; the icon opens the picker."""
+        icon = self.style().standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon)
+        action = self.addAction(icon, QLineEdit.ActionPosition.TrailingPosition)
+        action.triggered.connect(trigger)
 
 
 class _ViewportWidthScrollArea(QScrollArea):
@@ -506,7 +505,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         )
         self.runtime_status_ffmpeg = QLabel()
         self.runtime_status_ffmpeg.setObjectName("StatusHint")
-        self.runtime_status_ffmpeg.setWordWrap(True)
+        self.runtime_status_ffmpeg.setWordWrap(False)
         self.runtime_status_data = QLabel()
         self.runtime_status_data.setObjectName("StatusHint")
         self.runtime_status_data.setWordWrap(True)
@@ -596,7 +595,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.input_embedding_batch_size.setRange(1, 64)
         self.input_indexing_video_workers = NoWheelSpinBox()
         self.input_indexing_video_workers.setRange(1, 2)
-        self.input_chunk_policy = NoWheelComboBox()
         self.input_similarity_threshold = NoWheelDoubleSpinBox()
         self.input_similarity_threshold.setRange(0.1, 1.0)
         self.input_similarity_threshold.setSingleStep(0.01)
@@ -688,8 +686,21 @@ class SettingsPage(QWidget, SettingsFormMixin):
         share_mode_row_layout.addStretch(1)
         share_mode_row_layout.addWidget(self.share_agent_panel, 0)
         share_mode_row_layout.addWidget(self.share_client_panel, 0)
+        self.btn_open_team_share = QPushButton()
+        self.btn_open_team_share.setObjectName("AccentGhostButton")
+        _compact_action_button(self.btn_open_team_share)
+        self.btn_open_team_share.hide()
+        share_mode_row_layout.addWidget(self.btn_open_team_share, 0)
         share_mode_row_layout.addWidget(self.input_team_mode, 0)
         team_bundle_layout.addWidget(self.share_mode_row, 0)
+        self.team_share_dialog = self._make_settings_dialog("TeamShareDialog")
+        team_share_layout = QVBoxLayout(self.team_share_dialog)
+        team_share_layout.setContentsMargins(16, 16, 16, 16)
+        team_share_layout.setSpacing(8)
+        team_share_layout.addWidget(self.share_server_panel)
+        self.btn_open_team_share.clicked.connect(
+            lambda: self._show_anchored_dialog(self.team_share_dialog, self.btn_open_team_share)
+        )
         self.mobile_bridge_row = QWidget()
         mobile_bridge_layout = QHBoxLayout(self.mobile_bridge_row)
         mobile_bridge_layout.setContentsMargins(0, 0, 0, 0)
@@ -708,8 +719,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         mobile_bridge_layout.addWidget(self.btn_mobile_toggle, 0)
         mobile_bridge_layout.addWidget(self.btn_mobile_qr, 0)
         mobile_bridge_layout.addStretch(1)
-        # Server URL on its own row so http://host:port is never clipped by the combo.
-        team_bundle_layout.addWidget(self.share_server_panel, 0)
         self.share_agent_panel.hide()
         self.share_server_panel.hide()
         self.share_client_panel.hide()
@@ -762,7 +771,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.label_export_video_silent = ClickableLabel()
         self.label_embedding_batch_size = ClickableLabel()
         self.label_indexing_video_workers = ClickableLabel()
-        self.label_chunk_policy = ClickableLabel()
         self.label_similarity_threshold = ClickableLabel()
         self.label_min_chunk_size = ClickableLabel()
         self.label_min_chunk_duration = ClickableLabel()
@@ -782,6 +790,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.label_data_root = ClickableLabel()
         self.label_ffmpeg_path = ClickableLabel()
         self.label_model_dir = ClickableLabel()
+        self.label_model_migrate = ClickableLabel()
         self.hint_fps = QLabel()
         self.hint_sampling_fps_mode = QLabel()
         self.hint_sampling_fps_rules = QLabel()
@@ -803,15 +812,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.hint_export_video_silent = QLabel()
         self.hint_embedding_batch_size = QLabel()
         self.hint_indexing_video_workers = QLabel()
-        self.hint_chunk_policy = QLabel()
-        self.btn_toggle_chunk_advanced = QPushButton()
-        set_button_role(self.btn_toggle_chunk_advanced, "AccentGhostButton", chrome="linkUtility")
-        self.btn_toggle_chunk_advanced.setFlat(True)
-        self.btn_toggle_chunk_advanced.setCursor(Qt.PointingHandCursor)
-        self.input_chunk_policy_bundle = QWidget()
-        self.chunk_advanced_body = QFrame()
-        self.chunk_advanced_body.setObjectName("SubPanelCard")
-        self._chunk_advanced_expanded = False
         self.hint_similarity_threshold = QLabel()
         self.hint_min_chunk_size = QLabel()
         self.hint_min_chunk_duration = QLabel()
@@ -840,10 +840,10 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.hint_inference_backend = QLabel()
         self.hint_gpu_runtime = QLabel()
         self.hint_model_dir = QLabel()
+        self.hint_model_migrate = QLabel()
         self.sampling_rule_rows = []
         self._setting_detail_bindings = []
         self._active_setting_label = None
-        self._chunk_policy_syncing = False
         self.detail_popup = SettingDetailPopup(is_dark=True)
         QApplication.instance().installEventFilter(self.detail_popup)
 
@@ -890,10 +890,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self._configure_setting_input(self.input_thumb_height, width=sm)
         self._configure_setting_input(self.input_embedding_batch_size, width=sm)
         self._configure_setting_input(self.input_indexing_video_workers, width=sm)
-        self._configure_setting_input(
-            self.input_chunk_policy,
-            width=md,
-        )
         self._configure_setting_input(self.input_similarity_threshold, width=sm)
         self._configure_setting_input(self.input_min_chunk_size, width=sm)
         self._configure_setting_input(self.input_min_chunk_duration, width=sm)
@@ -925,7 +921,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self._configure_setting_input(self.input_model_dir, width=COMPONENT_SIZES["settings_path_input_width"], expanding=True)
         self.btn_browse_data_root.setObjectName("AccentGhostButton")
         self.btn_browse_ffmpeg_path.setObjectName("AccentGhostButton")
-        self.btn_browse_model_dir.setObjectName("SuccessGhostButton")
+        self.btn_browse_model_dir.setObjectName("AccentGhostButton")
         self.btn_migrate_model_dir.setObjectName("AccentGhostButton")
         self.btn_migrate_legacy_index.setObjectName("AccentGhostButton")
         for button in (
@@ -940,7 +936,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         ):
             _compact_action_button(button)
         self.lbl_legacy_migration_status.setObjectName("StatusHint")
-        self.lbl_legacy_migration_status.setWordWrap(True)
+        self.lbl_legacy_migration_status.setWordWrap(False)
         self.btn_export_pc_migrate.setObjectName("AccentGhostButton")
         self.btn_import_pc_migrate.setObjectName("AccentGhostButton")
         _compact_action_button(self.btn_export_pc_migrate)
@@ -956,8 +952,10 @@ class SettingsPage(QWidget, SettingsFormMixin):
         input_data_root_bundle_layout.setContentsMargins(0, 0, 0, 0)
         input_data_root_bundle_layout.setSpacing(8)
         input_data_root_bundle_layout.addStretch(1)
-        input_data_root_bundle_layout.addWidget(self.btn_browse_data_root, 0)
         input_data_root_bundle_layout.addWidget(self.input_data_root, 0)
+        self.btn_browse_data_root.hide()
+        self.btn_browse_data_root.setParent(self)
+        self.input_data_root.attach_browse(self.btn_browse_data_root.click)
 
         self.input_ffmpeg_path_bundle = QWidget()
         self.input_ffmpeg_path_bundle.setSizePolicy(
@@ -967,29 +965,34 @@ class SettingsPage(QWidget, SettingsFormMixin):
         input_ffmpeg_path_bundle_layout.setContentsMargins(0, 0, 0, 0)
         input_ffmpeg_path_bundle_layout.setSpacing(8)
         input_ffmpeg_path_bundle_layout.addStretch(1)
-        input_ffmpeg_path_bundle_layout.addWidget(self.btn_browse_ffmpeg_path, 0)
         input_ffmpeg_path_bundle_layout.addWidget(self.input_ffmpeg_path, 0)
+        self.btn_browse_ffmpeg_path.hide()
+        self.btn_browse_ffmpeg_path.setParent(self)
+        self.input_ffmpeg_path.attach_browse(self.btn_browse_ffmpeg_path.click)
 
         self.input_model_dir_bundle = QWidget()
         self.input_model_dir_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
-        input_model_dir_bundle_layout = QVBoxLayout(self.input_model_dir_bundle)
+        input_model_dir_bundle_layout = QHBoxLayout(self.input_model_dir_bundle)
         input_model_dir_bundle_layout.setContentsMargins(0, 0, 0, 0)
         input_model_dir_bundle_layout.setSpacing(8)
-        self.model_dir_buttons_row = QWidget()
-        model_dir_buttons_layout = QHBoxLayout(self.model_dir_buttons_row)
-        model_dir_buttons_layout.setContentsMargins(0, 0, 0, 0)
-        model_dir_buttons_layout.setSpacing(8)
-        model_dir_buttons_layout.addStretch(1)
-        model_dir_buttons_layout.addWidget(self.btn_browse_model_dir, 0)
-        model_dir_buttons_layout.addWidget(self.btn_migrate_model_dir, 0)
-        model_dir_path_row = QHBoxLayout()
-        model_dir_path_row.setContentsMargins(0, 0, 0, 0)
-        model_dir_path_row.addStretch(1)
-        model_dir_path_row.addWidget(self.input_model_dir, 0)
-        input_model_dir_bundle_layout.addLayout(model_dir_path_row)
-        input_model_dir_bundle_layout.addWidget(self.model_dir_buttons_row, 0)
+        input_model_dir_bundle_layout.addStretch(1)
+        input_model_dir_bundle_layout.addWidget(self.input_model_dir, 0)
+        self.btn_browse_model_dir.hide()
+        self.btn_browse_model_dir.setParent(self)
+        self.input_model_dir.attach_browse(self.btn_browse_model_dir.click)
+
+        self.btn_migrate_model_dir.setFixedWidth(_FIELD_WIDTH)
+        self.input_model_migrate_bundle = QWidget()
+        self.input_model_migrate_bundle.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        model_migrate_bundle_layout = QHBoxLayout(self.input_model_migrate_bundle)
+        model_migrate_bundle_layout.setContentsMargins(0, 0, 0, 0)
+        model_migrate_bundle_layout.setSpacing(8)
+        model_migrate_bundle_layout.addStretch(1)
+        model_migrate_bundle_layout.addWidget(self.btn_migrate_model_dir, 0)
 
         self.input_legacy_migration_bundle = QWidget()
         self.input_legacy_migration_bundle.setSizePolicy(
@@ -998,8 +1001,12 @@ class SettingsPage(QWidget, SettingsFormMixin):
         legacy_migration_bundle_layout = QHBoxLayout(self.input_legacy_migration_bundle)
         legacy_migration_bundle_layout.setContentsMargins(0, 0, 0, 0)
         legacy_migration_bundle_layout.setSpacing(8)
+        legacy_migration_bundle_layout.addStretch(1)
+        self.lbl_legacy_migration_status.setFixedWidth(_FIELD_WIDTH)
+        self.btn_migrate_legacy_index.setFixedWidth(_FIELD_WIDTH)
+        self.btn_migrate_legacy_index.hide()
+        legacy_migration_bundle_layout.addWidget(self.lbl_legacy_migration_status, 0)
         legacy_migration_bundle_layout.addWidget(self.btn_migrate_legacy_index, 0)
-        legacy_migration_bundle_layout.addWidget(self.lbl_legacy_migration_status, 1)
 
         self.input_pc_migrate_bundle = QWidget()
         self.input_pc_migrate_bundle.setSizePolicy(
@@ -1008,9 +1015,23 @@ class SettingsPage(QWidget, SettingsFormMixin):
         pc_migrate_bundle_layout = QHBoxLayout(self.input_pc_migrate_bundle)
         pc_migrate_bundle_layout.setContentsMargins(0, 0, 0, 0)
         pc_migrate_bundle_layout.setSpacing(8)
+        self.btn_open_pc_migrate = QPushButton()
+        self.btn_open_pc_migrate.setObjectName("AccentGhostButton")
+        self.btn_open_pc_migrate.setFixedWidth(_FIELD_WIDTH)
+        self.btn_open_pc_migrate.setCursor(Qt.CursorShape.PointingHandCursor)
         pc_migrate_bundle_layout.addStretch(1)
-        pc_migrate_bundle_layout.addWidget(self.btn_export_pc_migrate, 0)
-        pc_migrate_bundle_layout.addWidget(self.btn_import_pc_migrate, 0)
+        pc_migrate_bundle_layout.addWidget(self.btn_open_pc_migrate, 0)
+        self.pc_migrate_dialog = self._make_settings_dialog("PcMigrateDialog")
+        pc_migrate_dialog_layout = QVBoxLayout(self.pc_migrate_dialog)
+        pc_migrate_dialog_layout.setContentsMargins(16, 16, 16, 16)
+        pc_migrate_dialog_layout.setSpacing(8)
+        pc_migrate_dialog_layout.addWidget(self.btn_export_pc_migrate)
+        pc_migrate_dialog_layout.addWidget(self.btn_import_pc_migrate)
+        self.btn_open_pc_migrate.clicked.connect(
+            lambda: self._show_anchored_dialog(self.pc_migrate_dialog, self.btn_open_pc_migrate)
+        )
+        self.btn_export_pc_migrate.clicked.connect(self.pc_migrate_dialog.hide)
+        self.btn_import_pc_migrate.clicked.connect(self.pc_migrate_dialog.hide)
 
         self.input_active_model_profile_bundle = QWidget()
         self.input_active_model_profile_bundle.setSizePolicy(
@@ -1052,39 +1073,23 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.sampling_rules_summary.setObjectName("StatusHint")
         self.sampling_rules_summary.setWordWrap(False)
 
+        for field in (self.input_sampling_fps_mode, self.input_fps, self.sampling_rules_summary):
+            field.setParent(self)
+            field.hide()
+        self.btn_edit_sampling_rules.setParent(self)
+        self.btn_edit_sampling_rules.hide()
+        self.input_sampling_fps_rules.hide()
+        self.btn_open_sampling = QPushButton()
+        self.btn_open_sampling.setObjectName("AccentGhostButton")
+        self.btn_open_sampling.setFixedWidth(_FIELD_WIDTH)
+        self.btn_open_sampling.setCursor(Qt.CursorShape.PointingHandCursor)
         self.input_sampling_bundle = QWidget()
         self.input_sampling_bundle.setObjectName("SamplingBundle")
-        self.input_sampling_bundle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        sampling_bundle_layout = QVBoxLayout(self.input_sampling_bundle)
+        self.input_sampling_bundle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        sampling_bundle_layout = QHBoxLayout(self.input_sampling_bundle)
         sampling_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        sampling_bundle_layout.setSpacing(8)
-        for field in (self.input_sampling_fps_mode, self.input_fps):
-            field_row = QHBoxLayout()
-            field_row.setContentsMargins(0, 0, 0, 0)
-            field_row.addStretch(1)
-            field_row.addWidget(field, 0)
-            sampling_bundle_layout.addLayout(field_row)
-        self.btn_edit_sampling_rules.setObjectName("AccentGhostButton")
-        _compact_action_button(self.btn_edit_sampling_rules)
-        self.sampling_rules_summary.setWordWrap(True)
-        self.sampling_rules_summary.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        dynamic_row = QHBoxLayout()
-        dynamic_row.setContentsMargins(0, 0, 0, 0)
-        dynamic_row.setSpacing(8)
-        dynamic_row.addWidget(self.sampling_rules_summary, 1)
-        dynamic_row.addWidget(self.btn_edit_sampling_rules, 0)
-        sampling_bundle_layout.addLayout(dynamic_row)
-        self.input_sampling_fps_rules.hide()
-
-        self.input_chunk_policy_bundle.setObjectName("ChunkPolicyBundle")
-        self.input_chunk_policy_bundle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        chunk_policy_bundle_layout = QHBoxLayout(self.input_chunk_policy_bundle)
-        chunk_policy_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        chunk_policy_bundle_layout.setSpacing(10)
-        chunk_policy_bundle_layout.addStretch(1)
-        _compact_action_button(self.btn_toggle_chunk_advanced)
-        chunk_policy_bundle_layout.addWidget(self.btn_toggle_chunk_advanced, 0, Qt.AlignRight | Qt.AlignVCenter)
-        chunk_policy_bundle_layout.addWidget(self.input_chunk_policy, 0)
+        sampling_bundle_layout.addStretch(1)
+        sampling_bundle_layout.addWidget(self.btn_open_sampling, 0)
 
     def _init_settings_section_forms(self):
         self.section_search_card, self.section_search_form = self._create_settings_section(self.section_search_title)
@@ -1102,13 +1107,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         ):
             self.set_settings_section_role(card, "follow")
         self.section_indexing_card, self.section_indexing_form = self._create_settings_section(self.section_indexing_title)
-        self.chunk_advanced_form = QGridLayout(self.chunk_advanced_body)
-        self.chunk_advanced_form.setContentsMargins(16, 8, 16, 12)
-        self.chunk_advanced_form.setHorizontalSpacing(16)
-        self.chunk_advanced_form.setVerticalSpacing(20)
-        self.chunk_advanced_form.setColumnMinimumWidth(0, 180)
-        self.chunk_advanced_form.setColumnStretch(0, 0)
-        self.chunk_advanced_form.setColumnStretch(1, 1)
         self.section_model_gpu_card, self.section_model_gpu_form = self._create_settings_section(self.section_model_gpu_title)
         self.section_paths_card, self.section_paths_form = self._create_settings_section(self.section_paths_title)
         self.section_general_form_host = QWidget()
@@ -1216,35 +1214,23 @@ class SettingsPage(QWidget, SettingsFormMixin):
             self.input_indexing_video_workers,
             self.hint_indexing_video_workers,
         )
-        self._configure_setting_input(
-            self.input_chunk_policy,
-            width=COMPONENT_SIZES["field_width_md"],
-        )
         self._add_setting_row(
             self.section_indexing_form,
             3,
-            self.label_chunk_policy,
-            self.input_chunk_policy_bundle,
-            self.hint_chunk_policy,
-        )
-        self.section_indexing_form.addWidget(self.chunk_advanced_body, 4, 0, 1, 2)
-        self._add_setting_row(
-            self.chunk_advanced_form,
-            0,
             self.label_similarity_threshold,
             self.input_similarity_threshold,
             self.hint_similarity_threshold,
         )
         self._add_setting_row(
-            self.chunk_advanced_form,
-            1,
+            self.section_indexing_form,
+            4,
             self.label_min_chunk_size,
             self.input_min_chunk_size,
             self.hint_min_chunk_size,
         )
         self._add_setting_row(
-            self.chunk_advanced_form,
-            2,
+            self.section_indexing_form,
+            5,
             self.label_min_chunk_duration,
             self.input_min_chunk_duration,
             self.hint_min_chunk_duration,
@@ -1360,13 +1346,20 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self._add_setting_row(
             self.section_paths_form,
             3,
+            self.label_model_migrate,
+            self.input_model_migrate_bundle,
+            self.hint_model_migrate,
+        )
+        self._add_setting_row(
+            self.section_paths_form,
+            4,
             self.label_legacy_migration,
             self.input_legacy_migration_bundle,
             self.hint_legacy_migration,
         )
         self._add_setting_row(
             self.section_paths_form,
-            4,
+            5,
             self.label_pc_migrate,
             self.input_pc_migrate_bundle,
             self.hint_pc_migrate,
@@ -1484,6 +1477,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         action_card_layout.addLayout(action_cleanup_row)
         shell_layout.addWidget(self.action_card, 0)
         self.input_sampling_fps_mode.currentIndexChanged.connect(self._handle_sampling_mode_changed)
+        self.input_fps.valueChanged.connect(self._refresh_sampling_row_label)
         self.input_frame_neighbor_rerank_enabled.currentIndexChanged.connect(
             self._handle_frame_neighbor_rerank_enabled_changed
         )
@@ -1493,8 +1487,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self._update_sampling_mode_visibility()
         self._update_frame_neighbor_rerank_visibility()
         self._update_image_pixel_probe_mode_visibility()
-        self.btn_toggle_chunk_advanced.clicked.connect(self._toggle_chunk_advanced_panel)
-        self.set_chunk_advanced_expanded(False)
 
     def _handle_sampling_mode_changed(self, *_args):
         self._update_sampling_mode_visibility()
@@ -1503,14 +1495,15 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self._update_frame_neighbor_rerank_visibility()
 
     def _update_sampling_mode_visibility(self):
-        is_dynamic = self.get_sampling_fps_mode() == "dynamic"
-        self.input_fps.setVisible(not is_dynamic)
-        self.btn_edit_sampling_rules.setVisible(is_dynamic)
-        self.sampling_rules_summary.setVisible(is_dynamic)
+        self.input_fps.hide()
+        self.input_sampling_fps_mode.hide()
+        self.btn_edit_sampling_rules.hide()
+        self.sampling_rules_summary.hide()
         self.hint_fps.setVisible(False)
         self.hint_sampling_fps_mode.setVisible(False)
         self.hint_sampling_fps_rules.setVisible(False)
         self.hint_sampling_fps_preview.setVisible(False)
+        self._refresh_sampling_row_label()
 
     def _handle_image_pixel_probe_mode_changed(self, *_args):
         self._update_image_pixel_probe_mode_visibility()
@@ -1553,62 +1546,18 @@ class SettingsPage(QWidget, SettingsFormMixin):
         normalized = self.get_sampling_fps_rules_text()
         if not normalized:
             self.sampling_rules_summary.setText("")
+            self.sampling_rules_summary.setToolTip("")
+            self._refresh_sampling_row_label()
             return
         parts = []
         for chunk in normalized.split(";"):
             item = chunk.strip()
             if item:
                 parts.append(item)
-        self.sampling_rules_summary.setText(" | ".join(parts[:3]) + (" ..." if len(parts) > 3 else ""))
-
-    def is_chunk_policy_syncing(self) -> bool:
-        return bool(self._chunk_policy_syncing)
-
-    def set_chunk_advanced_expanded(self, expanded: bool) -> None:
-        self._chunk_advanced_expanded = bool(expanded)
-        self._refresh_chunk_advanced_visibility()
-
-    def sync_chunk_advanced_visibility(self) -> None:
-        if self.get_chunk_policy_id() == "custom":
-            self.set_chunk_advanced_expanded(True)
-        else:
-            self._refresh_chunk_advanced_visibility()
-
-    def _toggle_chunk_advanced_panel(self) -> None:
-        self.set_chunk_advanced_expanded(not self._chunk_advanced_expanded)
-
-    def _refresh_chunk_advanced_visibility(self) -> None:
-        visible = self._chunk_advanced_expanded
-        self.chunk_advanced_body.setVisible(visible)
-        texts = getattr(self, "_current_texts", {}) or {}
-        if visible:
-            self.btn_toggle_chunk_advanced.setText(
-                texts.get("setting_chunk_advanced_collapse", "收起")
-            )
-        else:
-            self.btn_toggle_chunk_advanced.setText(
-                texts.get("setting_chunk_advanced_expand", "微调")
-            )
-
-    def get_chunk_policy_id(self) -> str:
-        return str(self.input_chunk_policy.currentData() or "balanced")
-
-    def set_chunk_policy_id(self, policy_id: str) -> None:
-        normalized = str(policy_id or "balanced")
-        index = self.input_chunk_policy.findData(normalized)
-        self.input_chunk_policy.setCurrentIndex(0 if index < 0 else index)
-
-    def apply_chunk_policy_values(self, values: dict) -> None:
-        self._chunk_policy_syncing = True
-        try:
-            if "similarity_threshold" in values:
-                self.input_similarity_threshold.setValue(float(values["similarity_threshold"]))
-            if "min_chunk_size" in values:
-                self.input_min_chunk_size.setValue(int(values["min_chunk_size"]))
-            if "min_chunk_duration" in values:
-                self.input_min_chunk_duration.setValue(float(values["min_chunk_duration"]))
-        finally:
-            self._chunk_policy_syncing = False
+        summary = " | ".join(parts[:3]) + (" ..." if len(parts) > 3 else "")
+        self.sampling_rules_summary.setText(summary)
+        self.sampling_rules_summary.setToolTip(summary)
+        self._refresh_sampling_row_label()
 
     def configure_form_labels(self, texts):
         self._current_texts = texts
@@ -1637,6 +1586,8 @@ class SettingsPage(QWidget, SettingsFormMixin):
             texts.get("search_telemetry_panel_refresh", "Refresh")
         )
         self.label_fps.setText(texts["setting_fps"])
+        self.btn_open_team_share.setText(texts.get("setting_team_share_api_label", "API 地址"))
+        self.team_share_dialog.setWindowTitle(texts.get("setting_team_share_api_label", "API 地址"))
         current_mode = self.get_sampling_fps_mode()
         self.input_sampling_fps_mode.blockSignals(True)
         self.input_sampling_fps_mode.clear()
@@ -1671,7 +1622,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.label_export_video_silent.setText(texts["setting_export_video_silent"])
         self.label_embedding_batch_size.setText(texts["setting_embedding_batch_size"])
         self.label_indexing_video_workers.setText(texts["setting_indexing_video_workers"])
-        self.label_chunk_policy.setText(texts["setting_chunk_policy"])
         self.label_similarity_threshold.setText(texts["setting_similarity_threshold"])
         self.label_min_chunk_size.setText(texts["setting_min_chunk_size"])
         self.label_min_chunk_duration.setText(texts["setting_min_chunk_duration"])
@@ -1736,16 +1686,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.model_profile_dialog.setWindowTitle(
             _fallback_text(texts, "setting_active_model_profile", "当前模型", "Active Model")
         )
-        current_chunk_policy = self.input_chunk_policy.currentData()
-        self.input_chunk_policy.blockSignals(True)
-        self.input_chunk_policy.clear()
-        self.input_chunk_policy.addItem(texts["setting_chunk_policy_balanced"], "balanced")
-        self.input_chunk_policy.addItem(texts["setting_chunk_policy_sensitive"], "sensitive")
-        self.input_chunk_policy.addItem(texts["setting_chunk_policy_stable"], "stable")
-        self.input_chunk_policy.addItem(texts["setting_chunk_policy_custom"], "custom")
-        restore_index = self.input_chunk_policy.findData(current_chunk_policy)
-        self.input_chunk_policy.setCurrentIndex(0 if restore_index < 0 else restore_index)
-        self.input_chunk_policy.blockSignals(False)
         current_prefer_gpu = self.input_prefer_gpu.currentData()
         self.input_prefer_gpu.blockSignals(True)
         self.input_prefer_gpu.clear()
@@ -1825,6 +1765,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.btn_browse_ffmpeg_path.setText(texts["browse_file"])
         self.btn_browse_model_dir.setText(texts["browse_folder"])
         self.btn_migrate_model_dir.setText(texts["migrate_model_root"])
+        self.label_model_migrate.setText(texts["migrate_model_root"])
         self.label_legacy_migration.setText(
             texts.get("setting_legacy_migration", "遗留索引")
         )
@@ -1843,6 +1784,8 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.label_pc_migrate.setText(
             texts.get("setting_pc_migrate", "换机迁移")
         )
+        self.btn_open_pc_migrate.setText(texts.get("setting_pc_migrate_open", "迁移包"))
+        self.pc_migrate_dialog.setWindowTitle(texts.get("setting_pc_migrate", "换机迁移"))
         self.btn_export_pc_migrate.setText(
             texts.get("pc_migrate_export", "导出迁移包")
         )
@@ -1891,8 +1834,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.hint_export_video_silent.setText(texts["setting_export_video_silent_hint"])
         self.hint_embedding_batch_size.setText(texts["setting_embedding_batch_size_hint"])
         self.hint_indexing_video_workers.setText(texts["setting_indexing_video_workers_hint"])
-        self.hint_chunk_policy.setText(texts["setting_chunk_policy_hint"])
-        self._refresh_chunk_advanced_visibility()
         self.hint_similarity_threshold.setText(texts["setting_similarity_threshold_hint"])
         self.hint_min_chunk_size.setText(texts["setting_min_chunk_size_hint"])
         self.hint_min_chunk_duration.setText(texts["setting_min_chunk_duration_hint"])
@@ -1989,6 +1930,12 @@ class SettingsPage(QWidget, SettingsFormMixin):
         self.hint_gpu_runtime.setTextInteractionFlags(Qt.TextBrowserInteraction)
         self.hint_gpu_runtime.setVisible(False)
         self.hint_model_dir.setText(texts["setting_model_dir_hint"])
+        self.hint_model_migrate.setText(
+            texts.get(
+                "setting_model_migrate_hint",
+                "把当前模型目录复制到一个空文件夹并切换过去。只改指向时，点上方模型目录右侧的图标。",
+            )
+        )
         self.hint_legacy_migration.setText(
             texts.get(
                 "setting_legacy_migration_hint",
@@ -2015,7 +1962,6 @@ class SettingsPage(QWidget, SettingsFormMixin):
             self.label_export_video_silent,
             self.label_embedding_batch_size,
             self.label_indexing_video_workers,
-            self.label_chunk_policy,
             self.label_similarity_threshold,
             self.label_min_chunk_size,
             self.label_min_chunk_duration,
@@ -2032,12 +1978,19 @@ class SettingsPage(QWidget, SettingsFormMixin):
             self.label_data_root,
             self.label_ffmpeg_path,
             self.label_model_dir,
+            self.label_model_migrate,
             self.label_legacy_migration,
             self.label_pc_migrate,
         ]:
             self._configure_setting_label(label)
             label.setProperty("detailActive", False)
             repolish_widget(label)
+
+    def set_legacy_migration_action_visible(self, visible: bool) -> None:
+        show_action = bool(visible)
+        self.btn_migrate_legacy_index.setVisible(show_action)
+        self.lbl_legacy_migration_status.setVisible(not show_action)
+
     def refresh_active_setting_detail(self):
         if self._active_setting_label is not None:
             for label, hint_label, extra_hint_labels in self._setting_detail_bindings:
@@ -2050,7 +2003,9 @@ class SettingsPage(QWidget, SettingsFormMixin):
 
     def set_runtime_status_texts(self, backend_text, ffmpeg_text, data_text=""):
         self.runtime_status_backend.setText(backend_text or "")
-        self.runtime_status_ffmpeg.setText(ffmpeg_text or "")
+        shown_ffmpeg = display_home_path(ffmpeg_text or "")
+        self.runtime_status_ffmpeg.setText(shown_ffmpeg)
+        self.runtime_status_ffmpeg.setToolTip(ffmpeg_text or "")
         self.runtime_status_data.setText(data_text or "")
 
     def set_search_telemetry_panel(self, body_text, *, file_path="", updated_at=""):
@@ -2072,13 +2027,32 @@ class SettingsPage(QWidget, SettingsFormMixin):
     def _toggle_search_telemetry_panel(self) -> None:
         self._set_search_telemetry_expanded(not self._search_telemetry_expanded)
 
-    def _open_model_profile_actions(self) -> None:
-        dialog = self.model_profile_dialog
+    def _make_settings_dialog(self, object_name: str) -> QDialog:
+        dialog = QDialog(self)
+        dialog.setObjectName(object_name)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        dialog.hide()
+        dialog.setMinimumWidth(280)
+        return dialog
+
+    def _show_anchored_dialog(self, dialog: QDialog, anchor: QWidget) -> None:
         dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, False)
         dialog.adjustSize()
-        anchor = self.btn_manage_model_profile.mapToGlobal(self.btn_manage_model_profile.rect().bottomRight())
-        dialog.move(anchor.x() - dialog.width(), anchor.y() + 6)
+        if anchor is not None and anchor.isVisible():
+            origin = anchor.mapToGlobal(anchor.rect().bottomRight())
+            dialog.move(max(0, origin.x() - dialog.width()), origin.y() + 6)
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
+
+    def _refresh_sampling_row_label(self, *_args) -> None:
+        if self.get_sampling_fps_mode() == "dynamic":
+            text = self.sampling_rules_summary.text().strip() or self.get_sampling_fps_rules_text()
+        else:
+            text = f"{self.input_fps.value():g} FPS"
+        self.btn_open_sampling.setText(text)
+        self.btn_open_sampling.setToolTip(text)
+
+    def _open_model_profile_actions(self) -> None:
+        self._show_anchored_dialog(self.model_profile_dialog, self.btn_manage_model_profile)
 

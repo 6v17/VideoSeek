@@ -214,6 +214,27 @@ def _match_sampling_rule(duration_sec, rules):
     return matched_rule
 
 
+def uniform_sampling_fps(rules_text):
+    """FPS shared by every range, when the rules cover the whole timeline.
+
+    A single open rule ``0-=2`` is fixed sampling. Several ranges that all use
+    that same FPS are the same setting written out. Mixed rates return None.
+    """
+    normalized = normalize_sampling_fps_rules_text(rules_text)
+    if not normalized:
+        return None
+    covered, _invalid = validate_sampling_fps_rules_full_coverage(normalized)
+    if not covered:
+        return None
+    rules = parse_sampling_fps_rules(normalized)
+    if not rules:
+        return None
+    first = float(rules[0]["fps"])
+    if any(abs(float(rule["fps"]) - first) > 1e-6 for rule in rules):
+        return None
+    return first
+
+
 def resolve_sampling_fps(duration_sec=None, config=None, requested_fps=None):
     from src.app.config import load_config
 

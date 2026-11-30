@@ -42,6 +42,11 @@ class UtilsTests(unittest.TestCase):
 
         self.assertEqual(result, 2.0)
 
+    def test_uniform_sampling_fps_treats_one_rate_as_fixed(self):
+        self.assertEqual(utils.uniform_sampling_fps("0-=2"), 2.0)
+        self.assertEqual(utils.uniform_sampling_fps("0-10m=2; 10m-=2"), 2.0)
+        self.assertIsNone(utils.uniform_sampling_fps("0-10m=2; 10m-=1"))
+
     def test_resolve_sampling_fps_uses_fixed_mode_even_with_rules(self):
         result = utils.resolve_sampling_fps(
             duration_sec=120,

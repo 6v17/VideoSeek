@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from ui.widgets.components import LibraryPage, NavigationSidebar, SearchPage
 from ui.widgets.dialogue_library_page import DialogueLibraryPage
 from ui.widgets.image_gallery_page import ImageGalleryPage
-from ui.widgets.scaffold import TopBar
+from ui.widgets.scaffold import TopBar, make_runtime_inline_tip
 from ui.widgets.settings.page import SettingsPage
 from ui.widgets.understanding_page import UnderstandingEvidencePage
 
@@ -45,6 +45,11 @@ class ShellTopBarTests(unittest.TestCase):
         bar.set_heading("媒体库", "")
         self.assertTrue(bar.subtitle.isHidden())
         self.assertTrue(bar.badge.isHidden())
+        tip, _label, _action = make_runtime_inline_tip(bar)
+        bar.place_status_tip(tip)
+        self.assertIs(tip.parentWidget(), bar)
+        self.assertGreaterEqual(bar.layout().indexOf(tip), 0)
+        self.assertLess(bar.layout().indexOf(tip), bar.layout().indexOf(bar.btn_help))
 
     def test_nav_selection_fills_the_sidebar_row(self):
         bar = NavigationSidebar()

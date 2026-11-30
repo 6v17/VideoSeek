@@ -103,22 +103,29 @@ class VSProgressStatusRow(QWidget):
 
 
 def make_runtime_inline_tip(parent=None) -> tuple[QFrame, QLabel, QPushButton]:
-    """Single content-area tip: one label and one action, shared by every page."""
+    """Compact status chip: icon, one short line, one action. Lives in the top bar."""
     frame = QFrame(parent)
     frame.setObjectName("RuntimeInlineTip")
+    frame.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
     layout = QHBoxLayout(frame)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(10)
+    layout.setSpacing(6)
     layout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-    label = QLabel(frame)
+    mark = QLabel("!", frame)
+    mark.setObjectName("RuntimeInlineTipMark")
+    mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    mark.setFixedSize(16, 16)
+    label = _ElidedLine(frame)
     label.setObjectName("RuntimeInlineTipText")
-    label.setWordWrap(False)
+    label.setMaximumWidth(240)
+    label.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
     label.setAlignment(Qt.AlignmentFlag.AlignVCenter)
     action = QPushButton(frame)
     set_button_role(action, "AccentGhostButton", chrome="textLink")
     action.setCursor(Qt.CursorShape.PointingHandCursor)
     action.setFlat(True)
     action.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    layout.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
     layout.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
     layout.addWidget(action, 0, Qt.AlignmentFlag.AlignVCenter)
     frame.hide()
@@ -250,6 +257,15 @@ class TopBar(QFrame):
         self.btn_theme = self._icon_button()
         for button in (self.btn_help, self.btn_github, self.btn_theme):
             layout.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def place_status_tip(self, tip: QWidget) -> None:
+        """Put the runtime chip on the right, before the icon buttons."""
+        layout = self.layout()
+        index = layout.indexOf(self.btn_help)
+        if index < 0:
+            layout.addWidget(tip, 0, Qt.AlignmentFlag.AlignVCenter)
+        else:
+            layout.insertWidget(index, tip, 0, Qt.AlignmentFlag.AlignVCenter)
 
     @staticmethod
     def _icon_button() -> QToolButton:

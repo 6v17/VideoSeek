@@ -2,7 +2,7 @@
 
 import unittest
 
-from PySide6.QtWidgets import QApplication, QLabel, QSizePolicy, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QSizePolicy, QWidget
 
 from src.app.i18n import get_texts
 from ui.widgets.settings.page import SettingsPage, ToggleSwitch
@@ -66,15 +66,63 @@ class SettingsFormRowTests(unittest.TestCase):
         ]
         right_edges = [
             right_edge(page.input_data_root),
-            right_edge(page.input_sampling_fps_mode),
-            right_edge(page.input_fps),
-            right_edge(page.input_chunk_policy),
+            right_edge(page.input_ffmpeg_path),
+            right_edge(page.input_model_dir),
+            right_edge(page.btn_open_sampling),
+            right_edge(page.input_similarity_threshold),
         ]
         self.assertGreater(left_edges[0], 0)
         self.assertTrue(all(abs(edge - left_edges[0]) <= 1 for edge in left_edges), left_edges)
         self.assertTrue(all(abs(edge - right_edges[0]) <= 1 for edge in right_edges), right_edges)
+        page.lbl_status.setText(
+            "设置已保存，当前修改会立即用于后续搜索。\n\n已切换当前模型。请先在当前模型下全库索引更新后再检索。"
+        )
+        self.app.processEvents()
+        self.assertFalse(page.lbl_status.wordWrap())
+        self.assertNotIn("\n", QLabel.text(page.lbl_status))
+        self.assertIn("已切换当前模型", page.lbl_status.toolTip())
+        self.assertLess(abs(page.lbl_status.y() - page.btn_save.y()), 8)
+        self.assertFalse(hasattr(page, "sampling_dialog"))
+        self.assertIs(page.input_sampling_fps_mode.parentWidget(), page)
+        self.assertTrue(page.input_sampling_fps_mode.isHidden())
+        self.assertFalse(hasattr(page, "chunk_advanced_dialog"))
+        self.assertFalse(hasattr(page, "chunk_advanced_body"))
+        chunk_fields = (
+            page.input_similarity_threshold,
+            page.input_min_chunk_size,
+            page.input_min_chunk_duration,
+        )
+        for field in chunk_fields:
+            self.assertTrue(field.isVisible())
+            self.assertLessEqual(abs(right_edge(field) - right_edges[0]), 1)
+        last_bottom = chunk_fields[-1].mapTo(page, chunk_fields[-1].rect().bottomLeft()).y()
+        gpu_top = page.card_model_gpu.mapTo(page, page.card_model_gpu.rect().topLeft()).y()
+        self.assertGreaterEqual(gpu_top, last_bottom)
+        page.set_sampling_fps_mode("dynamic")
+        page.set_sampling_fps_rules_text("0-10m=2; 10m-=1")
+        self.app.processEvents()
+        self.assertIn("0-10m=2", page.btn_open_sampling.text())
+        self.assertEqual(page.btn_open_sampling.width(), 200)
         self.assertEqual(page.btn_save.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Maximum)
-        self.assertEqual(page.btn_browse_data_root.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Maximum)
+        for button in (
+            page.btn_browse_data_root,
+            page.btn_browse_ffmpeg_path,
+            page.btn_browse_model_dir,
+        ):
+            self.assertTrue(button.isHidden())
+        self.assertEqual(page.btn_migrate_model_dir.width(), 200)
+        self.assertLessEqual(abs(right_edge(page.btn_migrate_model_dir) - right_edges[0]), 1)
+        self.assertTrue(page.lbl_legacy_migration_status.isVisible())
+        self.assertTrue(page.btn_migrate_legacy_index.isHidden())
+        page.set_legacy_migration_action_visible(True)
+        self.assertTrue(page.btn_migrate_legacy_index.isVisible())
+        self.assertFalse(page.lbl_legacy_migration_status.isVisible())
+        page.set_legacy_migration_action_visible(False)
+        self.assertEqual(page.btn_open_pc_migrate.width(), 200)
+        self.assertEqual(page.btn_open_pc_migrate.text(), "迁移包")
+        self.assertFalse(page.pc_migrate_dialog.isVisible())
+        self.assertIs(page.btn_export_pc_migrate.parentWidget(), page.pc_migrate_dialog)
+        self.assertIs(page.btn_import_pc_migrate.parentWidget(), page.pc_migrate_dialog)
         self.assertEqual(page.label_auto_cleanup_missing_files.text(), "向量清理")
         self.assertEqual(page.label_close_window_action.text(), "退出软件")
         self.assertEqual(page.label_lance_ann_enabled.text(), "ANN索引")
@@ -89,6 +137,17 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertFalse(page.model_profile_dialog.isVisible())
         self.assertIs(page.btn_rediscover_models.parentWidget(), page.model_profile_dialog)
         self.assertTrue(page.search_telemetry_body_widget.isVisible())
+        user_path = r"C:\Users\liuwe\AppData\Local\VideoSeek\ffmpeg.exe"
+        page.input_ffmpeg_path.setText(user_path)
+        page.set_runtime_status_texts("backend", f"当前使用：{user_path}", "")
+        self.app.processEvents()
+        painted = QLineEdit.text(page.input_ffmpeg_path)
+        self.assertNotIn("liuwe", painted)
+        self.assertTrue(painted.startswith("~"))
+        self.assertEqual(page.input_ffmpeg_path.text(), user_path)
+        self.assertNotIn("liuwe", page.runtime_status_ffmpeg.text())
+        self.assertIn("liuwe", page.runtime_status_ffmpeg.toolTip())
+        self.assertFalse(page.runtime_status_ffmpeg.wordWrap())
         labels = [label for label in page.findChildren(QLabel) if label.property("settingLabel")]
         self.assertGreater(len(labels), 0)
         for label in labels:

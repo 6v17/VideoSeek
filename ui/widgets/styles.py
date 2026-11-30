@@ -82,24 +82,35 @@ QMenu::separator {
     font-size: __FS_XS__;
     font-weight: 700;
 }
-/* Page title-row tip: no strip — yellow text only when warn */
+/* Top-bar status chip: icon + one short line. No second bar under the title. */
 #RuntimeInlineTip {
     background: transparent;
     border: none;
 }
+#RuntimeInlineTipMark {
+    color: __WARN__;
+    font-size: __FS_SM__;
+    font-weight: 700;
+    background: transparent;
+    border: none;
+    padding: 0;
+}
 #RuntimeInlineTip #RuntimeInlineTipText {
     color: __TEXT__;
-    font-size: __FS_MD__;
+    font-size: __FS_SM__;
     font-weight: 600;
     padding: 0;
+    background: transparent;
+    border: none;
 }
 #RuntimeInlineTip[bannerTone="warn"] {
     background: transparent;
     border: none;
 }
-#RuntimeInlineTip[bannerTone="warn"] #RuntimeInlineTipText {
+#RuntimeInlineTip[bannerTone="warn"] #RuntimeInlineTipText,
+#RuntimeInlineTip[bannerTone="warn"] #RuntimeInlineTipMark {
     color: __WARN__;
-    font-size: __FS_MD__;
+    font-size: __FS_SM__;
     font-weight: 700;
 }
 #RuntimeInlineTip #AccentGhostButton[chrome="textLink"] {
@@ -109,8 +120,8 @@ QMenu::separator {
     border-radius: 0;
     padding: 0 0 1px 0;
     min-height: 0;
-    max-height: 28px;
-    font-size: __FS_MD__;
+    max-height: 22px;
+    font-size: __FS_SM__;
     font-weight: 700;
     color: __ACCENT__;
 }
@@ -3666,7 +3677,11 @@ QMainWindow {
     color: __MUTED__;
 }
 #ModelProfileDialog,
-#ModelProfileDialog QPushButton {
+#ModelProfileDialog QPushButton,
+#TeamShareDialog,
+#TeamShareDialog QPushButton,
+#PcMigrateDialog,
+#PcMigrateDialog QPushButton {
     font-family: "Microsoft YaHei UI", "Segoe UI";
     font-size: __FS_SM__;
     font-weight: 400;

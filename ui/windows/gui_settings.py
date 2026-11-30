@@ -13,11 +13,7 @@ from src.app.config import (
     load_config,
     save_config,
 )
-from src.core.chunk_policy import (
-    CHUNK_POLICY_CUSTOM,
-    detect_chunk_policy,
-    resolve_chunk_policy_values,
-)
+from src.core.chunk_policy import CHUNK_POLICY_CUSTOM
 from src.services.storage_service import (
     cleanup_old_data_root as cleanup_old_data_root_service,
     cleanup_old_model_dir as cleanup_old_model_dir_service,
@@ -30,6 +26,7 @@ from src.utils import (
     resolve_sampling_fps,
     sync_ffmpeg_path_to_config,
     sync_model_dir_to_config,
+    uniform_sampling_fps,
     validate_sampling_fps_rules_full_coverage,
 )
 from ui.dialogs import SamplingRulesDialog
@@ -181,13 +178,6 @@ class SettingsGuiMixin:
         self.settings_page.input_min_chunk_duration.setValue(
             config.get("min_chunk_duration", DEFAULT_CONFIG["min_chunk_duration"])
         )
-        chunk_policy_id = detect_chunk_policy(config)
-        stored_policy = str(config.get("chunk_policy", "") or "").strip().lower()
-        if stored_policy and stored_policy != CHUNK_POLICY_CUSTOM and stored_policy == chunk_policy_id:
-            self.settings_page.set_chunk_policy_id(stored_policy)
-        else:
-            self.settings_page.set_chunk_policy_id(chunk_policy_id)
-        self.settings_page.sync_chunk_advanced_visibility()
         prefer_gpu = config.get("prefer_gpu", DEFAULT_CONFIG["prefer_gpu"])
         self.settings_page.input_prefer_gpu.setCurrentIndex(0 if prefer_gpu else 1)
         from src.core.cloud_vl_embedding import normalize_cloud_vl_settings
@@ -293,8 +283,11 @@ class SettingsGuiMixin:
         page = self.settings_page
         mode = str(mode or page.input_team_mode.currentData() or "off")
         page.share_agent_panel.setVisible(mode == "agent")
-        page.share_server_panel.setVisible(mode == "server")
         page.share_client_panel.setVisible(mode == "client")
+        page.btn_open_team_share.setVisible(mode == "server")
+        page.share_server_panel.setVisible(mode == "server")
+        if mode != "server" and page.team_share_dialog.isVisible():
+            page.team_share_dialog.hide()
 
         if mode == "server":
             api_url = self._preview_server_api_url()
@@ -744,7 +737,6 @@ class SettingsGuiMixin:
             self.settings_page.input_export_video_silent,
             self.settings_page.input_embedding_batch_size,
             self.settings_page.input_indexing_video_workers,
-            self.settings_page.input_chunk_policy,
             self.settings_page.input_similarity_threshold,
             self.settings_page.input_min_chunk_size,
             self.settings_page.input_min_chunk_duration,
@@ -772,43 +764,6 @@ class SettingsGuiMixin:
                 widget.currentIndexChanged.connect(self._mark_settings_dirty)
             elif hasattr(widget, "textChanged"):
                 widget.textChanged.connect(self._mark_settings_dirty)
-        self._bind_chunk_policy_handlers()
-
-    def _bind_chunk_policy_handlers(self):
-        if getattr(self, "_chunk_policy_handlers_bound", False):
-            return
-        self._chunk_policy_handlers_bound = True
-        self.settings_page.input_chunk_policy.currentIndexChanged.connect(self._on_chunk_policy_changed)
-        chunk_editors = [
-            self.settings_page.input_similarity_threshold,
-            self.settings_page.input_min_chunk_size,
-            self.settings_page.input_min_chunk_duration,
-        ]
-        for widget in chunk_editors:
-            if hasattr(widget, "valueChanged"):
-                widget.valueChanged.connect(self._on_chunk_policy_field_changed)
-            elif hasattr(widget, "currentIndexChanged"):
-                widget.currentIndexChanged.connect(self._on_chunk_policy_field_changed)
-
-    def _on_chunk_policy_changed(self, *_args):
-        if self._settings_loading or self.settings_page.is_chunk_policy_syncing():
-            return
-        policy_id = self.settings_page.get_chunk_policy_id()
-        preset_values = resolve_chunk_policy_values(policy_id)
-        if preset_values:
-            self.settings_page.apply_chunk_policy_values(preset_values)
-        if policy_id == CHUNK_POLICY_CUSTOM:
-            self.settings_page.set_chunk_advanced_expanded(True)
-        else:
-            self.settings_page.set_chunk_advanced_expanded(False)
-        self._mark_settings_dirty()
-
-    def _on_chunk_policy_field_changed(self, *_args):
-        if self._settings_loading or self.settings_page.is_chunk_policy_syncing():
-            return
-        self.settings_page.set_chunk_policy_id(CHUNK_POLICY_CUSTOM)
-        self.settings_page.set_chunk_advanced_expanded(True)
-        self._mark_settings_dirty()
 
     def _mark_settings_dirty(self, *_args):
         if self._settings_loading:
@@ -903,7 +858,6 @@ class SettingsGuiMixin:
             previous_min_chunk_duration = float(
                 config.get("min_chunk_duration", DEFAULT_CONFIG["min_chunk_duration"])
             )
-            previous_chunk_policy = str(config.get("chunk_policy", DEFAULT_CONFIG.get("chunk_policy", "balanced")))
             previous_prefer_gpu = config.get("prefer_gpu", DEFAULT_CONFIG["prefer_gpu"])
             previous_inference_ep = str(
                 config.get("inference_ep", DEFAULT_CONFIG["inference_ep"]) or "auto"
@@ -954,7 +908,6 @@ class SettingsGuiMixin:
             new_indexing_video_workers = int(self.settings_page.input_indexing_video_workers.value())
             new_min_chunk_size = int(self.settings_page.input_min_chunk_size.value())
             new_min_chunk_duration = float(self.settings_page.input_min_chunk_duration.value())
-            new_chunk_policy = str(self.settings_page.get_chunk_policy_id())
             config["fps"] = new_fps
             config["sampling_fps_mode"] = new_sampling_fps_mode
             # Preserve the user's rule set even while fixed mode is active so
@@ -994,7 +947,7 @@ class SettingsGuiMixin:
             config["similarity_threshold"] = new_similarity_threshold
             config["min_chunk_size"] = new_min_chunk_size
             config["min_chunk_duration"] = new_min_chunk_duration
-            config["chunk_policy"] = new_chunk_policy
+            config["chunk_policy"] = CHUNK_POLICY_CUSTOM
             config["prefer_gpu"] = bool(self.settings_page.input_prefer_gpu.currentData())
             from src.core.cloud_vl_embedding import normalize_cloud_vl_settings
 
@@ -1153,7 +1106,6 @@ class SettingsGuiMixin:
                 previous_similarity_threshold != new_similarity_threshold
                 or previous_min_chunk_size != new_min_chunk_size
                 or previous_min_chunk_duration != new_min_chunk_duration
-                or previous_chunk_policy != new_chunk_policy
             )
             if (
                 previous_prefer_gpu != config["prefer_gpu"]
@@ -2120,16 +2072,32 @@ class SettingsGuiMixin:
         self._update_sampling_rules_feedback()
 
     def _open_sampling_rules_dialog(self):
+        page = self.settings_page
+        if normalize_sampling_fps_mode(page.get_sampling_fps_mode()) == "dynamic":
+            rules_text = page.get_sampling_fps_rules_text()
+        else:
+            rules_text = f"0-={page.input_fps.value():g}"
+        if not str(rules_text or "").strip():
+            rules_text = f"0-={page.input_fps.value():g}"
         dialog = SamplingRulesDialog(
             parent=self,
             is_dark=self.is_dark_mode,
             language=self.language,
-            rules_text=self.settings_page.get_sampling_fps_rules_text() or DEFAULT_CONFIG["sampling_fps_rules"],
+            rules_text=rules_text,
         )
-        if dialog.exec():
-            self.settings_page.set_sampling_fps_rules_text(dialog.rules_text())
-            self._update_sampling_rules_feedback()
-            self._update_sampling_preview()
+        if not dialog.exec():
+            return
+        applied = dialog.rules_text()
+        uniform = uniform_sampling_fps(applied)
+        if uniform is not None:
+            page.set_sampling_fps_mode("fixed")
+            page.input_fps.setValue(uniform)
+            page.set_sampling_fps_rules_text(f"0-={uniform:g}")
+        else:
+            page.set_sampling_fps_mode("dynamic")
+            page.set_sampling_fps_rules_text(applied)
+        self._update_sampling_rules_feedback()
+        self._update_sampling_preview()
 
     def _ensure_dynamic_sampling_defaults(self):
         if normalize_sampling_fps_mode(self.settings_page.get_sampling_fps_mode()) != "dynamic":
