@@ -422,7 +422,29 @@ class SearchPage(QWidget):
         self._viewport_budget_timer.setSingleShot(True)
         self._viewport_budget_timer.setInterval(50)
         self._viewport_budget_timer.timeout.connect(self._apply_viewport_budget)
+        self._prime_docked_preview()
         QTimer.singleShot(0, self._apply_viewport_budget)
+
+    def _prime_docked_preview(self) -> None:
+        """Lock the docked column and picture before the window is shown."""
+        window = self.window()
+        if window is None or window is self:
+            return
+        if int(window.width() or 0) < 800 or int(window.height() or 0) < 400:
+            return
+        sidebar = int(COMPONENT_SIZES["sidebar_width"])
+        room = int(window.width()) - sidebar
+        if room <= 200:
+            return
+        results_floor, results_pref, preview_floor, _preview_pref = self._column_width_bounds()
+        preview_w = min(_DOCKED_PREVIEW_WIDTH, max(preview_floor, room - results_pref))
+        if room - preview_w < results_floor:
+            preview_w = max(preview_floor, room - results_floor)
+        self.preview_column.setMinimumWidth(preview_w)
+        self.preview_panel.setMinimumWidth(preview_w)
+        self.preview_panel.lock_docked_picture(preview_w)
+        results_w = max(results_floor, room - preview_w)
+        self.compare_splitter.setSizes([results_w, preview_w])
 
     def _sync_docked_preview_face(self) -> None:
         """Pictures uses the still board. Every other search tab keeps the player."""

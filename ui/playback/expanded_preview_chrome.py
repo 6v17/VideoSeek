@@ -22,6 +22,7 @@ from src.app.logging_utils import get_logger
 from src.app.path_display import video_display_name
 from src.utils import format_timecode_seconds
 from ui.playback.preview_glyphs import PreviewGlyphButton
+from ui.widgets.layout import COMPONENT_SIZES
 from ui.playback.preview_keyboard import (
     PreviewTransportKeyFilter,
     clamp_seek_ms,
@@ -187,8 +188,8 @@ class ExpandedPreviewChrome(QWidget):
         self._sync_transport_metrics()
 
     def _sync_transport_metrics(self) -> None:
-        """Icon pills stay 28px; text actions share that height."""
-        height = 28
+        """Icon and text actions share the main text-button height so borders are not clipped."""
+        height = int(COMPONENT_SIZES["text_button_height"])
         for button in (
             self.play_button,
             self.replay_button,

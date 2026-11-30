@@ -180,8 +180,8 @@ def donate_toolbar_icon(*, is_dark: bool, size: int = 20) -> QIcon:
     color = _toolbar_mark_color(is_dark=is_dark)
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        f'<path fill="none" stroke="{color}" stroke-width="1.6" stroke-linejoin="round" '
-        f'd="M12 19.2S5.8 15.4 5.8 11.1C5.8 8.6 7.6 7 9.7 7c1.2 0 2 .6 2.3 1.2C12.3 7.6 13.1 7 14.3 7c2.1 0 3.9 1.6 3.9 4.1 0 4.3-6.2 8.1-6.2 8.1z"/>'
+        f'<path fill="none" stroke="{color}" stroke-width="1.8" stroke-linejoin="round" '
+        f'd="M12 21.2 10.6 19.9C5.5 15.3 2.2 12.3 2.2 8.6 2.2 5.6 4.5 3.4 7.4 3.4c1.7 0 3.3.8 4.6 2.1 1.3-1.3 2.9-2.1 4.6-2.1 2.9 0 5.2 2.2 5.2 5.2 0 3.7-3.3 6.7-8.4 11.3L12 21.2z"/>'
         f"</svg>"
     )
     return _icon_from_svg(svg, size=size)

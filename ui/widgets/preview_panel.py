@@ -180,8 +180,29 @@ class PreviewPanel(VSCard):
         self.expanded_chrome.show_chrome()
         self.expanded_chrome.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.expanded_chrome.raise_()
-        self._host_aspect_height = -1
+        if int(self._host_aspect_height or 0) <= 0:
+            self._host_aspect_height = -1
         self._fit_host_aspect()
+
+    def lock_docked_picture(self, column_width: int) -> None:
+        """Give the picture well its 16:9 height before the first paint.
+
+        Leaving the minimum at 0 paints a flat well, then the first real layout
+        stretches it open.
+        """
+        width = max(0, int(column_width) - 28)
+        if width < 80:
+            return
+        height = max(1, int(round(width * 9 / 16)))
+        if (
+            height == self._host_aspect_height
+            and self.preview_host.minimumHeight() == height
+            and self.preview_host.maximumHeight() == height
+        ):
+            return
+        self._host_aspect_height = height
+        self.preview_host.setMinimumHeight(height)
+        self.preview_host.setMaximumHeight(height)
 
     def _fit_host_aspect(self) -> None:
         """Keep the transport under the picture. Never let the detail cover it."""
@@ -189,6 +210,8 @@ class PreviewPanel(VSCard):
         self.expanded_chrome.setMinimumHeight(control_h)
         self.expanded_chrome.setMaximumHeight(control_h)
         if not self.isVisible() or self.height() < 80:
+            if int(self._host_aspect_height or 0) > 0:
+                return
             self.preview_host.setMinimumHeight(0)
             self.preview_host.setMaximumHeight(16777215)
             self._host_aspect_height = 0

@@ -336,6 +336,9 @@ class NavigationGuiMixin:
 
         self._build_content_pages(main_layout, column_layout, content_column)
         self._install_docked_preview_surface()
+        prime = getattr(self.search_page, "_prime_docked_preview", None)
+        if callable(prime):
+            prime()
 
         self._wire_result_table_preview()
         self._wire_shell_commands()

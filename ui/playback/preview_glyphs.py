@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QPushButton, QStyle, QStyleOptionButton
 
 from ui.widgets.button_roles import set_button_role
+from ui.widgets.layout import COMPONENT_SIZES
 from ui.widgets.styles import repolish_widget
 
 _GLYPHS = frozenset(
@@ -148,7 +149,8 @@ class PreviewGlyphButton(QPushButton):
             raise ValueError(f"unknown preview glyph: {kind!r}")
         self._kind = kind
         set_button_role(self, "GhostButton", chrome="previewIcon")
-        self.setFixedSize(28, 28)
+        side = int(COMPONENT_SIZES["text_button_height"])
+        self.setFixedSize(side, side)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)

@@ -16,6 +16,7 @@ from ui.widgets.scaffold import VSCard
 from ui.widgets.styles import repolish_widget
 
 from ui.widgets.search_panel_build import SearchPanelBuildMixin
+from ui.widgets.search_query_widgets import SearchScopeSelect as SearchScopeSelect
 
 
 class SearchPanel(VSCard, SearchPanelBuildMixin):

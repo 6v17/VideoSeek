@@ -380,7 +380,7 @@ QCheckBox:disabled {
 #UnderstandingConfigHeader:hover {
     background: __BUTTON_SOFT__;
 }
-#UnderstandingCommandBar, #CloneCommandBar {
+#UnderstandingCommandBar {
     background: transparent;
     border: none;
 }
@@ -393,27 +393,6 @@ QCheckBox:disabled {
     min-height: 32px;
     padding: __SPACE_1__ __SPACE_4__;
     border-radius: __RADIUS_MD__;
-}
-#CloneCommandBar #PrimaryButton,
-#CloneCommandBar #GhostButton,
-#CloneCommandBar #AccentGhostButton,
-#CloneCommandBar #DangerGhostButton,
-#CloneCommandBar #SuccessGhostButton,
-#CloneCommandBar #NeutralToolButton {
-    min-height: 24px;
-    max-height: 26px;
-    padding: __SPACE_1__ __SPACE_3__;
-    border-radius: __RADIUS_SM__;
-    font-size: __FS_XS__;
-}
-#CloneCommandBar #PrimaryButton:pressed,
-#CloneCommandBar #GhostButton:pressed,
-#CloneCommandBar #AccentGhostButton:pressed,
-#CloneCommandBar #DangerGhostButton:pressed,
-#CloneCommandBar #SuccessGhostButton:pressed,
-#CloneCommandBar #NeutralToolButton:pressed {
-    padding-top: 2px;
-    padding-bottom: 0px;
 }
 #UnderstandingStepBar {
     background: transparent;
@@ -1672,10 +1651,10 @@ QSpinBox[settingField="true"]::up-button, QDoubleSpinBox[settingField="true"]::u
     border: 1px solid __LINE_STRONG__;
     border-radius: __RADIUS_MD__;
     color: __HEADLINE__;
-    min-width: 28px;
-    max-width: 28px;
-    min-height: 28px;
-    max-height: 28px;
+    min-width: __H_BUTTON__;
+    max-width: __H_BUTTON__;
+    min-height: __H_BUTTON__;
+    max-height: __H_BUTTON__;
     padding: 0;
 }
 #GhostButton[chrome="previewIcon"]:hover {
@@ -1709,6 +1688,16 @@ QSpinBox[settingField="true"]::up-button, QDoubleSpinBox[settingField="true"]::u
     background: __PANEL__;
     border: 1px solid __LINE__;
     border-radius: __RADIUS_MD__;
+}
+#ListFindBar #GhostButton {
+    min-width: 32px;
+    max-width: 32px;
+    min-height: 32px;
+    max-height: 32px;
+    padding: 0;
+}
+#ListFindBar #GhostButton:pressed {
+    padding: 0;
 }
 #ListFindBar #ListFindStatus {
     color: __MUTED__;
@@ -2097,20 +2086,20 @@ QSplitter#SearchWorkspaceSplitter::handle:pressed {
 }
 #PreviewTransport QPushButton,
 #PreviewDialog QPushButton {
-    padding: 2px 8px;
-    min-height: 28px;
+    padding: 0 __SPACE_3__;
+    min-height: 0px;
 }
 #PreviewTransport QPushButton:pressed,
 #PreviewDialog QPushButton:pressed {
-    padding: 2px 8px;
+    padding: 0 __SPACE_3__;
 }
 #PreviewTransport #GhostButton[chrome="previewIcon"],
 #PreviewDialog #GhostButton[chrome="previewIcon"] {
     padding: 0;
-    min-width: 28px;
-    max-width: 28px;
-    min-height: 28px;
-    max-height: 28px;
+    min-width: __H_BUTTON__;
+    max-width: __H_BUTTON__;
+    min-height: __H_BUTTON__;
+    max-height: __H_BUTTON__;
 }
 #PreviewTransport #GhostButton[chrome="previewIcon"]:pressed,
 #PreviewDialog #GhostButton[chrome="previewIcon"]:pressed {

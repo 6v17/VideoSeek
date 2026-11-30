@@ -2,7 +2,7 @@
 
 import unittest
 
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QSizePolicy, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from ui.widgets.components import NavigationSidebar, SearchPage
 from ui.widgets.layout import preview_host_min_height
@@ -214,6 +214,30 @@ class SearchBrowseLayoutTests(unittest.TestCase):
         finally:
             page.hide()
             self._app.setStyleSheet(previous)
+
+    def test_docked_picture_is_locked_before_the_window_is_shown(self):
+        window = QMainWindow()
+        window.resize(1400, 800)
+        page = SearchPage()
+        self.assertEqual(page.preview_panel.preview_host.minimumHeight(), 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(page)
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(scroll)
+        window.setCentralWidget(central)
+        page._prime_docked_preview()
+        host = page.preview_panel.preview_host
+        locked = host.minimumHeight()
+        self.assertGreater(locked, 160)
+        self.assertEqual(host.maximumHeight(), locked)
+        window.show()
+        self._app.processEvents()
+        self.assertGreaterEqual(host.height(), 160)
+        self.assertAlmostEqual(host.height() / max(1, host.width()), 9 / 16, delta=0.08)
+        window.hide()
 
     def test_preview_host_min_waits_for_a_real_viewport(self):
         panel = PreviewPanel()

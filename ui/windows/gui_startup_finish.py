@@ -129,3 +129,6 @@ class StartupFinishGuiMixin:
             return
         self.theme_manager.bind_screen()
         self.apply_theme()
+        prime = getattr(getattr(self, "search_page", None), "_prime_docked_preview", None)
+        if callable(prime):
+            prime()
