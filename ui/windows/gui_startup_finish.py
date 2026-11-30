@@ -38,7 +38,7 @@ class StartupFinishGuiMixin:
         self.app_meta_controller.refresh(self.language)
         # Avoid a second blocking remote library dump right after refresh above.
         self._apply_team_mode_settings(refresh_library=False)
-        self._apply_agent_api_settings()
+        self.apply_agent_api_settings()
         QTimer.singleShot(0, self._bootstrap_understanding_resources)
         QTimer.singleShot(1500, self._idle_maintain_library_metadata)
         QTimer.singleShot(700, self._maybe_auto_show_startup_notices)

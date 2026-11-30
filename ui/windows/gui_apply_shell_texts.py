@@ -189,7 +189,7 @@ class ApplyShellTextsMixin:
             self.understanding_page.lbl_status.setText(t["ready"])
         self.settings_page.lbl_status.setText(t["settings_hint"])
         self._bind_sampling_preview_signals()
-        self._update_sampling_preview()
+        self.update_sampling_preview()
         if hasattr(self, "push_resources_status"):
             self.push_resources_status()
         if self._startup_complete:
