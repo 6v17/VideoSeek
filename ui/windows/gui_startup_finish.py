@@ -8,7 +8,6 @@ from PySide6.QtCore import QTimer
 from src.app.config import load_config
 from src.app.i18n import get_texts
 from src.app.logging_utils import get_logger
-from src.app.plugins import resolve_nav_page_order
 from src.services.about_service import get_local_about_payload
 from src.services.notice_service import get_local_notice_payload
 from src.services.version_service import get_local_version_status
@@ -81,7 +80,6 @@ class StartupFinishGuiMixin:
         self.notice_payload = None
         self.about_payload = None
         self._startup_complete = False
-        self._update_notice_auto_show_pending = False
         self._runtime_warmup_ready = False
         self._warmup_ready_callbacks = []
         self._warmup_started_bundle = False
@@ -104,9 +102,7 @@ class StartupFinishGuiMixin:
         self._last_index_issue_target = None
         self._search_indexing_notice_effect = None
         self._search_indexing_notice_animation = None
-        self._plugin_page_widgets = {}
         self._plugin_page_specs = {}
-        self._nav_page_order = resolve_nav_page_order(self._BUILTIN_NAV_PAGE_ORDER)
         cfg = load_config()
         self._debug_tools_enabled = bool(cfg.get("show_debug_test_buttons", False))
         self.is_dark_mode = cfg.get("theme", "dark") == "dark"

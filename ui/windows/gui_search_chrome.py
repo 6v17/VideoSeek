@@ -66,7 +66,9 @@ class SearchChromeGuiMixin:
         self._save_config_field("search_preview_collapsed", bool(collapsed))
         self._sync_docked_native_surfaces()
         if not collapsed:
-            self._give_search_preview_room()
+            from ui.windows.gui_sidebar import adopt_search_preview_width
+
+            adopt_search_preview_width(self)
 
     def _on_results_display_scale_settled(self, percent: int) -> None:
         from ui.widgets.result_grid import clamp_result_scale_percent

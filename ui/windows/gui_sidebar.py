@@ -8,6 +8,13 @@ from ui.widgets.components import NavigationSidebar
 from ui.widgets.scaffold import TopBar, make_runtime_inline_tip
 
 
+def adopt_search_preview_width(window) -> None:
+    page = getattr(window, "search_page", None)
+    adopt = getattr(page, "adopt_preview_width", None)
+    if callable(adopt):
+        adopt()
+
+
 class SidebarGuiMixin:
     """Collapses the nav column and keeps a restore button on the top bar."""
 
@@ -22,7 +29,7 @@ class SidebarGuiMixin:
         if sidebar is not None:
             sidebar.setVisible(not hidden)
         self._place_sidebar_restore()
-        QTimer.singleShot(0, self._give_search_preview_room)
+        QTimer.singleShot(0, lambda: adopt_search_preview_width(self))
 
     def _place_sidebar_restore(self) -> None:
         button = getattr(self, "btn_sidebar_restore", None)
@@ -45,12 +52,6 @@ class SidebarGuiMixin:
         root = getattr(self, "_app_root", None)
         if root is not None and button.parentWidget() is not root:
             button.setParent(root)
-
-    def _give_search_preview_room(self) -> None:
-        page = getattr(self, "search_page", None)
-        adopt = getattr(page, "adopt_preview_width", None)
-        if callable(adopt):
-            adopt()
 
     def _build_window_chrome(self, main_layout, central):
         """Build the sidebar, restore button, and top bar."""
