@@ -60,6 +60,9 @@ class ShellTopBarTests(unittest.TestCase):
         self.assertTrue(selected.isChecked())
         self.assertGreater(selected.width(), bar.width() - 40)
         self.assertLess(selected.width(), bar.width())
+        self.assertFalse(hasattr(bar, "btn_theme"))
+        self.assertFalse(hasattr(bar, "btn_github"))
+        self.assertEqual(bar._footer_icon_buttons, (bar.btn_donate, bar.btn_bilibili, bar.btn_qq))
         bar.hide()
 
     def test_shell_still_fits_1366x680(self):

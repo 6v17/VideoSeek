@@ -397,12 +397,10 @@ class MainWindow(
         self.sidebar.btn_page_understanding.clicked.connect(lambda: self.switch_page("understanding"))
         self.image_gallery_controller = ImageGalleryController(self)
         self.sidebar.btn_page_settings.clicked.connect(lambda: self.switch_page("settings"))
-        self.sidebar.btn_theme.clicked.connect(self.toggle_theme)
         self.top_bar.btn_theme.clicked.connect(self.toggle_theme)
         self.top_bar.btn_github.clicked.connect(self.open_github)
         self.top_bar.btn_help.clicked.connect(self.show_about)
         self.sidebar.btn_donate.clicked.connect(self.show_donate)
-        self.sidebar.btn_github.clicked.connect(self.open_github)
         self.sidebar.btn_bilibili.clicked.connect(self.open_bilibili)
         self.sidebar.btn_qq.clicked.connect(self.open_qq)
         self.sidebar.btn_language.clicked.connect(self.toggle_language)
@@ -1471,12 +1469,6 @@ class MainWindow(
         icon_size = sidebar_toolbar_icon_size()
         dark = bool(self.is_dark_mode)
         self.sidebar.apply_nav_icons(is_dark=dark)
-        self.sidebar.btn_theme.setText("")
-        self.sidebar.btn_theme.setIcon(theme_toolbar_icon(is_dark=dark))
-        self.sidebar.btn_theme.setIconSize(icon_size)
-        self.sidebar.btn_theme.setToolTip(
-            t["theme_switch_to_light"] if dark else t["theme_switch_to_dark"]
-        )
         bar = getattr(self, "top_bar", None)
         if bar is not None:
             theme_tip = t["theme_switch_to_light"] if dark else t["theme_switch_to_dark"]
@@ -1495,10 +1487,6 @@ class MainWindow(
         self.sidebar.btn_donate.setIcon(donate_toolbar_icon(is_dark=dark))
         self.sidebar.btn_donate.setIconSize(icon_size)
         self.sidebar.btn_donate.setToolTip(t["donate_tooltip"])
-        self.sidebar.btn_github.setIcon(github_toolbar_icon(is_dark=dark))
-        self.sidebar.btn_github.setIconSize(icon_size)
-        self.sidebar.btn_github.setToolTip(t["sidebar_github_tooltip"])
-        self.sidebar.btn_github.setVisible(bool(social.get("github_url")))
 
         has_bilibili = bool(social.get("bilibili_url"))
         self.sidebar.btn_bilibili.setIcon(bilibili_toolbar_icon(is_dark=dark))

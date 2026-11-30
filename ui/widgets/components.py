@@ -368,19 +368,12 @@ class NavigationSidebar(QWidget):
         footer_icon_layout.setContentsMargins(0, 0, 0, 0)
         footer_icon_layout.setSpacing(6)
 
-        self.btn_theme = _make_sidebar_icon_button()
         self.btn_donate = _make_sidebar_icon_button()
-        self.btn_github = _make_sidebar_icon_button()
         self.btn_bilibili = _make_sidebar_icon_button()
         self.btn_qq = _make_sidebar_icon_button()
+        self._footer_icon_buttons = (self.btn_donate, self.btn_bilibili, self.btn_qq)
 
-        for button in (
-            self.btn_theme,
-            self.btn_donate,
-            self.btn_github,
-            self.btn_bilibili,
-            self.btn_qq,
-        ):
+        for button in self._footer_icon_buttons:
             footer_icon_layout.addWidget(button, 1)
 
         self._footer_host = QWidget()
@@ -392,7 +385,7 @@ class NavigationSidebar(QWidget):
             button.setFixedHeight(COMPONENT_SIZES["sidebar_action_height"])
             footer_layout.addWidget(button)
 
-        for button in [self.btn_theme, self.btn_donate, self.btn_github, self.btn_bilibili, self.btn_qq]:
+        for button in self._footer_icon_buttons:
             button.setCursor(Qt.PointingHandCursor)
 
         footer_layout.addWidget(self.footer_icon_row)
@@ -459,7 +452,7 @@ class NavigationSidebar(QWidget):
             button.setFixedHeight(nav_h)
         for button in (self.btn_notice, self.btn_about, self.btn_language):
             button.setFixedHeight(foot_h)
-        for button in (self.btn_theme, self.btn_donate, self.btn_github, self.btn_bilibili, self.btn_qq):
+        for button in self._footer_icon_buttons:
             button.setFixedHeight(foot_h)
         self._sidebar_plan = plan
         self._brand_host.hide()
@@ -478,7 +471,7 @@ class NavigationSidebar(QWidget):
     def _fill_sidebar_more_menu(self) -> None:
         menu = self._sidebar_more_menu
         menu.clear()
-        for button in (self.btn_theme, self.btn_donate, self.btn_github, self.btn_bilibili, self.btn_qq):
+        for button in self._footer_icon_buttons:
             if button.isHidden():
                 continue
             label = button.toolTip() or button.text() or " "
