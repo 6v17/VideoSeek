@@ -26,6 +26,8 @@ from ui.windows.gui_theme_language import ThemeLanguageGuiMixin
 from ui.windows.gui_messages import MessageDialogsGuiMixin
 from ui.windows.gui_shot_list import ShotListGuiMixin
 from ui.windows.gui_apply_texts import ApplyTextsGuiMixin
+from ui.windows.gui_apply_page_texts import ApplyPageTextsMixin
+from ui.windows.gui_apply_shell_texts import ApplyShellTextsMixin
 
 
 class MainWindow(
@@ -34,6 +36,8 @@ class MainWindow(
     StartupNoticesGuiMixin,
     TrayGuiMixin,
     ApplyTextsGuiMixin,
+    ApplyPageTextsMixin,
+    ApplyShellTextsMixin,
     SettingsGuiMixin,
     PreviewGuiMixin,
     PreviewSurfaceGuiMixin,
