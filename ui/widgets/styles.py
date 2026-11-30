@@ -3607,13 +3607,13 @@ QToolTip {
     padding: 0 14px;
     color: __ACCENT__;
 }
-/* Settings rows: drop the divider, keep a fixed row. Earlier SettingRow rules stay. */
+/* Settings rows: no divider. Short rows stay 56px; a second line of controls may grow. */
 #SettingsPage #SettingRowContainer {
     border: none;
     border-bottom: none;
     background: transparent;
     min-height: 56px;
-    max-height: 56px;
+    max-height: 168px;
 }
 #SettingsPage #SettingRowContainer:hover {
     background: transparent;
@@ -3625,9 +3625,6 @@ QToolTip {
     border: none;
     padding: 0;
     spacing: 0;
-}
-#SettingsPage #SettingRowContainer {
-    max-height: 168px;
 }
 #SettingsPage #SettingsColumns {
     background: transparent;
