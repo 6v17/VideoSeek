@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from ui.windows.gui_library_indexing import LibraryIndexingGuiMixin
+from ui.windows.gui_library_index_issues import LibraryIndexIssuesMixin
 
 
 class FixMissingVectorsButtonTests(unittest.TestCase):
@@ -14,7 +14,7 @@ class FixMissingVectorsButtonTests(unittest.TestCase):
         cls._app = QApplication.instance() or QApplication(sys.argv)
 
     def _host(self, button, *, busy=False):
-        host = LibraryIndexingGuiMixin.__new__(LibraryIndexingGuiMixin)
+        host = LibraryIndexIssuesMixin.__new__(LibraryIndexIssuesMixin)
         host.texts = {
             "fix_missing_vectors": "修复向量",
             "fix_missing_vectors_count": "修复 {count}",
@@ -22,9 +22,9 @@ class FixMissingVectorsButtonTests(unittest.TestCase):
         }
         host.library_page = SimpleNamespace(btn_fix_missing_vectors=button)
         host.indexing_controller = SimpleNamespace(is_busy=lambda: busy)
-        host._dialogue_index_running = lambda: False
-        host._remove_library_worker_running = lambda: False
-        host._remove_selected_videos_worker_running = lambda: False
+        host.dialogue_index_running = lambda: False
+        host.remove_library_worker_running = lambda: False
+        host.remove_selected_videos_worker_running = lambda: False
         return host
 
     @patch("src.services.team_mode_service.is_team_client_mode", return_value=False)
@@ -40,7 +40,7 @@ class FixMissingVectorsButtonTests(unittest.TestCase):
         host.library_page.btn_cleanup_missing = QPushButton()
         host.library_page.btn_cleanup_missing.setVisible(False)
 
-        host._refresh_fix_missing_vectors_button(count=3)
+        host.refresh_fix_missing_vectors_button(count=3)
 
         self.assertEqual(button.objectName(), "WarningButton")
         self.assertTrue(button.isEnabled())
@@ -60,7 +60,7 @@ class FixMissingVectorsButtonTests(unittest.TestCase):
         host.library_page.btn_cleanup_missing = QPushButton()
         host.library_page.btn_cleanup_missing.setVisible(False)
 
-        host._refresh_fix_missing_vectors_button(count=0)
+        host.refresh_fix_missing_vectors_button(count=0)
 
         self.assertEqual(button.objectName(), "GhostButton")
         self.assertFalse(button.isEnabled())

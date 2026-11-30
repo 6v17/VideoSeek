@@ -357,19 +357,19 @@ class GuiSettingsPathTests(unittest.TestCase):
                 is_busy=MagicMock(return_value=False),
                 start=MagicMock(return_value=True),
             ),
-            _dialogue_index_running=MagicMock(return_value=False),
-            _remove_library_worker_running=MagicMock(return_value=False),
-            _apply_index_issue_button_state=MagicMock(),
-            _apply_cleanup_missing_button_state=MagicMock(),
+            dialogue_index_running=MagicMock(return_value=False),
+            remove_library_worker_running=MagicMock(return_value=False),
+            apply_index_issue_button_state=MagicMock(),
+            apply_cleanup_missing_button_state=MagicMock(),
             refresh_library_table=MagicMock(),
             show_error_dialog=MagicMock(),
             _refresh_search_session_hint=MagicMock(),
             _runtime_warmup_ready=True,
             _last_index_issues=["old issue"],
-            _last_index_issue_target="old",
+            last_index_issue_target="old",
         )
 
-        self.Target._start_index_update(dummy, target_lib="D:/videos", rebuild_global_assets=False)
+        self.Target.start_index_update(dummy, target_lib="D:/videos", rebuild_global_assets=False)
 
         dummy.library_page.btn_sync_db.setEnabled.assert_called_once_with(False)
         dummy.library_page.btn_import_subtitle_srt.setEnabled.assert_called_once_with(False)

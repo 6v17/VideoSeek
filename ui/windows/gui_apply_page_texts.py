@@ -168,8 +168,8 @@ class ApplyPageTextsMixin:
             )
         )
         self.library_page.btn_cleanup_missing.setText(t["cleanup_missing_vectors"])
-        if hasattr(self, "_refresh_fix_missing_vectors_button"):
-            self._refresh_fix_missing_vectors_button()
+        if hasattr(self, "refresh_fix_missing_vectors_button"):
+            self.refresh_fix_missing_vectors_button()
         self.library_page.btn_remove_selected_videos.setText(
             t.get("remove_selected_videos", "Remove selected videos")
         )
@@ -181,8 +181,8 @@ class ApplyPageTextsMixin:
         self.library_page.btn_debug_system_oom.setText(t["debug_system_oom"])
         self.library_page.btn_debug_gpu_oom.setVisible(getattr(self, "_debug_tools_enabled", False))
         self.library_page.btn_debug_system_oom.setVisible(getattr(self, "_debug_tools_enabled", False))
-        self._apply_index_issue_button_state(bool(self._last_index_issues))
-        self._refresh_cleanup_missing_button_state(probe=True)
+        self.apply_index_issue_button_state(bool(self._last_index_issues))
+        self.refresh_cleanup_missing_button_state(probe=True)
 
     def _apply_texts_understanding_page(self, t):
         self.understanding_page.header.title.setText(t["understanding_page_title"])

@@ -9,7 +9,9 @@ from ui.windows.gui_preview import PreviewGuiMixin
 from ui.windows.gui_preview_surface import PreviewSurfaceGuiMixin
 from ui.windows.gui_sidebar import SidebarGuiMixin
 from ui.windows.gui_startup_finish import StartupFinishGuiMixin
+from ui.windows.gui_library import LibraryGuiMixin
 from ui.windows.gui_library_indexing import LibraryIndexingGuiMixin
+from ui.windows.gui_library_index_issues import LibraryIndexIssuesMixin
 from ui.windows.gui_understanding import UnderstandingGuiMixin
 from ui.windows.gui_understanding_asr import UnderstandingAsrGuiMixin
 from ui.windows.gui_understanding_llm import UnderstandingLlmGuiMixin
@@ -49,7 +51,9 @@ class MainWindow(
     PreviewSurfaceGuiMixin,
     SidebarGuiMixin,
     StartupFinishGuiMixin,
+    LibraryGuiMixin,
     LibraryIndexingGuiMixin,
+    LibraryIndexIssuesMixin,
     UnderstandingGuiMixin,
     UnderstandingLlmGuiMixin,
     UnderstandingAsrGuiMixin,

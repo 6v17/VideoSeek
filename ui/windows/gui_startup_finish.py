@@ -99,7 +99,7 @@ class StartupFinishGuiMixin:
         self._settings_loading = False
         self._settings_dirty_tracking_bound = False
         self._last_index_issues = []
-        self._last_index_issue_target = None
+        self.last_index_issue_target = None
         self._search_indexing_notice_effect = None
         self._search_indexing_notice_animation = None
         self._plugin_page_specs = {}

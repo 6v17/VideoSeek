@@ -135,6 +135,9 @@
 | 路径 | 说明 |
 |------|------|
 | `ui/windows/gui.py` | `MainWindow` 的启动顺序和 Qt 事件入口 |
+| `ui/windows/gui_library.py` | 资料库路径、添加、移除和库表 |
+| `ui/windows/gui_library_indexing.py` | 视觉索引和字幕索引任务 |
+| `ui/windows/gui_library_index_issues.py` | 索引失败、缺失文件和向量修复 |
 | `ui/windows/gui_search_actions.py` | 从当前查询页发起搜索、手机传图、打开结果文件 |
 | `ui/windows/gui_search_panel_state.py` | 搜索栏状态、预设、结果视图，以及查询区和预览区的折叠与缩放 |
 | `ui/windows/gui_search_scope.py` | 这次搜索覆盖哪些资料库 |
@@ -242,7 +245,7 @@
 - 顶栏放全局动作：主题、GitHub、帮助。侧栏底部只放赞助、B站、QQ。
 - 浅色底三层：内容 `#f7f7f7`、侧栏 `#f3f3f3`、卡片白。
 - 中英文文案成对改。没有调用方的隐藏控件删掉。
-- 一个 mixin 文件只做一件能用一句话说清的事。一句话装不满的文件收回去，不按单个方法再拆。搜索停在三块：发起搜索（`gui_search_actions.py`）、搜索栏和结果区怎么显示（`gui_search_panel_state.py`）、搜索范围（`gui_search_scope.py`）。设置停在加载保存、路径搬家、团队、采样、本机 Agent。`gui_library_indexing.py` 和 `gui_understanding.py` 先留着；真要改其中一块、而且这一改超过一百行时，再按那一块的职责切开。资料库索引若切开，只分成库管理、索引任务、失败处理。
+- 一个 mixin 文件只做一件能用一句话说清的事。一句话装不满的文件收回去，不按单个方法再拆。搜索停在三块：发起搜索（`gui_search_actions.py`）、搜索栏和结果区怎么显示（`gui_search_panel_state.py`）、搜索范围（`gui_search_scope.py`）。设置停在加载保存、路径搬家、团队、采样、本机 Agent。资料库索引停在三块：库管理（`gui_library.py`）、索引任务（`gui_library_indexing.py`）、失败处理（`gui_library_index_issues.py`）。`gui_understanding.py` 先留着；真要改、而且这一改超过一百行时，再按那一块的职责切开。
 
 找方法先看文件名，不要在全部 mixin 里搜：
 
@@ -252,7 +255,9 @@
 | 语言切换入口 | `gui_apply_texts.py` |
 | 资料库和理解页文案 | `gui_apply_page_texts.py` |
 | 顶栏、搜索、相册、设置文案 | `gui_apply_shell_texts.py` |
-| 资料库路径、索引、失败 | `gui_library_indexing.py` |
+| 资料库路径、添加和移除 | `gui_library.py` |
+| 索引任务 | `gui_library_indexing.py` |
+| 索引失败和修复 | `gui_library_index_issues.py` |
 | 模型包导入 | `gui_model_packages.py` |
 | 信息、错误、确认 | `gui_messages.py` |
 | 页面切换、顶栏标题 | `gui_navigation.py` |
