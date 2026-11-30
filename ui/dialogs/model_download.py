@@ -27,6 +27,16 @@ from ui.widgets.sidebar_icons import github_toolbar_icon, package_toolbar_icon
 from ui.widgets.styles import THEME_COLORS_DARK, THEME_COLORS_LIGHT, repolish_widget
 
 
+def _import_busy_detail(text: str) -> str:
+    raw = str(text or "").strip()
+    lower = raw.lower()
+    if lower.startswith("importing ") and lower.endswith(".zip"):
+        return os.path.basename(raw[len("Importing ") :])
+    if lower.endswith(".zip"):
+        return os.path.basename(raw)
+    return ""
+
+
 def _format_bytes(size: int) -> str:
     value = float(max(0, int(size or 0)))
     for unit in ("B", "KB", "MB", "GB"):
@@ -115,14 +125,19 @@ class ModelPendingRow(QFrame):
         self.name_label = QLabel(name)
         self.name_label.setObjectName("ModelPendingRowName")
         self.name_label.setWordWrap(False)
-        self.name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.name_label.setMinimumWidth(0)
+        self.name_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.meta_label = QLabel(f"{kind} · {size_text}")
         self.meta_label.setObjectName("ModelPendingRowMeta")
+        self.meta_label.setMinimumWidth(0)
+        self.meta_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         text_col.addWidget(self.name_label)
         text_col.addWidget(self.meta_label)
         layout.addLayout(text_col, 1)
         self.setToolTip(path)
+        self.setMinimumWidth(0)
         self.setMinimumHeight(44)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def set_selected(self, selected: bool):
         self.setProperty("selected", bool(selected))
@@ -142,6 +157,7 @@ class ModelDownloadDialog(QDialog):
         self._downloading = False
         self._selected_files = []
         self._mode = "manage"
+        self._shell_compact = False
 
         self.setObjectName("ModelImportDialog")
         self.setWindowTitle(self.texts.get("model_import_dialog_title", self.texts["models_missing_title"]))
@@ -236,11 +252,11 @@ class ModelDownloadDialog(QDialog):
         self.go_github_download_button.setCursor(Qt.PointingHandCursor)
         self.go_github_download_button.setIcon(github_toolbar_icon(is_dark=self._is_dark, size=16))
         self.go_github_download_button.setIconSize(QSize(16, 16))
-        self.go_github_download_button.setMinimumHeight(36)
+        self.go_github_download_button.setFixedHeight(36)
         self.go_download_button = QPushButton(self.texts.get("model_go_download_page", "123盘下载"))
         self.go_download_button.setObjectName("GhostButton")
         self.go_download_button.setCursor(Qt.PointingHandCursor)
-        self.go_download_button.setMinimumHeight(36)
+        self.go_download_button.setFixedHeight(36)
         download_row.addStretch(1)
         download_row.addWidget(self.go_github_download_button, 0)
         download_row.addWidget(self.go_download_button, 0)
@@ -278,6 +294,7 @@ class ModelDownloadDialog(QDialog):
         self.upload_file_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.upload_file_list.setAlternatingRowColors(False)
         self.upload_file_list.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.upload_file_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         pending_layout.addLayout(pending_header)
         pending_layout.addWidget(self.upload_file_list)
 
@@ -286,20 +303,27 @@ class ModelDownloadDialog(QDialog):
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedHeight(8)
         self.progress_label = QLabel()
         self.progress_label.setObjectName("DialogBodyLabel")
         self.progress_label.setWordWrap(True)
 
-        action_row = QHBoxLayout()
-        action_row.setSpacing(8)
+        self._import_gap = QWidget()
+        self._import_gap.setFixedWidth(16)
+        self._import_gap.hide()
         self.import_button = QPushButton()
         self.import_button.setObjectName("PrimaryButton")
+        self.import_button.setFixedHeight(36)
+        self.import_button.setMinimumWidth(132)
         self.done_button = QPushButton(self.texts["model_ready_action"])
         self.done_button.setObjectName("PrimaryButton")
+        self.done_button.setFixedHeight(36)
+        self.done_button.setMinimumWidth(96)
         self.done_button.hide()
-        action_row.addStretch(1)
-        action_row.addWidget(self.import_button, 0)
-        action_row.addWidget(self.done_button, 0)
+        download_row.addWidget(self._import_gap, 0)
+        download_row.addWidget(self.import_button, 0)
+        download_row.addWidget(self.done_button, 0)
 
         # Compatibility aliases for older chrome helpers.
         self.body_label = QLabel(self)
@@ -322,7 +346,6 @@ class ModelDownloadDialog(QDialog):
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.progress_label)
         layout.addLayout(download_row)
-        layout.addLayout(action_row)
         outer.addWidget(self._card)
 
         self.remove_files_button.clicked.connect(self._remove_selected_files)
@@ -341,6 +364,23 @@ class ModelDownloadDialog(QDialog):
         super().showEvent(event)
         for delay_ms in (0, 16, 50, 120, 200):
             QTimer.singleShot(delay_ms, self._center_over_parent_or_screen)
+            QTimer.singleShot(delay_ms, self._sync_pending_row_widths)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._sync_pending_row_widths()
+
+    def _sync_pending_row_widths(self):
+        viewport = self.upload_file_list.viewport()
+        width = viewport.width() if viewport is not None else 0
+        if width < 80:
+            return
+        for row_index in range(self.upload_file_list.count()):
+            item = self.upload_file_list.item(row_index)
+            hint = item.sizeHint()
+            height = max(hint.height(), 48)
+            if hint.width() != width or hint.height() != height:
+                item.setSizeHint(QSize(width, height))
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -413,21 +453,18 @@ class ModelDownloadDialog(QDialog):
         if self._downloading:
             self.import_button.setEnabled(False)
             return
-        if has_files:
-            self.import_button.setText(self.texts.get("model_upload_package", "Import"))
-            self.import_button.setObjectName("PrimaryButton")
-            self.import_button.setEnabled(True)
-        else:
-            self.import_button.setText(self.texts.get("model_upload_choose_cta", "Choose package"))
-            self.import_button.setObjectName("PrimaryButton")
-            self.import_button.setEnabled(True)
+        self.import_button.setVisible(has_files)
+        self._import_gap.setVisible(has_files)
+        if not has_files:
+            return
+        self.import_button.setText(self.texts.get("model_upload_package", "Import"))
+        self.import_button.setObjectName("PrimaryButton")
+        self.import_button.setEnabled(True)
         repolish_widget(self.import_button)
 
     def _on_primary_clicked(self):
         if self._selected_files:
             self._emit_import_requested()
-        else:
-            self._select_files()
 
     def _show_import_chrome(self, *, download_enabled: bool = True):
         self.status_caption.show()
@@ -435,12 +472,12 @@ class ModelDownloadDialog(QDialog):
         self.progress_title.hide()
         self.progress_bar.hide()
         self.progress_label.hide()
-        self.import_button.show()
         self.go_download_button.show()
         self.go_download_button.setEnabled(download_enabled)
         self.go_github_download_button.show()
         self.go_github_download_button.setEnabled(True)
         self.done_button.hide()
+        self._use_compact_shell(False)
         self._refresh_file_list()
 
     def _set_busy_chrome(self):
@@ -452,10 +489,12 @@ class ModelDownloadDialog(QDialog):
         self.pending_section.hide()
         self.go_download_button.hide()
         self.go_github_download_button.hide()
+        self._import_gap.hide()
         self.progress_title.show()
         self.progress_bar.show()
         self.progress_label.show()
-        self.import_button.setEnabled(False)
+        self.import_button.hide()
+        self._import_gap.hide()
         self.done_button.hide()
 
     def set_missing_state(self, missing_files, folder, download_enabled=True):
@@ -487,19 +526,49 @@ class ModelDownloadDialog(QDialog):
         self.setWindowTitle(self.title_label.text())
         self.subtitle_label.hide()
         self.progress_title.setText(self.texts["model_download_in_progress"])
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setTextVisible(False)
         self.progress_bar.setValue(value)
         self.progress_label.setText(text)
         self._set_busy_chrome()
 
     def set_import_progress_state(self, value, text):
+        del value
         self._downloading = True
-        self.title_label.setText(self.texts.get("model_upload_package", "Import"))
-        self.setWindowTitle(self.title_label.text())
+        title = self.texts.get("model_import_in_progress", "Importing model package")
+        self.title_label.setText(title)
+        self.setWindowTitle(title)
         self.subtitle_label.hide()
-        self.progress_title.setText(self.texts.get("model_import_in_progress", "Importing model package"))
-        self.progress_bar.setValue(value)
-        self.progress_label.setText(text)
+        self.progress_title.hide()
+        detail = _import_busy_detail(text)
+        self.progress_label.setText(detail)
+        self.progress_label.setVisible(bool(detail))
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.setTextVisible(False)
         self._set_busy_chrome()
+        self.progress_title.hide()
+        self.progress_label.setVisible(bool(detail))
+        self._use_compact_shell(True)
+
+    def _use_compact_shell(self, compact: bool):
+        if compact:
+            self._shell_compact = True
+            self.setMinimumSize(360, 140)
+            self.resize(420, 168)
+            QTimer.singleShot(0, self._center_over_parent_or_screen)
+            return
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setTextVisible(False)
+        if not self._shell_compact:
+            return
+        self._shell_compact = False
+        apply_dialog_size(
+            self,
+            QSize(560, 500),
+            QSize(520, 440),
+            WINDOW_SIZES["notice_dialog"]["screen_margin"],
+        )
+        QTimer.singleShot(0, self._center_over_parent_or_screen)
 
     def set_error_state(self, error_text, missing_files, folder, download_enabled=True):
         self._downloading = False
@@ -533,6 +602,7 @@ class ModelDownloadDialog(QDialog):
         self.pending_section.hide()
         self.go_download_button.hide()
         self.go_github_download_button.hide()
+        self._import_gap.hide()
         self.progress_title.show()
         self.progress_bar.show()
         self.progress_label.show()
@@ -558,11 +628,16 @@ class ModelDownloadDialog(QDialog):
         self.pending_section.hide()
         self.go_download_button.hide()
         self.go_github_download_button.hide()
+        self._import_gap.hide()
         self.progress_title.hide()
         self.progress_bar.hide()
         self.progress_label.hide()
         self.import_button.hide()
         self.done_button.show()
+        if self._shell_compact:
+            self.setMinimumSize(360, 180)
+            self.resize(420, 210)
+            QTimer.singleShot(0, self._center_over_parent_or_screen)
 
     def set_manage_state(self):
         self._downloading = False
@@ -621,9 +696,10 @@ class ModelDownloadDialog(QDialog):
             item.setData(Qt.UserRole, path)
             item.setToolTip(path)
             row = ModelPendingRow(path, self.texts)
-            item.setSizeHint(row.sizeHint().expandedTo(QSize(0, 48)))
+            item.setSizeHint(QSize(0, max(48, row.sizeHint().height())))
             self.upload_file_list.addItem(item)
             self.upload_file_list.setItemWidget(item, row)
+        self._sync_pending_row_widths()
         has_files = bool(self._selected_files)
         count = len(self._selected_files)
         self.pending_count.setText(
