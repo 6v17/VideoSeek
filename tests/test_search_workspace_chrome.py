@@ -47,13 +47,13 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_clear_drops_the_preview_detail_card(self):
-        from ui.windows.gui_preview import PreviewGuiMixin
+        from ui.windows.gui_preview_strip import PreviewStripMixin
 
         page = SearchPage()
         panel = page.preview_panel
         panel.detail_name.setText("遭到流放的转生重骑士凭借游戏知识大开无双-06.mp4")
         panel.detail_body.setText("命中  00:13:45\n相似度  86%")
-        host = PreviewGuiMixin()
+        host = PreviewStripMixin()
         host.search_page = page
         host._preview_detail_token = ("clip.mp4", 825.0)
 

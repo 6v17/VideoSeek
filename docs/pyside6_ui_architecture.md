@@ -163,7 +163,9 @@
 | `ui/windows/gui_understanding_timeline.py` | 理解页当前视频的时间线和画面 |
 | `ui/windows/gui_understanding.py` | 理解证据的生成任务 |
 | `ui/windows/gui_understanding_dialogue.py` | 理解页对白、导出和证据详情 |
-| `ui/windows/gui_preview.py` | 内嵌预览、`PreviewDialog`、`open_segment_preview_dialog` |
+| `ui/windows/gui_preview.py` | 停靠播放、全屏层和浮窗 |
+| `ui/windows/gui_preview_strip.py` | 同片候选条、缩略图和片段详情 |
+| `ui/windows/gui_preview_export.py` | 预览片段的导出队列 |
 | `ui/windows/gui_preview_surface.py` | 停靠预览的原生视频窗口 |
 | `ui/windows/gui_sidebar.py` | 侧栏收起和顶栏上的恢复按钮 |
 | `ui/windows/gui_startup_finish.py` | 窗口字段、首次显示，以及画出来之后的库刷新 |
@@ -248,7 +250,7 @@
 - 顶栏放全局动作：主题、GitHub、帮助。侧栏底部只放赞助、B站、QQ。
 - 浅色底三层：内容 `#f7f7f7`、侧栏 `#f3f3f3`、卡片白。
 - 中英文文案成对改。没有调用方的隐藏控件删掉。
-- 一个 mixin 文件只做一件能用一句话说清的事。一句话装不满的文件收回去，不按单个方法再拆。搜索停在三块：发起搜索（`gui_search_actions.py`）、搜索栏和结果区怎么显示（`gui_search_panel_state.py`）、搜索范围（`gui_search_scope.py`）。设置停在加载保存、路径搬家、团队、采样、本机 Agent。资料库索引停在三块：库管理（`gui_library.py`）、索引任务（`gui_library_indexing.py`）、失败处理（`gui_library_index_issues.py`）。理解页停在六块：服务设置（`gui_understanding_settings.py`）、时间线（`gui_understanding_timeline.py`）、生成任务（`gui_understanding.py`）、对白和证据（`gui_understanding_dialogue.py`）、语音（`gui_understanding_asr.py`）、文稿（`gui_understanding_llm.py`）。
+- 一个 mixin 文件只做一件能用一句话说清的事。一句话装不满的文件收回去，不按单个方法再拆。搜索停在三块：发起搜索（`gui_search_actions.py`）、搜索栏和结果区怎么显示（`gui_search_panel_state.py`）、搜索范围（`gui_search_scope.py`）。设置停在加载保存、路径搬家、团队、采样、本机 Agent。资料库索引停在三块：库管理（`gui_library.py`）、索引任务（`gui_library_indexing.py`）、失败处理（`gui_library_index_issues.py`）。理解页停在六块：服务设置（`gui_understanding_settings.py`）、时间线（`gui_understanding_timeline.py`）、生成任务（`gui_understanding.py`）、对白和证据（`gui_understanding_dialogue.py`）、语音（`gui_understanding_asr.py`）、文稿（`gui_understanding_llm.py`）。预览停在三块：播放和浮层（`gui_preview.py`）、同片候选和详情（`gui_preview_strip.py`）、导出队列（`gui_preview_export.py`）。停靠窗口仍在 `gui_preview_surface.py`。
 
 找方法先看文件名，不要在全部 mixin 里搜：
 
@@ -264,7 +266,9 @@
 | 模型包导入 | `gui_model_packages.py` |
 | 信息、错误、确认 | `gui_messages.py` |
 | 页面切换、顶栏标题 | `gui_navigation.py` |
-| 预览播放和导出 | `gui_preview.py` |
+| 预览播放和浮层 | `gui_preview.py` |
+| 同片候选和详情 | `gui_preview_strip.py` |
+| 预览导出队列 | `gui_preview_export.py` |
 | 停靠预览的视频窗口 | `gui_preview_surface.py` |
 | 运行时横幅、GPU | `gui_runtime.py` |
 | 发起搜索、打开结果 | `gui_search_actions.py` |
