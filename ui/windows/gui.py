@@ -671,6 +671,7 @@ class MainWindow(
 
     def _build_scroll_page(self, page_widget, *, pin_to_viewport: bool = False):
         scroll = QScrollArea()
+        scroll.setObjectName("PageScroll")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)

@@ -461,6 +461,7 @@ class SettingsPage(QWidget, SettingsFormMixin):
         shell_layout = self.scaffold.content_layout
 
         self.scroll = _ViewportWidthScrollArea()
+        self.scroll.setObjectName("PageScroll")
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)

@@ -29,6 +29,7 @@ class ThemeManager(QObject):
         app.setProperty("videoseek_is_dark", bool(is_dark))
         app.setStyleSheet(style)
         palette = app.palette()
+        palette.setColor(QPalette.ColorRole.Window, QColor(str(colors.get("WINDOW") or "#f7f7f7")))
         palette.setColor(QPalette.ColorRole.Highlight, QColor(str(colors.get("ACCENT") or "#0078d4")))
         palette.setColor(
             QPalette.ColorRole.HighlightedText,

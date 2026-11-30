@@ -36,7 +36,7 @@ QMenu::separator {
     margin: __SPACE_1__ __SPACE_3__;
     background: __LINE__;
 }
-#AppRoot, #ContentArea {
+#AppRoot, #AppBody, #ContentArea {
     background: __WINDOW__;
 }
 #NavSidebar {
@@ -154,7 +154,7 @@ QMenu::separator {
     line-height: 1.5em;
 }
 #SettingsSectionHeader {
-    background: __FIELD__;
+    background: __PANEL__;
     border: none;
     border-bottom: 1px solid __LINE__;
     border-radius: 0;
@@ -3507,12 +3507,17 @@ QToolTip {
 }
 /* 广 shell: top bar + full-row nav. Earlier nav/page-header rules stay. */
 #TopBar {
-    background: __SIDEBAR__;
+    background: __WINDOW__;
     border: none;
     border-bottom: 1px solid __LINE__;
 }
 #ContentColumn {
     background: __WINDOW__;
+}
+QScrollArea#PageScroll,
+QScrollArea#PageScroll > QWidget > QWidget {
+    background: __WINDOW__;
+    border: none;
 }
 #BrandHeader {
     background: __SIDEBAR__;
@@ -3809,8 +3814,8 @@ THEME_COLORS_DARK_BASE = {
 }
 
 THEME_COLORS_LIGHT_BASE = {
-    # Win11-like gray shell; accent stays product blue.
-    "WINDOW": "#d4d4d4",
+    # Light shell: white content, sidebar one step cooler. Cards stay white.
+    "WINDOW": "#f7f7f7",
     "TEXT": "#2b2b2b",
     "HEADLINE": "#1a1a1a",
     "MUTED": "#6b6b6b",
@@ -3824,18 +3829,18 @@ THEME_COLORS_LIGHT_BASE = {
     "WARN_SOFT": "#fff4ce",
     "DANGER": "#c42b1c",
     "DANGER_SOFT": "#fde7e9",
-    "SIDEBAR": "#eeeeee",
+    "SIDEBAR": "#f3f3f3",
     "PANEL": "#ffffff",
-    "FIELD": "#e7e7e7",
-    "HERO": "#f7f7f7",
-    "HERO_LINE": "#d4d4d4",
-    "LINE": "#d4d4d4",
-    "LINE_STRONG": "#bdbdbd",
-    "TRACK": "#e4e4e4",
-    "SCROLL": "#b0b0b0",
+    "FIELD": "#f3f3f3",
+    "HERO": "#fafafa",
+    "HERO_LINE": "#e7e7e7",
+    "LINE": "#e7e7e7",
+    "LINE_STRONG": "#d6d6d6",
+    "TRACK": "#efefef",
+    "SCROLL": "#c6c6c6",
     "BUTTON_SOFT": "#f3f3f3",
-    "BUTTON_SOFT_HOVER": "#e2e2e2",
-    "BUTTON_SOFT_PRESSED": "#d8d8d8",
+    "BUTTON_SOFT_HOVER": "#ebebeb",
+    "BUTTON_SOFT_PRESSED": "#e3e3e3",
     "ACCENT_SOFT_HOVER": "#d0e7f8",
     "DANGER_SOFT_HOVER": "#f8d0d4",
     "SUCCESS_SOFT_HOVER": "#cfead9",
@@ -3845,7 +3850,7 @@ THEME_COLORS_LIGHT_BASE = {
     "SELECTION_BG": "rgba(0,120,212,0.14)",
     "FOCUS_RING": "rgba(0,120,212,0.40)",
     "SCRIM": "rgba(0,0,0,0.25)",
-    "VIDEO_BG": "#ececec",
+    "VIDEO_BG": "#f7f7f7",
     "NOTICE_BG": "#e8f3fc",
     "NOTICE_LINE": "#0078d4",
     "NOTICE_TEXT": "#0b3b66",

@@ -34,9 +34,9 @@ class ThemeTokenTests(unittest.TestCase):
         from ui.widgets.styles import THEME_COLORS_LIGHT_BASE
 
         merged = load_merged_theme_colors(False, THEME_COLORS_LIGHT_BASE)
-        self.assertEqual(merged["WINDOW"], "#d4d4d4")
-        self.assertEqual(merged["FIELD"], "#e7e7e7")
-        self.assertEqual(merged["BUTTON_SOFT_HOVER"], "#e2e2e2")
+        self.assertEqual(merged["WINDOW"], "#f7f7f7")
+        self.assertEqual(merged["FIELD"], "#f3f3f3")
+        self.assertEqual(merged["BUTTON_SOFT_HOVER"], "#ebebeb")
         self.assertEqual(merged["SUCCESS_SOFT_HOVER"], "#cfead9")
         self.assertEqual(merged["SELECTION_BG"], "rgba(0,120,212,0.14)")
         self.assertEqual(merged["SCRIM"], "rgba(0,0,0,0.25)")
@@ -46,7 +46,7 @@ class ThemeTokenTests(unittest.TestCase):
 
         for base, dark in ((THEME_COLORS_DARK_BASE, True), (THEME_COLORS_LIGHT_BASE, False)):
             merged = load_merged_theme_colors(dark, base)
-            self.assertGreater(_contrast(merged["PANEL"], merged["WINDOW"]), 1.4)
+            self.assertGreater(_contrast(merged["PANEL"], merged["WINDOW"]), 1.04)
             self.assertNotEqual(merged["SIDEBAR"], merged["WINDOW"])
             self.assertNotEqual(merged["FIELD"], merged["PANEL"])
 
