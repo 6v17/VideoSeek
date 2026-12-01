@@ -99,10 +99,62 @@ class ThumbnailHttpTests(unittest.TestCase):
         self.assertTrue(is_blank_preview_frame(white))
         self.assertFalse(is_blank_preview_frame(picture))
 
+    def test_low_contrast_fades_are_blank_and_subtitled_dark_frames_are_kept(self):
+        # 8×8 is sampled at every pixel (stride is 1), so mean/spread match the array.
+        def solid(value: int):
+            return np.full((8, 8, 3), int(value), dtype=np.uint8)
+
+        # Pure black, 8% / 12% / 15% fade grays, 96% white, pure white.
+        for value in (0, 19, 30, 37, 244, 255):
+            self.assertTrue(is_blank_preview_frame(solid(value)), value)
+        # Flat, but outside the dark-fade band and short of a white flash.
+        for value in (50, 128, 230):
+            self.assertFalse(is_blank_preview_frame(solid(value)), value)
+
+        # mean 30, spread ~10: still a fade, just a little texture.
+        fade = np.full((8, 8, 3), 24, dtype=np.uint8)
+        fade.reshape(-1, 3)[:16] = 48
+        self.assertLess(float(fade.std()), 18.0)
+        self.assertTrue(is_blank_preview_frame(fade))
+
+        # Dark field with a bright patch. Spread stays above the fade gate.
+        detail = np.full((8, 8, 3), 22, dtype=np.uint8)
+        detail.reshape(-1, 3)[:10] = 80
+        self.assertGreaterEqual(float(detail.std()), 18.0)
+        self.assertLess(float(detail.mean()), 45.0)
+        self.assertFalse(is_blank_preview_frame(detail))
+
+        # Black field, one white column: subtitles must not be skipped.
+        subtitle = np.zeros((8, 8, 3), dtype=np.uint8)
+        subtitle[:, :1, :] = 255
+        self.assertGreater(float(subtitle.std()), 18.0)
+        self.assertFalse(is_blank_preview_frame(subtitle))
+
     def _content_frame(self):
         frame = np.zeros((32, 32, 3), dtype=np.uint8)
         frame[:, 8:24, :] = 160
         return frame
+
+    def test_fade_gray_middle_uses_the_quarter_offset(self):
+        fade = np.full((8, 8, 3), 30, dtype=np.uint8)
+        content = self._content_frame()
+        capture = mock.Mock()
+        cv2 = mock.Mock()
+        with mock.patch(
+            "src.media.thumbnail.read_captured_frame",
+            return_value=(content, 6.0),
+        ) as seek:
+            picked = nudge_off_blank_frame(
+                capture,
+                cv2,
+                fade,
+                4.0,
+                start_sec=0.0,
+                end_sec=8.0,
+            )
+        self.assertIs(picked, content)
+        seek.assert_called_once()
+        self.assertAlmostEqual(seek.call_args.args[2], 6.0)
 
     def test_quarter_after_middle_replaces_a_blank_middle(self):
         black = np.zeros((32, 32, 3), dtype=np.uint8)

@@ -138,9 +138,12 @@ def _frame_close_enough(landed_sec, target_sec: float, max_drift_sec: float | No
 
 
 def is_blank_preview_frame(frame) -> bool:
-    """True when the frame is a near-uniform black or white flash.
+    """True for a flat black/white flash or a low-contrast fade frame.
 
-    Samples pixels already in memory. No extra decode.
+    Samples pixels already in memory. No extra decode. An 8-15% fade is dark
+    and nearly flat, so it counts as blank. A dark frame with real contrast
+    (white subtitles on black) has a much higher spread and is kept.
+    Near-uniform white stays on a tighter gate than the dark fade.
     """
     if frame is None or getattr(frame, "size", 0) < 16 or getattr(frame, "ndim", 0) < 2:
         return False
@@ -151,9 +154,13 @@ def is_blank_preview_frame(frame) -> bool:
         return False
     mean = float(pixels.mean())
     spread = float(pixels.std())
-    if spread > 10.0:
-        return False
-    return mean < 16.0 or mean > 242.0
+    # Dark fade, including a little grain above the old spread gate of 10.
+    if mean < 45.0 and spread < 18.0:
+        return True
+    # Near-uniform white flash. A bright picture with real contrast is kept.
+    if spread <= 10.0 and mean > 235.0:
+        return True
+    return False
 
 
 def segment_blank_offsets(start_sec: float, end_sec: float) -> tuple[float, float] | None:
@@ -176,7 +183,7 @@ def nudge_off_blank_frame(
     start_sec: float,
     end_sec: float,
 ):
-    """If the segment middle is a black/white flash, try two other in-segment times.
+    """If the segment middle is a black, white, or fade flash, try two other times.
 
     Order is the middle (already in ``frame``), then middle + span/4, then
     middle - span/4. Both offsets stay inside the segment. A decoder keyframe
