@@ -74,4 +74,6 @@ jobs:
 
       - name: Run tests
         timeout-minutes: 30
+        env:
+          PYTHONUNBUFFERED: "1"
         run: python -m pytest tests/ -q --tb=line

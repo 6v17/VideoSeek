@@ -10,6 +10,8 @@ import types
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, NonCallableMagicMock
 
+import pytest
+
 # Point config I/O at a temp file before any test imports load_config().
 # VIDEOSEEK_CONFIG_PATH already set by the caller is left alone.
 if not os.environ.get("VIDEOSEEK_CONFIG_PATH", "").strip():
@@ -77,3 +79,21 @@ def pytest_collectstart(collector) -> None:
 
 def pytest_runtest_setup(item) -> None:
     _restore_protected_modules()
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_sessionfinish(session, exitstatus):
+    """Run outside the other sessionfinish hooks, then leave if this is CI.
+
+    The Windows GitHub runner loads FFmpeg and Qt into one process. After
+    pytest has finished, unloading those DLLs can abort with Windows error
+    127 (procedure not found). Bash then fails the step. Exit with the status
+    pytest already chose, once the summary is flushed.
+    """
+    result = yield
+    if os.environ.get("GITHUB_ACTIONS") == "true" and os.name == "nt":
+        sys.stdout.flush()
+        sys.stderr.flush()
+        # SystemExit still runs atexit, which is the crash. os._exit does not.
+        os._exit(int(exitstatus))
+    return result
