@@ -540,6 +540,27 @@ class ConfigMigrationTests(unittest.TestCase):
     def test_default_config_includes_sampling_rules_template(self):
         self.assertEqual(config_module.DEFAULT_CONFIG["sampling_fps_rules"], "0-10m=2; 10m-=1")
 
+    def test_test_mode_does_not_rewrite_user_config_when_exists_is_stubbed(self):
+        # Export tests used to patch os.path.exists to False for the whole process.
+        # load_config then treated the real config as missing and overwrote it.
+        real_config = Path(config_module._USER_CONFIG_FILE)
+        real_before = real_config.read_bytes() if real_config.is_file() else None
+        with tempfile.TemporaryDirectory() as temp_dir:
+            stand_in = Path(temp_dir) / "config.json"
+            stand_in.write_text('{"marker":"keep"}', encoding="utf-8")
+            stand_before = stand_in.read_bytes()
+            with (
+                patch.dict(os.environ, {"VIDEOSEEK_TEST_MODE": "1"}, clear=False),
+                patch.object(config_module, "CONFIG_FILE", str(stand_in)),
+                patch.object(config_module, "_USER_CONFIG_FILE", str(stand_in)),
+                patch("os.path.exists", return_value=False),
+            ):
+                loaded = config_module.load_config()
+            self.assertEqual(stand_in.read_bytes(), stand_before)
+            self.assertNotIn("marker", loaded)
+        if real_before is not None:
+            self.assertEqual(real_config.read_bytes(), real_before)
+
 
 if __name__ == "__main__":
     unittest.main()

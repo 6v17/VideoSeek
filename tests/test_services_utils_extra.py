@@ -211,7 +211,7 @@ class UtilsTests(unittest.TestCase):
             "preview_height": 360,
         },
     )
-    @patch("src.media.export_clip.os.path.exists", return_value=False)
+    @patch("src.media.export_clip._path_exists", return_value=False)
     def test_create_preview_clip_uses_precise_seek_after_input(
         self,
         _mock_exists,
@@ -243,7 +243,7 @@ class UtilsTests(unittest.TestCase):
             "preview_height": 360,
         },
     )
-    @patch("src.media.export_clip.os.path.exists", return_value=False)
+    @patch("src.media.export_clip._path_exists", return_value=False)
     def test_create_preview_clip_respects_duration_override(
         self,
         _mock_exists,
@@ -293,7 +293,7 @@ class UtilsTests(unittest.TestCase):
     @patch("src.media.export_clip.ensure_seekable_preview_proxy", return_value="D:/cache/seek_proxy/proxy_abc.mp4")
     @patch("src.media.export_clip.get_ffmpeg_path", return_value="ffmpeg")
     @patch("src.media.export_clip.ensure_folder_exists")
-    @patch("src.media.export_clip.os.path.exists", return_value=False)
+    @patch("src.media.export_clip._path_exists", return_value=False)
     def test_export_command_uses_seekable_proxy_for_mpg(
         self,
         _mock_exists,
@@ -314,7 +314,7 @@ class UtilsTests(unittest.TestCase):
     @patch("src.media.export_clip.subprocess.run")
     @patch("src.media.export_clip.get_ffmpeg_path", return_value="ffmpeg")
     @patch("src.media.export_clip.ensure_folder_exists")
-    @patch("src.media.export_clip.os.path.exists", return_value=False)
+    @patch("src.media.export_clip._path_exists", return_value=False)
     def test_export_original_clip_reencode_mode(
         self,
         _mock_exists,
@@ -335,7 +335,7 @@ class UtilsTests(unittest.TestCase):
     @patch("src.media.export_clip.subprocess.run")
     @patch("src.media.export_clip.get_ffmpeg_path", return_value="ffmpeg")
     @patch("src.media.export_clip.ensure_folder_exists")
-    @patch("src.media.export_clip.os.path.exists", return_value=False)
+    @patch("src.media.export_clip._path_exists", return_value=False)
     def test_export_original_clip_copy_mode(
         self,
         _mock_exists,
@@ -360,7 +360,7 @@ class UtilsTests(unittest.TestCase):
     @patch("src.media.export_clip.subprocess.run")
     @patch("src.media.export_clip.get_ffmpeg_path", return_value="ffmpeg")
     @patch("src.media.export_clip.ensure_folder_exists")
-    @patch("src.media.export_clip.os.path.exists", return_value=False)
+    @patch("src.media.export_clip._path_exists", return_value=False)
     def test_export_original_clip_silent_has_no_audio(
         self,
         _mock_exists,
@@ -376,6 +376,51 @@ class UtilsTests(unittest.TestCase):
         self.assertIn("-an", cmd)
         self.assertNotIn("-c:a", cmd)
         self.assertEqual(cmd.count("-map"), 1)
+
+    @patch("src.media.export_clip.get_ffmpeg_path", return_value="ffmpeg")
+    @patch("src.media.export_clip.ensure_folder_exists")
+    @patch("src.media.export_clip._path_exists", return_value=False)
+    def test_export_original_clip_kills_ffmpeg_when_stopped(
+        self,
+        _mock_exists,
+        _mock_ensure_folder,
+        _mock_ffmpeg,
+    ):
+        from src.media.export_clip import ExportCancelled
+
+        class _Pipe:
+            def read(self):
+                return b""
+
+        class _Process:
+            def __init__(self):
+                self.stdout = _Pipe()
+                self.stderr = _Pipe()
+                self.returncode = None
+                self.killed = False
+
+            def poll(self):
+                return self.returncode
+
+            def kill(self):
+                self.killed = True
+                self.returncode = -9
+
+            def wait(self, timeout=None):
+                self.returncode = -9
+                return self.returncode
+
+        process = _Process()
+        with patch("src.media.export_clip.subprocess.Popen", return_value=process):
+            with self.assertRaises(ExportCancelled):
+                utils.export_original_clip(
+                    "D:/videos/clip.mp4",
+                    1.0,
+                    2.0,
+                    "D:/out/clip.mp4",
+                    should_stop=lambda: True,
+                )
+        self.assertTrue(process.killed)
 
 
 

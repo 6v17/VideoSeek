@@ -1998,6 +1998,14 @@ class ShotListBatchExportWorker(QThread):
         self.output_dir = str(output_dir or "")
         self.encode_mode = str(encode_mode or "copy")
         self.continue_on_error = bool(continue_on_error)
+        self._stop_requested = False
+
+    def stop(self):
+        self._stop_requested = True
+        self.requestInterruption()
+
+    def _stopped(self) -> bool:
+        return bool(self._stop_requested or self.isInterruptionRequested())
 
     def run(self):
         from src.services.shot_list_export_service import export_shot_list_clips
@@ -2008,6 +2016,7 @@ class ShotListBatchExportWorker(QThread):
                 output_dir=self.output_dir,
                 encode_mode=self.encode_mode,
                 continue_on_error=self.continue_on_error,
+                should_stop=self._stopped,
             )
             self.finished_payload.emit(dict(payload or {}))
         except Exception as exc:

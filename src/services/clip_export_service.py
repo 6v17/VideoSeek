@@ -320,6 +320,25 @@ def _meta_encode_mode_label(encode_mode: str) -> str:
     return "libx264_crf18"
 
 
+def _export_stop_requested(should_stop) -> bool:
+    return bool(callable(should_stop) and should_stop())
+
+
+def _acquire_export_slot(semaphore: threading.Semaphore, should_stop) -> bool:
+    """Wait for an export lane. A stop request returns before the full timeout."""
+    if should_stop is None:
+        return bool(semaphore.acquire(timeout=EXPORT_CLIP_TIMEOUT_SEC))
+    deadline = time.perf_counter() + EXPORT_CLIP_TIMEOUT_SEC
+    while True:
+        if _export_stop_requested(should_stop):
+            return False
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            return False
+        if semaphore.acquire(timeout=min(0.25, remaining)):
+            return True
+
+
 def execute_export_clip(
     *,
     video_path: str,
@@ -330,6 +349,7 @@ def execute_export_clip(
     silent: Optional[bool] = None,
     encode_mode: Optional[str] = None,
     config=None,
+    should_stop=None,
 ) -> Dict[str, Any]:
     cfg = config or load_config()
     encode_mode = normalize_export_encode_mode(
@@ -366,12 +386,21 @@ def execute_export_clip(
     if not has_ffmpeg():
         raise RuntimeError("FFmpeg is not available. Install or configure FFmpeg in VideoSeek settings.")
 
+    from src.media.export_clip import ExportCancelled
+
+    if _export_stop_requested(should_stop):
+        raise ExportCancelled()
+
     started = time.perf_counter()
     semaphore = _export_semaphore_for_mode(encode_mode)
-    acquired = semaphore.acquire(timeout=EXPORT_CLIP_TIMEOUT_SEC)
+    acquired = _acquire_export_slot(semaphore, should_stop)
     if not acquired:
+        if _export_stop_requested(should_stop):
+            raise ExportCancelled()
         raise RuntimeError("Clip export queue is busy. Retry shortly.")
     try:
+        if _export_stop_requested(should_stop):
+            raise ExportCancelled()
         result = export_original_clip(
             source,
             clip_start,
@@ -379,6 +408,7 @@ def execute_export_clip(
             destination,
             silent=use_silent,
             encode_mode=encode_mode,
+            should_stop=should_stop,
         )
     finally:
         semaphore.release()
@@ -470,6 +500,7 @@ def _run_batch_export_item(
     default_encode_mode: str,
     default_silent: Optional[bool],
     config,
+    should_stop=None,
 ) -> Dict[str, Any]:
     video_path = str(getattr(item, "video_path", "") or "").strip()
     output_path = str(getattr(item, "output_path", "") or "").strip()
@@ -477,6 +508,16 @@ def _run_batch_export_item(
     silent = getattr(item, "silent", None)
     if silent is None:
         silent = default_silent
+    from src.media.export_clip import ExportCancelled
+
+    if _export_stop_requested(should_stop):
+        return _batch_export_item_error(
+            video_path=video_path,
+            output_path=output_path,
+            client_request_id=client_request_id,
+            code="cancelled",
+            message="Stopped",
+        )
     try:
         payload = execute_export_clip(
             video_path=video_path,
@@ -487,9 +528,18 @@ def _run_batch_export_item(
             silent=silent,
             encode_mode=_batch_export_item_encode_mode(item, default_encode_mode),
             config=config,
+            should_stop=should_stop,
         )
         payload["ok"] = True
         return payload
+    except ExportCancelled:
+        return _batch_export_item_error(
+            video_path=video_path,
+            output_path=output_path,
+            client_request_id=client_request_id,
+            code="cancelled",
+            message="Stopped",
+        )
     except FileNotFoundError as exc:
         return _batch_export_item_error(
             video_path=video_path,
@@ -526,7 +576,7 @@ def _run_batch_export_item(
         )
 
 
-def execute_batch_export_clips(body) -> Dict[str, Any]:
+def execute_batch_export_clips(body, *, should_stop=None) -> Dict[str, Any]:
     """Export multiple clips (parallel when continue_on_error)."""
     items: Sequence = list(getattr(body, "items", None) or [])
     if not items:
@@ -549,49 +599,54 @@ def execute_batch_export_clips(body) -> Dict[str, Any]:
     started = time.perf_counter()
     results: List[Dict[str, Any]] = []
 
+    def _run(item) -> Dict[str, Any]:
+        return _run_batch_export_item(
+            item,
+            default_encode_mode=default_encode_mode,
+            default_silent=default_silent,
+            config=cfg,
+            should_stop=should_stop,
+        )
+
     if continue_on_error:
         ordered: List[Optional[Dict[str, Any]]] = [None] * len(items)
         workers = min(MAX_BATCH_EXPORT_WORKERS, len(items))
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {
-                pool.submit(
-                    _run_batch_export_item,
-                    item,
-                    default_encode_mode=default_encode_mode,
-                    default_silent=default_silent,
-                    config=cfg,
-                ): index
-                for index, item in enumerate(items)
-            }
+            futures = {}
+            for index, item in enumerate(items):
+                if _export_stop_requested(should_stop):
+                    break
+                futures[pool.submit(_run, item)] = index
             for future in as_completed(futures):
                 index = futures[future]
                 ordered[index] = future.result()
         results = [entry for entry in ordered if entry is not None]
     else:
         for item in items:
-            entry = _run_batch_export_item(
-                item,
-                default_encode_mode=default_encode_mode,
-                default_silent=default_silent,
-                config=cfg,
-            )
+            if _export_stop_requested(should_stop):
+                break
+            entry = _run(item)
             results.append(entry)
             if not entry.get("ok"):
                 break
 
     succeeded = sum(1 for entry in results if entry.get("ok"))
     failed = len(results) - succeeded
+    stopped = _export_stop_requested(should_stop) or any(
+        (entry.get("error") or {}).get("code") == "cancelled" for entry in results
+    )
 
     batch_timeout_sec = resolve_batch_export_timeout_sec(len(items), default_encode_mode)
     return {
         "api_version": "1",
-        "ok": failed == 0,
+        "ok": failed == 0 and not stopped,
         "results": results,
         "meta": {
             "total": len(items),
             "processed": len(results),
             "succeeded": succeeded,
             "failed": failed,
+            "stopped": stopped,
             "continue_on_error": continue_on_error,
             "encode_mode_default": default_encode_mode,
             "batch_timeout_sec": int(batch_timeout_sec),

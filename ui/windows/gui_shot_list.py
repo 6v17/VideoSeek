@@ -27,8 +27,13 @@ class ShotListGuiMixin:
 
         self.shot_list = ShotListStore()
         self._shot_list_export_worker = None
+        self._shot_list_dialog = None
+        self._shot_list_export_stopping = False
         self.search_page.btn_shot_list.clicked.connect(self.show_shot_list_dialog)
         self.search_page.btn_preview_shot_list.clicked.connect(self.show_shot_list_dialog)
+        stop_export = getattr(self.search_page, "btn_stop_shot_list_export", None)
+        if stop_export is not None:
+            stop_export.clicked.connect(self.stop_shot_list_batch_export)
         self._update_shot_list_button()
 
     def _current_search_query_hint(self) -> str:
@@ -96,11 +101,17 @@ class ShotListGuiMixin:
             on_export_fcpxml=lambda: self._export_shot_list_fcpxml(),
             on_export_jianying=lambda: self._export_shot_list_jianying(),
             on_batch_export=lambda: self._export_shot_list_clips(),
+            on_stop_export=self.stop_shot_list_batch_export,
             ffmpeg_available=has_ffmpeg(),
             jianying_available=is_jianying_draft_support_available(),
         )
+        self._shot_list_dialog = dialog
+        self._sync_shot_list_export_stop()
         dialog.exec()
+        if self._shot_list_dialog is dialog:
+            self._shot_list_dialog = None
         self._update_shot_list_button()
+        self._sync_shot_list_export_stop()
 
     def _export_shot_list_jianying(self) -> None:
         items = self.shot_list.list_items()
@@ -294,13 +305,44 @@ class ShotListGuiMixin:
         worker.error_signal.connect(self._handle_shot_list_batch_export_error)
         worker.finished.connect(self._clear_shot_list_batch_export_worker)
         self._shot_list_export_worker = worker
+        self._shot_list_export_stopping = False
         self.search_page.lbl_status.setText(
             self.texts.get("shot_list_batch_export_started", "Exporting {count} clips…").format(count=len(items))
         )
+        self._sync_shot_list_export_stop()
         worker.start()
+
+    def stop_shot_list_batch_export(self) -> None:
+        worker = self._shot_list_export_worker
+        if worker is None or not worker.isRunning():
+            return
+        worker.stop()
+        self._shot_list_export_stopping = True
+        self.search_page.lbl_status.setText(
+            self.texts.get("shot_list_batch_export_stopping", "Stopping batch export…")
+        )
+        self._sync_shot_list_export_stop()
+
+    def _shot_list_export_running(self) -> bool:
+        worker = self._shot_list_export_worker
+        return worker is not None and worker.isRunning()
+
+    def _sync_shot_list_export_stop(self) -> None:
+        running = self._shot_list_export_running()
+        stopping = bool(getattr(self, "_shot_list_export_stopping", False)) and running
+        button = getattr(getattr(self, "search_page", None), "btn_stop_shot_list_export", None)
+        if button is not None:
+            button.setText(self.texts.get("stop", "停止"))
+            button.setVisible(running)
+            button.setEnabled(running and not stopping)
+        dialog = getattr(self, "_shot_list_dialog", None)
+        if dialog is not None and hasattr(dialog, "set_export_stop_visible"):
+            dialog.set_export_stop_visible(running, enabled=not stopping)
 
     def _clear_shot_list_batch_export_worker(self) -> None:
         self._shot_list_export_worker = None
+        self._shot_list_export_stopping = False
+        self._sync_shot_list_export_stop()
 
     def _handle_shot_list_batch_export_done(self, payload: dict) -> None:
         meta = dict(payload.get("meta") or {})
@@ -308,6 +350,21 @@ class ShotListGuiMixin:
         failed = int(meta.get("failed") or 0)
         total = int(meta.get("total") or succeeded + failed)
         results = list(payload.get("results") or [])
+        self._shot_list_export_stopping = False
+        self._sync_shot_list_export_stop()
+        if meta.get("stopped"):
+            message = self.texts.get(
+                "shot_list_batch_export_stopped",
+                "Batch export stopped. Finished {succeeded}/{total} clips.",
+            ).format(succeeded=succeeded, total=total)
+            self.search_page.lbl_status.setText(message)
+            self.show_info_dialog(
+                self.texts.get("shot_list_batch_export", "Batch export clips"),
+                message,
+                kind="info",
+            )
+            self._reveal_shot_list_export_folder(results)
+            return
         ok = bool(payload.get("ok"))
         if ok:
             message = self.texts.get(
@@ -341,7 +398,9 @@ class ShotListGuiMixin:
             message,
             kind=kind,
         )
+        self._reveal_shot_list_export_folder(results)
 
+    def _reveal_shot_list_export_folder(self, results) -> None:
         output_dir = ""
         for entry in results:
             if entry.get("ok") and entry.get("output_path"):
@@ -362,6 +421,8 @@ class ShotListGuiMixin:
         return "Unknown export error."
 
     def _handle_shot_list_batch_export_error(self, error_text: str) -> None:
+        self._shot_list_export_stopping = False
+        self._sync_shot_list_export_stop()
         self.search_page.lbl_status.setText(
             self.texts.get("shot_list_batch_export_failed", "Batch export failed.")
         )

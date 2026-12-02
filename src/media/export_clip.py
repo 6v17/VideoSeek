@@ -6,6 +6,8 @@ import hashlib
 import os
 import subprocess
 import sys
+import threading
+import time
 import uuid
 
 from src.infra.ffmpeg_paths import get_ffmpeg_path
@@ -17,6 +19,11 @@ EXPORT_ENCODE_MODE_COPY = "copy"
 _EXPORT_ENCODE_MODES = {EXPORT_ENCODE_MODE_ORIGINAL, EXPORT_ENCODE_MODE_COPY}
 # Reject empty or truncated encodes. A real fallback clip is tens of kilobytes.
 _PREVIEW_CLIP_MIN_BYTES = 1024
+
+
+def _path_exists(path) -> bool:
+    """Local alias so tests can stub export paths without replacing os.path.exists."""
+    return os.path.exists(path)
 
 
 def create_preview_clip(input_path, start_sec, output_path, duration_sec=None):
@@ -218,6 +225,10 @@ def normalize_export_encode_mode(mode) -> str:
     return EXPORT_ENCODE_MODE_ORIGINAL
 
 
+class ExportCancelled(Exception):
+    """FFmpeg was killed because the caller asked to stop."""
+
+
 def export_original_clip(
     input_path,
     start_sec,
@@ -226,6 +237,7 @@ def export_original_clip(
     *,
     silent=False,
     encode_mode=None,
+    should_stop=None,
 ):
     cmd = build_export_original_clip_command(
         input_path,
@@ -235,7 +247,48 @@ def export_original_clip(
         silent=silent,
         encode_mode=encode_mode,
     )
-    return subprocess.run(cmd, startupinfo=_build_hidden_startupinfo(), capture_output=True)
+    if should_stop is None:
+        return subprocess.run(cmd, startupinfo=_build_hidden_startupinfo(), capture_output=True)
+    process = subprocess.Popen(
+        cmd,
+        startupinfo=_build_hidden_startupinfo(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    stderr_chunks: list[bytes] = []
+    stdout_chunks: list[bytes] = []
+
+    def _drain(pipe, chunks: list[bytes]) -> None:
+        if pipe is None:
+            return
+        chunks.append(pipe.read() or b"")
+
+    readers = (
+        threading.Thread(target=_drain, args=(process.stderr, stderr_chunks), daemon=True),
+        threading.Thread(target=_drain, args=(process.stdout, stdout_chunks), daemon=True),
+    )
+    for reader in readers:
+        reader.start()
+    cancelled = False
+    try:
+        while process.poll() is None:
+            if should_stop():
+                cancelled = True
+                process.kill()
+                break
+            time.sleep(0.2)
+    finally:
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+        for reader in readers:
+            reader.join(timeout=2)
+    if cancelled:
+        raise ExportCancelled()
+    stderr = b"".join(stderr_chunks)
+    return subprocess.CompletedProcess(cmd, int(process.returncode or 0), b"", stderr)
 
 
 def start_export_original_clip_process(
@@ -287,7 +340,7 @@ def build_export_original_clip_command(
     encode_mode = normalize_export_encode_mode(encode_mode)
 
     ensure_folder_exists(output_path)
-    if os.path.exists(output_path):
+    if _path_exists(output_path):
         try:
             os.remove(output_path)
         except OSError:
@@ -393,7 +446,7 @@ def preview_clip_cache_is_ready(output_path: str) -> bool:
 
 def _remove_quiet(path: str) -> None:
     try:
-        if path and os.path.exists(path):
+        if path and _path_exists(path):
             os.remove(path)
     except OSError:
         pass
@@ -538,7 +591,7 @@ def ensure_seekable_preview_proxy(video_path: str) -> str:
         return path
     if result.returncode != 0 or not os.path.isfile(proxy_path):
         try:
-            if os.path.exists(proxy_path):
+            if _path_exists(proxy_path):
                 os.remove(proxy_path)
         except OSError:
             pass

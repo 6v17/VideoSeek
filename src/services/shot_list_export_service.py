@@ -128,6 +128,7 @@ def export_shot_list_clips(
     encode_mode: str = "copy",
     continue_on_error: bool = True,
     silent: bool | None = None,
+    should_stop=None,
 ) -> Dict[str, Any]:
     from src.services.clip_export_service import execute_batch_export_clips
 
@@ -140,4 +141,4 @@ def export_shot_list_clips(
         silent=silent,
         continue_on_error=bool(continue_on_error),
     )
-    return execute_batch_export_clips(body)
+    return execute_batch_export_clips(body, should_stop=should_stop)

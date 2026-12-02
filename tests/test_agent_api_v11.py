@@ -316,6 +316,67 @@ class AgentClipServiceTests(unittest.TestCase):
             self.assertEqual(payload["meta"]["succeeded"], 2)
             self.assertEqual(len(payload["results"]), 2)
             self.assertEqual(mock_export.call_count, 2)
+            self.assertFalse(payload["meta"]["stopped"])
+
+    @patch("src.services.clip_export_service.output_path_allowed", return_value=True)
+    @patch("src.utils.has_ffmpeg", return_value=True)
+    @patch("src.services.clip_export_service.execute_export_clip")
+    def test_execute_batch_export_stops_before_remaining_clips(self, mock_export, _ffmpeg, _allowed):
+        def side_effect(**kwargs):
+            return {"ok": True, "output_path": kwargs["output_path"]}
+
+        mock_export.side_effect = side_effect
+        with tempfile.TemporaryDirectory() as tmp:
+            source = os.path.join(tmp, "src.mp4")
+            with open(source, "wb") as handle:
+                handle.write(b"0")
+            items = [
+                SimpleNamespace(
+                    client_request_id="a",
+                    video_path=source,
+                    start_sec=1.0,
+                    end_sec=4.0,
+                    output_path=os.path.join(tmp, "a.mp4"),
+                    encode_mode=None,
+                    silent=None,
+                ),
+                SimpleNamespace(
+                    client_request_id="b",
+                    video_path=source,
+                    start_sec=5.0,
+                    end_sec=8.0,
+                    output_path=os.path.join(tmp, "b.mp4"),
+                    encode_mode=None,
+                    silent=None,
+                ),
+            ]
+            stopped = execute_batch_export_clips(
+                SimpleNamespace(encode_mode="copy", silent=None, continue_on_error=True, items=items),
+                should_stop=lambda: True,
+            )
+            self.assertFalse(stopped["ok"])
+            self.assertTrue(stopped["meta"]["stopped"])
+            self.assertEqual(stopped["meta"]["succeeded"], 0)
+            self.assertEqual(mock_export.call_count, 0)
+
+            mock_export.reset_mock()
+            calls = {"n": 0}
+
+            def stop_after_first():
+                return calls["n"] >= 1
+
+            def counting(**kwargs):
+                calls["n"] += 1
+                return {"ok": True, "output_path": kwargs["output_path"]}
+
+            mock_export.side_effect = counting
+            partial = execute_batch_export_clips(
+                SimpleNamespace(encode_mode="copy", silent=None, continue_on_error=False, items=items),
+                should_stop=stop_after_first,
+            )
+            self.assertTrue(partial["meta"]["stopped"])
+            self.assertEqual(partial["meta"]["succeeded"], 1)
+            self.assertEqual(mock_export.call_count, 1)
 
     @patch("src.services.clip_export_service.output_path_allowed", return_value=True)
     @patch("src.utils.has_ffmpeg", return_value=True)

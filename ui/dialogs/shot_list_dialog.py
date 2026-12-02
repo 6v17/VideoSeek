@@ -36,6 +36,7 @@ class ShotListDialog(VSDialogShell):
         on_export_fcpxml=None,
         on_export_jianying=None,
         on_batch_export=None,
+        on_stop_export=None,
         ffmpeg_available: bool = True,
         jianying_available: bool = True,
     ):
@@ -47,6 +48,7 @@ class ShotListDialog(VSDialogShell):
         self.on_export_fcpxml = on_export_fcpxml
         self.on_export_jianying = on_export_jianying
         self.on_batch_export = on_batch_export
+        self.on_stop_export = on_stop_export
         self.ffmpeg_available = bool(ffmpeg_available)
         self.jianying_available = bool(jianying_available)
         self._selected_item_id = ""
@@ -157,6 +159,11 @@ class ShotListDialog(VSDialogShell):
         self.footer_layout.addWidget(self.btn_export)
 
         self.footer_layout.addStretch(1)
+        self.btn_stop_export = QPushButton(self.texts.get("stop", "停止"))
+        self.btn_stop_export.setObjectName("DangerGhostButton")
+        self.btn_stop_export.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_stop_export.setVisible(False)
+        self.footer_layout.addWidget(self.btn_stop_export)
         self.btn_close = QPushButton(self.texts.get("close", "Close"))
         self.btn_close.setObjectName("PrimaryButton")
         self.footer_layout.addWidget(self.btn_close)
@@ -169,6 +176,7 @@ class ShotListDialog(VSDialogShell):
         self._action_export_fcpxml.triggered.connect(self._export_fcpxml)
         self._action_export_jianying.triggered.connect(self._export_jianying)
         self._action_batch_export.triggered.connect(self._batch_export)
+        self.btn_stop_export.clicked.connect(self._stop_export)
         self.btn_close.clicked.connect(self.accept)
 
         self._reload_table()
@@ -266,6 +274,14 @@ class ShotListDialog(VSDialogShell):
     def _export_jianying(self) -> None:
         if self.on_export_jianying is not None:
             self.on_export_jianying()
+
+    def set_export_stop_visible(self, visible: bool, *, enabled: bool = True) -> None:
+        self.btn_stop_export.setVisible(bool(visible))
+        self.btn_stop_export.setEnabled(bool(visible and enabled))
+
+    def _stop_export(self) -> None:
+        if self.on_stop_export is not None:
+            self.on_stop_export()
 
     def _batch_export(self) -> None:
         if self.on_batch_export is not None:

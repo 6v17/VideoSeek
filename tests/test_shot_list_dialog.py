@@ -75,6 +75,30 @@ class ShotListDialogChromeTests(unittest.TestCase):
         self.assertEqual(order[1][0], "preview")
         self.assertEqual(order[1][1], ("D:/a.mp4", 1.0, 2.0))
 
+    def test_export_stop_stays_hidden_until_a_batch_is_running(self):
+        from src.services.shot_list_service import ShotListStore
+        from ui.dialogs.shot_list_dialog import ShotListDialog
+
+        stopped = []
+        dialog = ShotListDialog(
+            store=ShotListStore(),
+            language="zh",
+            is_dark=True,
+            on_stop_export=lambda: stopped.append("stop"),
+        )
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        self.assertFalse(dialog.btn_stop_export.isVisible())
+        dialog.set_export_stop_visible(True)
+        self.assertTrue(dialog.btn_stop_export.isVisible())
+        self.assertTrue(dialog.btn_stop_export.isEnabled())
+        dialog.btn_stop_export.click()
+        self.assertEqual(stopped, ["stop"])
+        dialog.set_export_stop_visible(True, enabled=False)
+        self.assertFalse(dialog.btn_stop_export.isEnabled())
+        dialog.set_export_stop_visible(False)
+        self.assertFalse(dialog.btn_stop_export.isVisible())
+
 
 if __name__ == "__main__":
     unittest.main()

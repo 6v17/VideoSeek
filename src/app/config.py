@@ -22,6 +22,9 @@ STORAGE_DIR_NAME = "data"
 APP_DATA_DIR = get_app_data_dir()
 DATA_DIR = os.path.join(APP_DATA_DIR, STORAGE_DIR_NAME)
 CONFIG_FILE = os.path.join(APP_DATA_DIR, "config.json")
+# Captured once. Tests may patch CONFIG_FILE; this stays the real user file.
+_USER_CONFIG_FILE = CONFIG_FILE
+_ISOLATED_TEST_CONFIG_FILE = ""
 LEGACY_CONFIG_FILE = get_resource_path("config.json")
 # Oldest portable layout kept paths under <install_dir>/data/; we only rewrite config, never copy that tree.
 LEGACY_INSTALL_DIR = os.path.dirname(LEGACY_CONFIG_FILE)
@@ -762,6 +765,28 @@ def _migrate_legacy_storage_if_needed(config):
     return _apply_legacy_storage_path_defaults(migrated)
 
 
+def _test_mode_enabled() -> bool:
+    return str(os.environ.get("VIDEOSEEK_TEST_MODE", "") or "").strip().lower() in {"1", "true", "yes"}
+
+
+def _isolated_test_config_file() -> str:
+    """Temp config used when a test would otherwise read or write the developer config."""
+    global _ISOLATED_TEST_CONFIG_FILE
+    if not _ISOLATED_TEST_CONFIG_FILE:
+        folder = tempfile.mkdtemp(prefix="videoseek-test-config-")
+        _ISOLATED_TEST_CONFIG_FILE = os.path.join(folder, "config.json")
+    return _ISOLATED_TEST_CONFIG_FILE
+
+
+def _keep_tests_off_user_config(path: str) -> str:
+    """A stubbed os.path.exists must not make load_config rewrite the real config.json."""
+    if not _test_mode_enabled():
+        return path
+    if os.path.normpath(str(path or "")) == os.path.normpath(_USER_CONFIG_FILE):
+        return _isolated_test_config_file()
+    return path
+
+
 def _config_file_override():
     """Optional config path for tests. Empty means the normal user config file."""
     raw = os.environ.get("VIDEOSEEK_CONFIG_PATH", "").strip()
@@ -771,19 +796,19 @@ def _config_file_override():
 
 
 def _active_config_file():
-    return _config_file_override() or CONFIG_FILE
+    return _keep_tests_off_user_config(_config_file_override() or CONFIG_FILE)
 
 
 def _resolve_config_path():
     override = _config_file_override()
     if override:
-        return override
+        return _keep_tests_off_user_config(override)
     if os.path.exists(CONFIG_FILE):
-        return CONFIG_FILE
+        return _keep_tests_off_user_config(CONFIG_FILE)
     legacy_data_dir = os.path.join(LEGACY_INSTALL_DIR, STORAGE_DIR_NAME)
     if os.path.exists(LEGACY_CONFIG_FILE) and _storage_dir_has_user_files(legacy_data_dir):
-        return LEGACY_CONFIG_FILE
-    return CONFIG_FILE
+        return _keep_tests_off_user_config(LEGACY_CONFIG_FILE)
+    return _keep_tests_off_user_config(CONFIG_FILE)
 
 
 def load_config():

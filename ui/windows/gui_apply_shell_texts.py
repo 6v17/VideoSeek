@@ -120,6 +120,9 @@ class ApplyShellTextsMixin:
         self.search_page.preview_strip_label.setToolTip(t.get("search_preview_strip_tip", "双击播放"))
         self.search_page.preview_detail_title.setText(t.get("search_preview_detail", "当前视频"))
         self.search_page.btn_export_tasks.setText(t.get("preview_export_tasks", "Export Tasks"))
+        stop_export = getattr(self.search_page, "btn_stop_shot_list_export", None)
+        if stop_export is not None:
+            stop_export.setText(t.get("stop", "停止"))
         self._update_shot_list_button()
         self._update_preview_action_button_styles()
         self.search_page.text_search.setPlaceholderText(t["search_placeholder"])

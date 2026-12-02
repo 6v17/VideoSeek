@@ -105,7 +105,7 @@ class PreviewClipEncodeConfigTests(unittest.TestCase):
             "preview_encode_audio_bitrate": "96k",
         },
     )
-    @patch("src.media.export_clip.os.path.exists", return_value=False)
+    @patch("src.media.export_clip._path_exists", return_value=False)
     def test_create_preview_clip_uses_configured_encode_settings(
         self,
         _mock_exists,
@@ -130,7 +130,7 @@ class PreviewClipEncodeConfigTests(unittest.TestCase):
 class ExportClipEncodeConfigTests(unittest.TestCase):
     @patch("src.media.export_clip.get_ffmpeg_path", return_value="ffmpeg")
     @patch("src.media.export_clip.ensure_folder_exists")
-    @patch("src.media.export_clip.os.path.exists", return_value=False)
+    @patch("src.media.export_clip._path_exists", return_value=False)
     def test_build_export_original_clip_command_uses_configured_encode_settings(
         self,
         _mock_exists,
