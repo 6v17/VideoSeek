@@ -99,13 +99,83 @@ def grid_thumb_pixel_size(scale_percent: int = RESULT_SCALE_DEFAULT) -> tuple[in
     )
 
 
+def preview_action_metrics(
+    widths: list[int],
+    available: int,
+    gap: int = 4,
+    floors: list[int] | None = None,
+) -> tuple[list[int], list[list[int]]]:
+    """One row when the labels fit, otherwise two. Each button keeps its own width.
+
+    English words are not the same length. Stretching every button to the longest
+    label pushes the last one off a narrow card. The lower row is the longer one,
+    so five buttons sit like inverted Olympic rings: two centered above three.
+    """
+    count = len(widths)
+    if count <= 0:
+        return [], []
+    sizes = [max(1, int(width)) for width in widths]
+    if floors is None:
+        limits = list(sizes)
+    else:
+        limits = [min(sizes[index], max(1, int(floor))) for index, floor in enumerate(floors)]
+    gap = max(0, int(gap))
+    available = max(1, int(available))
+
+    def span(indexes: list[int], values: list[int]) -> int:
+        if not indexes:
+            return 0
+        return sum(values[index] for index in indexes) + gap * (len(indexes) - 1)
+
+    if span(list(range(count)), sizes) <= available or count == 1:
+        rows = [list(range(count))]
+    else:
+        bottom = (count + 1) // 2
+        top = count - bottom
+        rows = [list(range(top)), list(range(top, count))] if top else [list(range(count))]
+
+    fitted = list(sizes)
+    for row in rows:
+        overflow = span(row, fitted) - available
+        if overflow <= 0:
+            continue
+        slack = [fitted[index] - limits[index] for index in row]
+        total_slack = sum(slack)
+        if total_slack <= 0:
+            continue
+        if overflow >= total_slack:
+            for index in row:
+                fitted[index] = limits[index]
+            continue
+        removed = 0
+        for offset, index in enumerate(row):
+            take = int(overflow * slack[offset] / total_slack)
+            fitted[index] -= take
+            removed += take
+        leftover = overflow - removed
+        for index in row:
+            if leftover <= 0:
+                break
+            room = fitted[index] - limits[index]
+            step = min(room, leftover)
+            fitted[index] -= step
+            leftover -= step
+    return fitted, rows
+
+
 def _fallback_text(texts: dict, key: str, zh_text: str, en_text: str) -> str:
     if key in texts:
         return str(texts[key])
     return en_text if str(texts.get("delete", "")).lower() == "delete" else zh_text
 
 
-def _overlay_action_button(text: str, *, role: str, table_class: str) -> QPushButton:
+def _grid_short_label(texts: dict, key: str, fallback: str) -> str:
+    if key in texts and str(texts[key]).strip():
+        return str(texts[key])
+    return fallback
+
+
+def _overlay_action_button(text: str, *, role: str, table_class: str, short_text: str = "") -> QPushButton:
     """Match result-table action roles (Ghost+TableBtn / Success+Locate)."""
     button = QPushButton(text)
     set_button_role(button, role, chrome="gridOverlay")
@@ -115,6 +185,8 @@ def _overlay_action_button(text: str, *, role: str, table_class: str) -> QPushBu
     button.setDefault(False)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     button.setFixedHeight(27)
+    button.setProperty("fullText", text)
+    button.setProperty("shortText", short_text or text)
     return button
 
 
@@ -182,20 +254,10 @@ class ResultGridCard(QFrame):
         self.action_overlay = QFrame(self.thumb_wrap)
         self.action_overlay.setObjectName("ResultGridActionOverlay")
         self.action_overlay.hide()
-        overlay_root = QGridLayout(self.action_overlay)
-        overlay_root.setContentsMargins(0, 0, 0, 0)
-        overlay_root.setSpacing(0)
 
-        self.action_buttons = QWidget()
+        self.action_buttons = QWidget(self.action_overlay)
         self.action_buttons.setObjectName("ResultGridActions")
-        self._actions_layout = QGridLayout(self.action_buttons)
-        self._actions_layout.setContentsMargins(6, 6, 6, 6)
-        self._actions_layout.setHorizontalSpacing(6)
-        self._actions_layout.setVerticalSpacing(6)
-        self._actions_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        overlay_root.addWidget(self.action_buttons, 0, 0, Qt.AlignmentFlag.AlignCenter)
-        self.action_buttons.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
+        self.action_buttons.hide()
         self._overlay_buttons: list[QPushButton] = []
         self._actions_ready = False
         self._pending_action_texts: dict | None = None
@@ -275,6 +337,8 @@ class ResultGridCard(QFrame):
         self.action_overlay.setGeometry(rect)
         self.rank_label.move(6, 6)
         self.rank_label.raise_()
+        if self._actions_ready and self._overlay_buttons:
+            self._fit_overlay_actions(rect.width())
         if self.action_overlay.isVisible():
             self.action_overlay.raise_()
             self.action_buttons.raise_()
@@ -426,43 +490,88 @@ class ResultGridCard(QFrame):
         self.thumb_label.setPixmap(scaled)
 
     def _clear_action_buttons(self) -> None:
-        while self._actions_layout.count():
-            item = self._actions_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
+        for button in list(self._overlay_buttons):
+            button.hide()
+            button.setParent(None)
+            button.deleteLater()
+        self._overlay_buttons = []
+        self.action_buttons.hide()
 
     def _place_action_button(self, button: QPushButton, index: int) -> None:
         del index
         self._overlay_buttons.append(button)
 
     def _fit_overlay_actions(self, card_width: int | None = None) -> None:
-        """Keep hover actions in two columns. Small cards use shorter buttons, not a stacked wall."""
+        """One row on a wide thumbnail, two rows on a narrow one, sitting on the bottom edge."""
         buttons = [button for button in self._overlay_buttons if isValid(button)]
         self._overlay_buttons = buttons
-        while self._actions_layout.count():
-            self._actions_layout.takeAt(0)
-        if card_width is None:
-            card_width = self.width()
-        width = max(0, int(card_width) - 16)
-        narrow = width < 240
-        columns = 2
-        gap = 4 if narrow else 6
-        self._actions_layout.setHorizontalSpacing(gap)
-        self._actions_layout.setVerticalSpacing(gap)
-        self._actions_layout.setContentsMargins(4, 4, 4, 4)
-        usable = max(96, width - 8 - gap)
-        each = max(52, min(84, usable // columns))
+        if not buttons:
+            self.action_buttons.hide()
+            return
+        measure_w = max(1, int(card_width if card_width is not None else self.width()))
+        place_w = self.action_overlay.width() if self.action_overlay.width() > 1 else measure_w
+        place_h = self.thumb_wrap.height() if self.thumb_wrap.height() > 1 else self.action_overlay.height()
+        available = max(36, measure_w - 12)
+        compact = available < 240
+        gap = 4
+        button_height = 22 if compact else 26
+        # 4px padding each side plus the 1px border. Never go under this or the
+        # glyph gets clipped ("Locate" painting as ".ocate").
+        label_pad = 12
         for button in buttons:
-            button.setProperty("compact", narrow)
-            button.setMinimumWidth(0)
-            button.setFixedWidth(each)
-            button.setFixedHeight(22 if narrow else 27)
-            button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            button.setParent(self.action_buttons)
+            button.setProperty("compact", compact)
+            full = button.property("fullText")
+            if full:
+                button.setText(str(full))
             repolish_widget(button)
-        for index, button in enumerate(buttons):
-            row, col = divmod(index, columns)
-            self._actions_layout.addWidget(button, row, col, Qt.AlignmentFlag.AlignCenter)
+
+        def measured() -> list[int]:
+            widths = []
+            for button in buttons:
+                advance = button.fontMetrics().horizontalAdvance(button.text())
+                widths.append(max(advance + label_pad, 28))
+            return widths
+
+        widths = measured()
+        fitted, rows = preview_action_metrics(widths, available, gap, floors=widths)
+        if any(
+            sum(fitted[index] for index in row) + gap * max(0, len(row) - 1) > available
+            for row in rows
+            if row
+        ):
+            shortened = False
+            for button in buttons:
+                short = str(button.property("shortText") or "")
+                if short and short != button.text():
+                    button.setText(short)
+                    shortened = True
+            if shortened:
+                for button in buttons:
+                    repolish_widget(button)
+                widths = measured()
+                fitted, rows = preview_action_metrics(widths, available, gap, floors=widths)
+        row_widths = []
+        for row in rows:
+            if not row:
+                row_widths.append(0)
+                continue
+            row_widths.append(sum(fitted[index] for index in row) + gap * (len(row) - 1))
+        block_w = max(row_widths) if row_widths else 0
+        block_h = len(rows) * button_height + max(0, len(rows) - 1) * gap
+        left = max(0, (place_w - block_w) // 2)
+        top = max(0, place_h - block_h - 8)
+        self.action_buttons.setGeometry(left, top, max(1, block_w), max(1, block_h))
+        self.action_buttons.show()
+        for row_index, row in enumerate(rows):
+            x = max(0, (block_w - row_widths[row_index]) // 2)
+            y = row_index * (button_height + gap)
+            for button_index in row:
+                button = buttons[button_index]
+                button.setFixedSize(fitted[button_index], button_height)
+                button.move(x, y)
+                button.show()
+                x += fitted[button_index] + gap
 
     def _rebuild_action_buttons(self, texts: dict) -> None:
         self._clear_action_buttons()
@@ -514,7 +623,7 @@ class ResultGridCard(QFrame):
 
         if str(self._match_kind or "") == "video" and self._on_deep_locate is not None:
             deep = _overlay_action_button(
-                _fallback_text(texts, "deep_locate", "定位镜头", "Find shot"),
+                _fallback_text(texts, "result_track", "追踪", "Track"),
                 role="GhostButton",
                 table_class="TableBtn",
             )
@@ -525,10 +634,12 @@ class ResultGridCard(QFrame):
             )
             buttons.append(deep)
 
+        locate_text = _fallback_text(texts, "locate", "定位", "Locate")
         locate = _overlay_action_button(
-            _fallback_text(texts, "locate", "定位", "Locate"),
+            locate_text,
             role="SuccessGhostButton",
             table_class="TableLocateBtn",
+            short_text=_grid_short_label(texts, "result_grid_locate", locate_text),
         )
         locate.setToolTip(_fallback_text(texts, "locate_tip", "", ""))
         locate.clicked.connect(
@@ -536,10 +647,12 @@ class ResultGridCard(QFrame):
         )
         buttons.append(locate)
 
+        export_text = _fallback_text(texts, "export_clip", "导出", "Export")
         export = _overlay_action_button(
-            _fallback_text(texts, "export_clip", "导出", "Export"),
+            export_text,
             role="GhostButton",
             table_class="TableBtn",
+            short_text=_grid_short_label(texts, "result_grid_export", export_text),
         )
         export.setToolTip(
             _fallback_text(texts, "export_clip_tip", "导出原画质片段", "Export original-quality clip")

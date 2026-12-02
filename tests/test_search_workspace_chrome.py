@@ -309,13 +309,19 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         card._show_overlay_now()
         card.apply_slot(168, 96)
         self.assertTrue(bool(card._overlay_buttons[0].property("compact")))
-        _row, col, _row_span, _col_span = card._actions_layout.getItemPosition(1)
-        self.assertEqual(col, 1)
-        self.assertLessEqual(card._overlay_buttons[0].width(), 84)
+        label = card._overlay_buttons[0]
+        self.assertGreaterEqual(label.width(), label.fontMetrics().horizontalAdvance(label.text()))
+        self.assertGreaterEqual(card.action_buttons.geometry().bottom(), card.thumb_wrap.height() - 12)
+        self.assertEqual(len({button.y() for button in card._overlay_buttons}), 2)
         card.apply_slot(280, 160)
         self.assertFalse(bool(card._overlay_buttons[0].property("compact")))
-        _row, col, _row_span, _col_span = card._actions_layout.getItemPosition(1)
-        self.assertEqual(col, 1)
+        self.assertGreaterEqual(card.action_buttons.geometry().bottom(), card.thumb_wrap.height() - 12)
+        rows = {}
+        for button in card._overlay_buttons:
+            rows.setdefault(button.y(), []).append(button)
+        ordered = [rows[y] for y in sorted(rows)]
+        self.assertLessEqual(len(ordered), 2)
+        self.assertGreaterEqual(len(ordered[-1]), len(ordered[0]))
 
     def test_card_gaps_use_one_compact_gutter(self):
         gap = int(COMPONENT_SIZES["card_gap"])

@@ -58,7 +58,7 @@ LOCAL_SEARCH_TABLE_SPEC = TableSpec(
         TableColumnSpec("range", width=176),
         TableColumnSpec("mode", width=74),
         TableColumnSpec("score", width=74),
-        TableColumnSpec("actions", width=188),
+        TableColumnSpec("actions", width=96),
     ),
 )
 

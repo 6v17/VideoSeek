@@ -4,7 +4,6 @@ import webbrowser
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -115,7 +114,7 @@ def _dialogue_video_cell(
     show_title: bool = True,
     snippet_max_len: int = 40,
 ) -> QLabel:
-    from ui.views.dialogue_highlight import highlight_dialogue_html
+    from ui.views.dialogue_highlight import highlight_dialogue_html, paint_dialogue_label_html
 
     snippet_html = highlight_dialogue_html(
         matched_text,
@@ -130,16 +129,20 @@ def _dialogue_video_cell(
     label.setWordWrap(True)
     if show_title and str(base_name or "").strip():
         label.setText(
-            "<div style='text-align:center'>"
-            f"<div>{_escape_html(base_name)}</div>"
-            f"<div style='margin-top:2px;line-height:1.25'>{snippet_html}</div>"
-            "</div>"
+            paint_dialogue_label_html(
+                "<div style='text-align:center'>"
+                f"<div>{_escape_html(base_name)}</div>"
+                f"<div style='margin-top:2px;line-height:1.25'>{snippet_html}</div>"
+                "</div>"
+            )
         )
     else:
         label.setText(
-            "<div style='text-align:center;line-height:1.25'>"
-            f"{snippet_html}"
-            "</div>"
+            paint_dialogue_label_html(
+                "<div style='text-align:center;line-height:1.25'>"
+                f"{snippet_html}"
+                "</div>"
+            )
         )
     # Let hover/tooltip hit the QTableWidgetItem underneath (styled like other columns).
     label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
@@ -587,81 +590,23 @@ def _build_result_actions(
     anchor_score=None,
     preview_sec=None,
 ):
-    container = QWidget()
-    layout = QGridLayout(container)
-    layout.setContentsMargins(6, 4, 6, 4)
-    layout.setHorizontalSpacing(8)
-    layout.setVerticalSpacing(6)
-    layout.setAlignment(Qt.AlignCenter)
-
-    preview_button = _configure_table_action_button(QPushButton(texts["preview"]))
-    preview_button.setObjectName("GhostButton")
-    preview_button.setProperty("class", "TableBtn")
-    preview_button.setFixedSize(74, 32)
-    preview_button.setCursor(Qt.PointingHandCursor)
-    preview_button.setToolTip(texts["preview_tip"])
-    play_at = start_sec if preview_sec is None else preview_sec
-    preview_button.clicked.connect(
-        lambda _, path=video_path, clip_start=play_at, clip_end=end_sec: on_preview(path, clip_start, clip_end)
+    # The action column is only a hover lane. Buttons live on the strip that
+    # slides out of it, so this cell must not host a widget that eats the pointer.
+    del (
+        video_path,
+        start_sec,
+        end_sec,
+        on_preview,
+        on_locate,
+        on_export,
+        texts,
+        match_kind,
+        on_deep_locate,
+        on_add_to_shot_list,
+        anchor_score,
+        preview_sec,
     )
-
-    locate_button = _configure_table_action_button(QPushButton(texts["locate"]))
-    locate_button.setObjectName("SuccessGhostButton")
-    locate_button.setProperty("class", "TableLocateBtn")
-    locate_button.setFixedSize(74, 32)
-    locate_button.setCursor(Qt.PointingHandCursor)
-    locate_button.setToolTip(texts["locate_tip"])
-    locate_button.clicked.connect(lambda _, path=video_path: on_locate(path))
-
-    layout.addWidget(preview_button, 0, 0)
-
-    if str(match_kind or "") == "video" and on_deep_locate is not None:
-        deep_button = _configure_table_action_button(
-            QPushButton(_fallback_text(texts, "deep_locate", "定位镜头", "Find shot"))
-        )
-        deep_button.setObjectName("GhostButton")
-        deep_button.setProperty("class", "TableBtn")
-        deep_button.setFixedSize(80, 32)
-        deep_button.setCursor(Qt.PointingHandCursor)
-        deep_button.setToolTip(_fallback_text(texts, "deep_locate_tip", "", ""))
-        deep_button.clicked.connect(
-            lambda _, path=video_path, anchor=start_sec, hit_score=float(anchor_score or 0.0): on_deep_locate(
-                path, anchor, hit_score
-            )
-        )
-        layout.addWidget(deep_button, 2, 0, 1, 2)
-
-    layout.addWidget(locate_button, 0, 1)
-
-    export_button = _configure_table_action_button(
-        QPushButton(_fallback_text(texts, "export_clip", "导出", "Export"))
-    )
-    export_button.setObjectName("GhostButton")
-    export_button.setProperty("class", "TableBtn")
-    export_button.setFixedSize(74, 32)
-    export_button.setCursor(Qt.PointingHandCursor)
-    export_button.setToolTip(_fallback_text(texts, "export_clip_tip", "导出原画质片段", "Export original-quality clip"))
-    export_button.clicked.connect(
-        lambda _, path=video_path, clip_start=start_sec, clip_end=end_sec: on_export(path, clip_start, clip_end)
-    )
-    layout.addWidget(export_button, 1, 0)
-
-    if on_add_to_shot_list is not None:
-        add_button = _configure_table_action_button(
-            QPushButton(_fallback_text(texts, "shot_list_add", "加入", "Add"))
-        )
-        add_button.setObjectName("SuccessGhostButton")
-        add_button.setProperty("class", "TableBtn")
-        add_button.setFixedSize(58, 32)
-        add_button.setCursor(Qt.PointingHandCursor)
-        add_button.setToolTip(_fallback_text(texts, "shot_list_add_tip", "加入素材篮", "Add to shot list"))
-        add_button.clicked.connect(
-            lambda _, path=video_path, clip_start=start_sec, clip_end=end_sec, clip_score=float(anchor_score or 0.0), kind=str(match_kind or "frame"): on_add_to_shot_list(
-                path, clip_start, clip_end, clip_score, kind
-            )
-        )
-        layout.addWidget(add_button, 1, 1)
-    return container
+    return None
 
 def _format_time_range(start_sec, end_sec, texts=None, match_kind="frame"):
     start_text = format_timecode_seconds(start_sec)

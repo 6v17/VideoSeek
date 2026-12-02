@@ -11,7 +11,8 @@ from src.storage.dialogue_transcript_store import (
 )
 
 
-def _highlight_color() -> str:
+def theme_text_and_accent() -> tuple[str, str]:
+    """Body text and hit color for the active light/dark theme."""
     try:
         from PySide6.QtWidgets import QApplication
 
@@ -21,13 +22,22 @@ def _highlight_color() -> str:
         if app is not None:
             bg = app.palette().color(app.palette().ColorRole.Window)
             colors = THEME_COLORS_DARK if bg.lightness() < 128 else THEME_COLORS_LIGHT
-            return str(colors.get("WARN") or colors.get("ACCENT") or "#e67e22")
+            return (
+                str(colors.get("TEXT") or "#e5e5e5"),
+                str(colors.get("ACCENT") or "#60a5fa"),
+            )
     except Exception as exc:
         from src.app.logging_utils import note_swallowed
 
-        note_swallowed(exc, "ui/views/dialogue_highlight.py:25")
-        pass
-    return "#e67e22"
+        note_swallowed(exc, "ui/views/dialogue_highlight.py:theme_text_and_accent")
+    return "#e5e5e5", "#60a5fa"
+
+
+def paint_dialogue_label_html(html: str) -> str:
+    """Inline the active theme so a QLabel rich-text cell is not stuck on black."""
+    text, accent = theme_text_and_accent()
+    body = str(html or "").replace('class="hit"', f'style="color:{accent};font-weight:700"')
+    return f'<div style="color:{text};">{body}</div>'
 
 
 def _paint_flags(text: str, flags: list[bool], *, color: str) -> str:
@@ -43,10 +53,10 @@ def _paint_flags(text: str, flags: list[bool], *, color: str) -> str:
         while end < len(text) and flags[end] == mark:
             end += 1
         chunk = escape(text[index:end])
-        if mark:
-            parts.append(
-                f'<span style="color:{color};font-weight:700">{chunk}</span>'
-            )
+        if mark and color:
+            parts.append(f'<span style="color:{color};font-weight:700">{chunk}</span>')
+        elif mark:
+            parts.append(f'<span class="hit">{chunk}</span>')
         else:
             parts.append(chunk)
         index = end
@@ -116,5 +126,6 @@ def highlight_dialogue_html(
     if display.endswith("…") and flags:
         flags[-1] = False
 
-    paint = color or _highlight_color()
-    return _paint_flags(display, flags, color=paint)
+    # No baked color: the result list paints `.hit` with the active theme.
+    # Callers that pass color still get an inline span (tests, one-off labels).
+    return _paint_flags(display, flags, color=color or "")

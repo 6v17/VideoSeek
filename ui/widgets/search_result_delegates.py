@@ -9,8 +9,8 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPixmap, QTextDocument
-from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTextDocument
+from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QWidget
 
 from ui.views.table_views import _build_result_actions
 from ui.widgets.search_result_table_model import GroupMetaRole, ThumbRole, VideoHtmlRole
@@ -36,6 +36,57 @@ def _accent_color() -> QColor:
     return QColor(str(_theme_colors().get("ACCENT") or "#0078d4"))
 
 
+def _row_hover_color() -> QColor:
+    return QColor(str(_theme_colors().get("BUTTON_SOFT_HOVER") or "#3a3a3a"))
+
+
+def mark_row_hover(option, index) -> None:
+    """QSS :hover is per cell. Mark every cell in the row under the pointer."""
+    view = option.widget
+    if view is None:
+        return
+    if int(getattr(view, "hover_row", -1)) != int(index.row()):
+        return
+    if option.state & QStyle.StateFlag.State_Selected:
+        return
+    option.state |= QStyle.StateFlag.State_MouseOver
+
+
+def paint_action_disclosure(painter: QPainter, rect: QRect, *, expanded: bool) -> None:
+    """Always-visible chevron. It is paint, not a child widget, so the column keeps receiving hover."""
+    colors = _theme_colors()
+    side = 22
+    box = QRect(0, 0, side, side)
+    box.moveCenter(rect.center())
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    fill = QColor(str(colors.get("ACCENT_SOFT") if expanded else colors.get("BUTTON_SOFT") or "#3e3e3e"))
+    ring = QColor(str(colors.get("ACCENT") if expanded else colors.get("LINE_STRONG") or colors.get("LINE") or "#454545"))
+    painter.setPen(ring)
+    painter.setBrush(fill)
+    painter.drawEllipse(box)
+    mark = QColor(str(colors.get("ACCENT") if expanded else colors.get("TEXT") or "#e5e5e5"))
+    painter.setPen(QPen(mark, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    center_x = box.center().x()
+    center_y = box.center().y()
+    if expanded:
+        painter.drawLine(center_x - 4, center_y - 2, center_x, center_y + 3)
+        painter.drawLine(center_x, center_y + 3, center_x + 4, center_y - 2)
+    else:
+        painter.drawLine(center_x + 3, center_y - 4, center_x - 2, center_y)
+        painter.drawLine(center_x - 2, center_y, center_x + 3, center_y + 4)
+    painter.restore()
+
+
+def paint_row_hover(painter: QPainter, option, index) -> None:
+    if option.state & QStyle.StateFlag.State_Selected:
+        return
+    view = option.widget
+    if view is None or int(getattr(view, "hover_row", -1)) != int(index.row()):
+        return
+    painter.fillRect(option.rect, _row_hover_color())
+
+
 def _member_wash() -> QColor:
     color = QColor(_accent_color())
     color.setAlpha(46)
@@ -52,11 +103,15 @@ def paint_member_wash(painter: QPainter, rect: QRect, *, selected: bool, palette
 
 
 def group_badge_chip_rect(cell: QRect, badge: str, metrics) -> QRect:
-    text_w = metrics.horizontalAdvance(str(badge or ""))
-    name_h = metrics.height()
-    chip_w = min(max(1, cell.width() - 16), text_w + 16)
-    chip_h = min(name_h + 4, max(1, cell.height() - name_h - 12))
-    return QRect(cell.left() + 8, cell.top() + 8 + name_h + 2, chip_w, chip_h)
+    """Count chip on the trailing edge, vertically centered with the filename."""
+    label = str(badge or "")
+    text_w = metrics.horizontalAdvance(label)
+    chip_h = max(18, min(metrics.height() + 6, max(18, cell.height() - 8)))
+    chip_w = max(chip_h, text_w + 12)
+    chip_w = min(chip_w, max(chip_h, cell.width() - 24))
+    x = cell.right() - 8 - chip_w + 1
+    y = cell.top() + max(0, (cell.height() - chip_h) // 2)
+    return QRect(x, y, max(1, chip_w), max(1, chip_h))
 
 
 class SearchResultPlainDelegate(QStyledItemDelegate):
@@ -65,6 +120,7 @@ class SearchResultPlainDelegate(QStyledItemDelegate):
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
         meta = index.data(GroupMetaRole) or {}
         if not isinstance(meta, dict) or not meta.get("member"):
+            mark_row_hover(option, index)
             super().paint(painter, option, index)
             return
         self.initStyleOption(option, index)
@@ -87,6 +143,7 @@ class SearchResultThumbDelegate(QStyledItemDelegate):
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
         self.initStyleOption(option, index)
+        mark_row_hover(option, index)
         painter.save()
         meta = index.data(GroupMetaRole) or {}
         member = isinstance(meta, dict) and bool(meta.get("member"))
@@ -95,6 +152,8 @@ class SearchResultThumbDelegate(QStyledItemDelegate):
             paint_member_wash(painter, option.rect, selected=selected, palette=option.palette)
         elif selected:
             painter.fillRect(option.rect, option.palette.highlight())
+        else:
+            paint_row_hover(painter, option, index)
         colors = _theme_colors()
         margin = 6
         box = option.rect.adjusted(margin, margin, -margin, -margin)
@@ -133,6 +192,7 @@ class SearchResultVideoDelegate(QStyledItemDelegate):
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
         meta = index.data(GroupMetaRole) or {}
+        mark_row_hover(option, index)
         if isinstance(meta, dict) and meta.get("member"):
             self._paint_member_name(painter, option, index)
             return
@@ -144,10 +204,18 @@ class SearchResultVideoDelegate(QStyledItemDelegate):
             super().paint(painter, option, index)
             return
         self.initStyleOption(option, index)
+        mark_row_hover(option, index)
         painter.save()
         if option.state & QStyle.StateFlag.State_Selected:
             painter.fillRect(option.rect, option.palette.highlight())
+        else:
+            paint_row_hover(painter, option, index)
         doc = QTextDocument()
+        colors = _theme_colors()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        body = str(colors.get("HEADLINE") if selected else colors.get("TEXT") or "#e5e5e5")
+        hit = str(colors.get("ACCENT") or "#60a5fa")
+        doc.setDefaultStyleSheet(f"div {{ color: {body}; }} .hit {{ color: {hit}; font-weight: 700; }}")
         doc.setHtml(str(html))
         doc.setTextWidth(max(1, option.rect.width() - 8))
         painter.translate(option.rect.x() + 4, option.rect.y() + max(0, (option.rect.height() - doc.size().height()) / 2))
@@ -170,20 +238,24 @@ class SearchResultVideoDelegate(QStyledItemDelegate):
 
     def _paint_grouped_name(self, painter: QPainter, option, index, badge: str) -> None:
         self.initStyleOption(option, index)
+        mark_row_hover(option, index)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         if selected:
             painter.fillRect(option.rect, option.palette.highlight())
+        else:
+            paint_row_hover(painter, option, index)
         name = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
         metrics = option.fontMetrics
-        name_rect = QRect(option.rect.left() + 8, option.rect.top() + 6, option.rect.width() - 16, metrics.height())
         chip = group_badge_chip_rect(option.rect, badge, metrics)
+        name_left = option.rect.left() + 8
+        name_rect = QRect(name_left, option.rect.top(), max(1, chip.left() - 8 - name_left), option.rect.height())
         painter.setPen(option.palette.highlightedText().color() if selected else option.palette.text().color())
         painter.drawText(
             name_rect,
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-            metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, max(1, name_rect.width())),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap),
+            name,
         )
         accent = option.palette.highlightedText().color() if selected else _accent_color()
         fill = QColor(accent)
@@ -196,9 +268,9 @@ class SearchResultVideoDelegate(QStyledItemDelegate):
         painter.drawRoundedRect(chip, 4, 4)
         painter.setPen(accent)
         painter.drawText(
-            chip.adjusted(8, 0, -6, 0),
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-            metrics.elidedText(badge, Qt.TextElideMode.ElideRight, max(1, chip.width() - 14)),
+            chip,
+            int(Qt.AlignmentFlag.AlignCenter),
+            metrics.elidedText(badge, Qt.TextElideMode.ElideRight, max(1, chip.width() - 8)),
         )
         painter.restore()
 
@@ -242,7 +314,7 @@ class SearchResultActionsDelegate(QStyledItemDelegate):
         on_preview = handlers.get("on_preview") or (lambda *_a, **_k: None)
         on_locate = handlers.get("on_locate") or (lambda *_a, **_k: None)
         on_export = handlers.get("on_export") or (lambda *_a, **_k: None)
-        return _build_result_actions(
+        editor = _build_result_actions(
             ent.get("video_path") or "",
             float(ent.get("start_sec") or 0.0),
             float(ent.get("end_sec") or 0.0),
@@ -256,6 +328,7 @@ class SearchResultActionsDelegate(QStyledItemDelegate):
             anchor_score=float(ent.get("score") or 0.0),
             preview_sec=ent.get("preview_sec"),
         )
+        return editor if editor is not None else QWidget(parent)
 
     def updateEditorGeometry(self, editor, option, index) -> None:  # noqa: N802
         del index
@@ -268,13 +341,22 @@ class SearchResultActionsDelegate(QStyledItemDelegate):
         del editor, model, index
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
-        # Persistent editors cover visible rows; for off-screen / not-yet-opened rows
-        # leave the cell empty (no button forest).
         self.initStyleOption(option, index)
+        mark_row_hover(option, index)
         meta = index.data(GroupMetaRole) or {}
         if isinstance(meta, dict) and meta.get("member"):
             selected = bool(option.state & QStyle.StateFlag.State_Selected)
             paint_member_wash(painter, option.rect, selected=selected, palette=option.palette)
-            return
-        if option.state & QStyle.StateFlag.State_Selected:
+        elif option.state & QStyle.StateFlag.State_Selected:
             painter.fillRect(option.rect, option.palette.highlight())
+        else:
+            paint_row_hover(painter, option, index)
+        view = option.widget
+        bar = getattr(view, "_hover_bar", None) if view is not None else None
+        expanded = (
+            view is not None
+            and int(getattr(view, "hover_row", -1)) == int(index.row())
+            and bar is not None
+            and bar.isVisible()
+        )
+        paint_action_disclosure(painter, option.rect, expanded=expanded)

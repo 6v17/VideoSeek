@@ -458,6 +458,9 @@ class SearchResultTableModel(QAbstractTableModel):
                 return ent.get("score_tip") or ""
             if col == int(LocalSearchCol.ORDER):
                 return ent.get("video_path") or ""
+            if col == int(LocalSearchCol.ACTIONS):
+                texts = self.texts or {}
+                return str(texts.get("result_actions_hint") or "展开操作")
         if role == Qt.ItemDataRole.FontRole and col in (
             int(LocalSearchCol.ORDER),
             int(LocalSearchCol.RANGE),

@@ -2241,15 +2241,48 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     border: none;
     border-radius: __RADIUS_MD__;
 }
+#ResultRowHoverActions {
+    background: __PANEL__;
+    border: 1px solid __LINE__;
+    border-radius: __RADIUS_MD__;
+}
+#GhostButton[chrome="rowHover"],
+#SuccessGhostButton[chrome="rowHover"] {
+    background: transparent;
+    border: none;
+    min-width: 0;
+    max-width: 132px;
+    min-height: 26px;
+    max-height: 26px;
+    padding: 0 8px;
+    margin: 0;
+    font-size: __FS_XS__;
+    font-weight: 600;
+    color: __TEXT__;
+}
+#GhostButton[chrome="rowHover"]:hover,
+#SuccessGhostButton[chrome="rowHover"]:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border: none;
+    color: __HEADLINE__;
+}
+#SuccessGhostButton[chrome="rowHover"] {
+    color: __ACCENT__;
+}
+#ResultDialogueVideoCell {
+    background: transparent;
+    color: __TEXT__;
+    border: none;
+}
 /* Grid hover actions: same roles as result-table TableBtn / TableLocateBtn. */
 #GhostButton[chrome="gridOverlay"][class="TableBtn"],
 #SuccessGhostButton[chrome="gridOverlay"][class="TableLocateBtn"],
 #SuccessGhostButton[chrome="gridOverlay"][class="TableBtn"] {
-    min-width: 68px;
-    max-width: 84px;
+    min-width: 0;
+    max-width: 160px;
     min-height: 26px;
     max-height: 28px;
-    padding: 0 6px;
+    padding: 0 4px;
     font-size: __FS_XS__;
     font-weight: 600;
     background: __PANEL__;
@@ -2258,7 +2291,7 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
 #GhostButton[chrome="gridOverlay"][compact="true"],
 #SuccessGhostButton[chrome="gridOverlay"][compact="true"] {
     min-width: 0;
-    max-width: 84px;
+    max-width: 160px;
     min-height: 20px;
     max-height: 22px;
     padding: 0 4px;

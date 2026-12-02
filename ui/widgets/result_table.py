@@ -6,17 +6,22 @@ viewport (±1 row). Thumbnails are painted by SearchResultThumbDelegate.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QPixmap, QWheelEvent
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFrame,
+    QHBoxLayout,
     QHeaderView,
+    QMenu,
+    QPushButton,
     QTableView,
+    QWidget,
 )
 
-from ui.views.table_views import _build_result_actions
+from ui.views.table_views import _build_result_actions, _configure_table_action_button, _fallback_text
 
-from ui.widgets.button_roles import name_table_corner_button
+from ui.widgets.button_roles import name_table_corner_button, set_button_role
 from ui.widgets.search_result_delegates import (
     SearchResultActionsDelegate,
     SearchResultPlainDelegate,
@@ -33,6 +38,98 @@ from ui.widgets.search_result_table_model import (
 from ui.widgets.table_scroll import table_wheel_pixel_delta
 from ui.widgets.table_specs import LOCAL_SEARCH_TABLE_SPEC, LocalSearchCol
 
+_HOVER_COMMANDS = ("preview", "locate", "deep_locate", "export", "add")
+
+
+class _RowHoverActions(QFrame):
+    """One row of actions, opening to the left of the action column."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("ResultRowHoverActions")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._inner = QWidget(self)
+        self._inner.setAutoFillBackground(False)
+        layout = QHBoxLayout(self._inner)
+        layout.setContentsMargins(4, 3, 4, 3)
+        layout.setSpacing(6)
+        self._anchor_right = 0
+        self._anchor_y = 0
+        self._full_width = 1
+        self.hide()
+
+    def set_commands(self, commands: list[tuple[str, str, str, object]]) -> None:
+        layout = self._inner.layout()
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+        created: list[QPushButton] = []
+        for command_id, label, tip, callback in commands:
+            button = _configure_table_action_button(QPushButton(label))
+            set_button_role(
+                button,
+                "SuccessGhostButton" if command_id == "add" else "GhostButton",
+                chrome="rowHover",
+            )
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            if tip:
+                button.setToolTip(tip)
+            button.clicked.connect(lambda _checked=False, callback=callback: callback())
+            layout.addWidget(button)
+            created.append(button)
+        margins = layout.contentsMargins()
+        width = margins.left() + margins.right()
+        for index, button in enumerate(created):
+            text_width = button.fontMetrics().horizontalAdvance(button.text()) + 16
+            button.setFixedSize(max(36, text_width), 26)
+            width += button.width()
+            if index:
+                width += layout.spacing()
+        height = 26 + margins.top() + margins.bottom()
+        self._full_width = max(36, width)
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(16777215, 16777215)
+        self._inner.setFixedSize(self._full_width, height)
+        self.setMouseTracking(True)
+        self._inner.setMouseTracking(True)
+        for button in created:
+            button.setMouseTracking(True)
+            button.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+
+    def content_height(self) -> int:
+        return max(26, self._inner.height())
+
+    def snap_open(self, right: int, y: int) -> None:
+        self._anchor_right = int(right)
+        self._anchor_y = int(y)
+        self._apply_width(self._full_width)
+        self.show()
+
+    def slide_open(self, right: int, y: int) -> None:
+        self.snap_open(right, y)
+
+    def slide_closed(self) -> None:
+        self.hide()
+        self._apply_width(0)
+
+    def move_anchor(self, right: int, y: int) -> None:
+        self._anchor_right = int(right)
+        self._anchor_y = int(y)
+        self._apply_width(self._full_width if self.isVisible() else 0)
+
+    def finish_slide(self) -> None:
+        return
+
+    def _apply_width(self, value) -> None:
+        width = max(0, int(value))
+        height = self.content_height()
+        self._inner.setGeometry(0, 0, self._full_width, height)
+        self.setGeometry(self._anchor_right - width, self._anchor_y, width, height)
+
 
 class ResultTable(QTableView):
     """Local vector search results (7 columns, preview column) — virtualized."""
@@ -46,6 +143,10 @@ class ResultTable(QTableView):
         self._open_action_rows: set[int] = set()
         self._sync_actions_scheduled = False
         self._pending_restore: tuple[int, int | None] | None = None
+        self.hover_row = -1
+        self._hover_viewport_pos: QPoint | None = None
+        self._hover_bar = _RowHoverActions(self.viewport())
+        self._hover_bar.installEventFilter(self)
 
         self.result_model = SearchResultTableModel(self)
         self.setModel(self.result_model)
@@ -59,10 +160,14 @@ class ResultTable(QTableView):
         self._video_delegate.group_toggle_requested.connect(self.group_toggle_requested)
         self._plain_delegate = SearchResultPlainDelegate(self)
         self.setItemDelegate(self._plain_delegate)
+        self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
+        self.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.viewport().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.viewport().customContextMenuRequested.connect(self._on_viewport_context_menu)
 
         self._apply_spec()
-        self.verticalScrollBar().valueChanged.connect(self._schedule_sync_action_editors)
+        self.verticalScrollBar().valueChanged.connect(self._on_vertical_scroll)
         # Geometry changes (resize / scale) also change which rows are visible.
         self.verticalHeader().sectionResized.connect(lambda *_: self._schedule_sync_action_editors())
 
@@ -118,6 +223,7 @@ class ResultTable(QTableView):
             self.clear_results()
 
     def clear_results(self) -> None:
+        self._set_hover_row(-1)
         self._close_all_action_editors()
         self.result_model.clear_rows()
 
@@ -248,6 +354,18 @@ class ResultTable(QTableView):
         )
         self._schedule_sync_action_editors()
 
+    def viewportEvent(self, event) -> bool:  # noqa: N802
+        # Hover must be read here. mouseMoveEvent coordinates are not viewport
+        # coordinates, so a vertical move in the action column never hit the lane.
+        kind = event.type()
+        if kind in {QEvent.Type.MouseMove, QEvent.Type.HoverMove}:
+            local = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            self._hover_viewport_pos = QPoint(local)
+            self._update_hover_from_pos(local)
+        elif kind == QEvent.Type.Leave:
+            QTimer.singleShot(0, self._clear_hover_if_pointer_left)
+        return super().viewportEvent(event)
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         super().mouseMoveEvent(event)
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
@@ -258,10 +376,263 @@ class ResultTable(QTableView):
             if isinstance(meta, dict) and meta.get("show_badge") and meta.get("badge"):
                 chip = group_badge_chip_rect(self.visualRect(index), str(meta.get("badge") or ""), self.fontMetrics())
                 hand = chip.contains(pos)
-        if hand:
+        if hand or self.hover_row >= 0:
             self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
         else:
             self.viewport().unsetCursor()
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        super().leaveEvent(event)
+        # Moving onto the hover bar is a child of the viewport, which also sends Leave.
+        QTimer.singleShot(0, self._clear_hover_if_pointer_left)
+
+    def _pointer_inside_row_chrome(self) -> bool:
+        viewport = self.viewport()
+        if viewport is None:
+            return False
+        pos = viewport.mapFromGlobal(QCursor.pos())
+        if viewport.rect().contains(pos):
+            return True
+        bar = self._hover_bar
+        if bar is not None and bar.isVisible():
+            return bar.rect().contains(bar.mapFromGlobal(QCursor.pos()))
+        return False
+
+    def _clear_hover_if_pointer_left(self) -> None:
+        if self._pointer_inside_row_chrome():
+            return
+        self._hover_viewport_pos = None
+        self._set_hover_row(-1)
+
+    def _pos_in_viewport(self, widget: QWidget, local: QPoint) -> QPoint | None:
+        """Viewport position without QWidget.mapTo, which warns if the parent chain broke."""
+        viewport = self.viewport()
+        if viewport is None or widget is None:
+            return None
+        pos = QPoint(local)
+        current = widget
+        for _step in range(12):
+            if current is viewport:
+                return pos
+            parent = current.parentWidget()
+            if parent is None:
+                return None
+            pos += current.pos()
+            current = parent
+        return None
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802
+        if event.type() in {QEvent.Type.MouseMove, QEvent.Type.HoverMove, QEvent.Type.Enter}:
+            if hasattr(event, "position"):
+                local = event.position().toPoint()
+            else:
+                local = event.pos() if hasattr(event, "pos") else QPoint(0, 0)
+            pos = self._pos_in_viewport(watched, local)
+            if pos is not None:
+                self._hover_viewport_pos = pos
+                self._update_hover_from_pos(pos)
+        return super().eventFilter(watched, event)
+
+    def _on_vertical_scroll(self, *_args) -> None:
+        self._schedule_sync_action_editors()
+        if self._hover_viewport_pos is not None:
+            self._update_hover_from_pos(self._hover_viewport_pos)
+
+    def _row_for_action_lane(self, viewport_pos: QPoint) -> int:
+        """Follow the pointer up and down the action column, and across the open strip."""
+        viewport = self.viewport()
+        if viewport is None or viewport_pos.y() < 0 or viewport_pos.y() >= viewport.height():
+            return -1
+        action_col = int(LocalSearchCol.ACTIONS)
+        action_left = self.columnViewportPosition(action_col)
+        action_right = action_left + self.columnWidth(action_col)
+        lane_left = action_left
+        if self._hover_bar.isVisible() and self._hover_bar.width() > 24:
+            lane_left = min(lane_left, self._hover_bar.x())
+        if viewport_pos.x() < lane_left or viewport_pos.x() > action_right:
+            return -1
+        # rowAt follows a vertical move. indexAt misses once a sliver of the
+        # strip sits on the row and steals the cell under the cursor.
+        row = self.rowAt(viewport_pos.y())
+        return row if row >= 0 else -1
+
+    def _update_hover_from_pos(self, viewport_pos: QPoint) -> None:
+        self._set_hover_row(self._row_for_action_lane(viewport_pos))
+
+    def _set_hover_row(self, row: int) -> None:
+        row = int(row)
+        if row == self.hover_row:
+            return
+        was_open = self.hover_row >= 0 and self._hover_bar.isVisible()
+        self.hover_row = row
+        viewport = self.viewport()
+        if viewport is not None:
+            viewport.update()
+        if row < 0:
+            self._hover_bar.slide_closed()
+            return
+        self._rebuild_hover_bar()
+        if was_open:
+            anchor = self._hover_bar_anchor()
+            if anchor is not None:
+                self._hover_bar.snap_open(*anchor)
+                return
+        self._slide_hover_bar_open()
+
+    def _on_viewport_context_menu(self, pos: QPoint) -> None:
+        index = self.indexAt(pos)
+        if not index.isValid():
+            return
+        self._popup_row_menu(index.row(), self.viewport().mapToGlobal(pos))
+
+    def _row_commands(self, row: int) -> list[tuple[str, str, str, str, object]]:
+        """id, menu label, hover-bar label, tip, callback."""
+        ent = self.result_model.row_dict(int(row)) or {}
+        handlers = self.result_model.action_handlers()
+        texts = dict(self.result_model.texts or {})
+        path = str(ent.get("video_path") or "").strip()
+        start = float(ent.get("start_sec") or 0.0)
+        end = float(ent.get("end_sec") or 0.0)
+        preview_sec = ent.get("preview_sec")
+        play_at = start if preview_sec is None else float(preview_sec)
+        score = float(ent.get("score") or 0.0)
+        kind = str(ent.get("match_kind") or "frame")
+        commands: list[tuple[str, str, str, str, object]] = []
+
+        def add(command_id: str, menu_label: str, bar_label: str, tip: str, callback) -> None:
+            commands.append((command_id, menu_label, bar_label, tip, callback))
+
+        if path and handlers.get("on_preview"):
+            add(
+                "preview",
+                _fallback_text(texts, "preview", "预览", "Preview"),
+                _fallback_text(texts, "preview", "预览", "Preview"),
+                _fallback_text(texts, "preview_tip", "播放当前片段", "Play the selected clip"),
+                lambda path=path, play_at=play_at, end=end: handlers["on_preview"](path, play_at, end),
+            )
+        if path and handlers.get("on_locate"):
+            add(
+                "locate",
+                _fallback_text(texts, "result_menu_locate", "定位到文件夹", "Show in folder"),
+                _fallback_text(texts, "locate", "定位", "Locate"),
+                _fallback_text(texts, "locate_tip", "在资源管理器中定位文件", "Show the file in Explorer"),
+                lambda path=path: handlers["on_locate"](path),
+            )
+        if path and kind == "video" and handlers.get("on_deep_locate"):
+            label = _fallback_text(texts, "result_track", "追踪", "Track")
+            add(
+                "deep_locate",
+                label,
+                label,
+                _fallback_text(texts, "deep_locate_tip", "", ""),
+                lambda path=path, start=start, score=score: handlers["on_deep_locate"](path, start, score),
+            )
+        if path and handlers.get("on_export"):
+            add(
+                "export",
+                _fallback_text(texts, "result_menu_export", "导出片段", "Export clip"),
+                _fallback_text(texts, "export_clip", "导出", "Export"),
+                _fallback_text(texts, "export_clip_tip", "导出片段", "Export clip"),
+                lambda path=path, start=start, end=end: handlers["on_export"](path, start, end),
+            )
+        if path and handlers.get("on_add_to_shot_list"):
+            add(
+                "add",
+                _fallback_text(texts, "result_menu_add", "加入素材篮", "Add to shot list"),
+                _fallback_text(texts, "shot_list_add", "加入", "Add"),
+                _fallback_text(texts, "shot_list_add_tip", "加入素材篮", "Add to shot list"),
+                lambda path=path, start=start, end=end, score=score, kind=kind: handlers["on_add_to_shot_list"](
+                    path, start, end, score, kind
+                ),
+            )
+        timecode = str(ent.get("range_text") or "").strip()
+        if timecode:
+            label = _fallback_text(texts, "result_menu_copy_time", "复制时间码", "Copy timecode")
+            add(
+                "copy_time",
+                label,
+                label,
+                "",
+                lambda timecode=timecode: QGuiApplication.clipboard().setText(timecode),
+            )
+        return commands
+
+    def row_menu_entries(self, row: int) -> list[tuple[str, object]]:
+        """Labels and callbacks for a right-click anywhere on the row."""
+        return [(menu_label, callback) for _command_id, menu_label, _bar_label, _tip, callback in self._row_commands(row)]
+
+    def _rebuild_hover_bar(self) -> None:
+        row = self.hover_row
+        if row < 0:
+            self._hover_bar.set_commands([])
+            return
+        commands = [
+            (command_id, bar_label, tip, callback)
+            for command_id, _menu_label, bar_label, tip, callback in self._row_commands(row)
+            if command_id in _HOVER_COMMANDS
+        ]
+        self._hover_bar.set_commands(commands)
+        viewport = self.viewport()
+        if viewport is not None and self._hover_bar.parentWidget() is not viewport:
+            self._hover_bar.setParent(viewport)
+        self._hover_bar.installEventFilter(self)
+        for button in self._hover_bar.findChildren(QPushButton):
+            button.installEventFilter(self)
+
+    def _hover_bar_anchor(self) -> tuple[int, int] | None:
+        row = self.hover_row
+        if row < 0:
+            return None
+        actions = self.visualRect(self.result_model.index(row, int(LocalSearchCol.ACTIONS)))
+        row_rect = self.visualRect(self.result_model.index(row, int(LocalSearchCol.ORDER)))
+        if not actions.isValid() or actions.width() <= 0 or not row_rect.isValid():
+            return None
+        height = self._hover_bar.content_height()
+        y = row_rect.top() + max(0, (row_rect.height() - height) // 2)
+        return actions.left() - 4, y
+
+    def _slide_hover_bar_open(self) -> None:
+        anchor = self._hover_bar_anchor()
+        if anchor is None:
+            self._hover_bar.slide_closed()
+            return
+        self._hover_bar.slide_open(*anchor)
+
+    def _place_hover_bar(self) -> None:
+        if self.hover_row < 0 or not self._hover_bar.isVisible():
+            return
+        anchor = self._hover_bar_anchor()
+        if anchor is None:
+            self._hover_bar.slide_closed()
+            return
+        self._hover_bar.move_anchor(*anchor)
+
+    def _popup_row_menu(self, row: int, global_pos) -> None:
+        entries = self.row_menu_entries(row)
+        if not entries:
+            return
+        if 0 <= int(row) < self.result_model.rowCount():
+            self.selectRow(int(row))
+        menu = QMenu(self)
+        chosen_for = []
+        for label, callback in entries:
+            chosen_for.append((menu.addAction(label), callback))
+        chosen = menu.exec(global_pos)
+        if chosen is None:
+            return
+        for action, callback in chosen_for:
+            if chosen is action:
+                callback()
+                return
+
+    def _arm_row_menu(self, widget: QWidget, row: int) -> None:
+        targets = [widget, *widget.findChildren(QWidget)]
+        for host in targets:
+            host.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            host.installEventFilter(self)
+            host.customContextMenuRequested.connect(
+                lambda pos, row=row, host=host: self._popup_row_menu(row, host.mapToGlobal(pos))
+            )
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
         bar = self.verticalScrollBar()
@@ -291,6 +662,7 @@ class ResultTable(QTableView):
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._schedule_sync_action_editors()
+        self._place_hover_bar()
 
     # --- visible action editors ----------------------------------------
 
@@ -360,7 +732,11 @@ class ResultTable(QTableView):
             index = self.result_model.index(row, int(LocalSearchCol.ACTIONS))
             if not index.isValid():
                 continue
-            self.setIndexWidget(index, self._make_action_widget(row))
+            widget = self._make_action_widget(row)
+            if widget is None:
+                continue
+            self._arm_row_menu(widget, row)
+            self.setIndexWidget(index, widget)
             self._open_action_rows.add(row)
 
     def _close_all_action_editors(self) -> None:

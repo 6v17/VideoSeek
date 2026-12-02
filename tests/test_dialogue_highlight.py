@@ -38,6 +38,13 @@ class DialogueHighlightTests(unittest.TestCase):
         self.assertNotIn("<b>", html)
         self.assertIn("&lt;b&gt;", html)
 
+    def test_unspecified_color_uses_a_theme_class(self):
+        from ui.views.dialogue_highlight import highlight_dialogue_html
+
+        html = highlight_dialogue_html("都杀了", "杀", match_mode="exact")
+        self.assertIn('class="hit"', html)
+        self.assertNotIn("color:", html)
+
 
 if __name__ == "__main__":
     unittest.main()

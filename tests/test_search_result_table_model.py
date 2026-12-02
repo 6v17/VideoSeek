@@ -7,8 +7,9 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, QRect, Qt
 from PySide6.QtGui import QPixmap
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from src.domain.search_hit import SearchHit
@@ -30,6 +31,11 @@ def _texts():
         "export_clip_tip": "",
         "shot_list_add": "Add",
         "shot_list_add_tip": "",
+        "result_menu_locate": "Show in folder",
+        "result_menu_export": "Export clip",
+        "result_menu_add": "Add to shot list",
+        "result_menu_copy_time": "Copy timecode",
+        "result_track": "Track",
         "deep_locate": "Find shot",
         "deep_locate_tip": "",
         "result_mode_frame": "Frame",
@@ -48,6 +54,32 @@ def _hits(n: int = 50):
 
 
 class SearchResultTableModelTests(unittest.TestCase):
+    def test_group_badge_sits_beside_the_centered_name(self):
+        from PySide6.QtGui import QFont, QFontMetrics
+
+        from ui.widgets.search_result_delegates import group_badge_chip_rect
+
+        cell = QRect(0, 0, 280, 128)
+        chip = group_badge_chip_rect(cell, "2", QFontMetrics(QFont()))
+        self.assertGreater(chip.center().x(), cell.center().x())
+        self.assertLess(abs(chip.center().y() - cell.center().y()), 4)
+        self.assertGreaterEqual(chip.left(), cell.left() + 24)
+        self.assertLessEqual(chip.right(), cell.right() - 8)
+    def test_preview_action_rows_follow_width(self):
+        from ui.widgets.result_grid import preview_action_metrics
+
+        fitted, rows = preview_action_metrics([48, 48, 48, 48, 48], 400, 4)
+        self.assertEqual(rows, [[0, 1, 2, 3, 4]])
+        self.assertEqual(fitted, [48, 48, 48, 48, 48])
+        fitted, rows = preview_action_metrics([48, 48, 48, 48, 48], 200, 4)
+        self.assertEqual(fitted, [48, 48, 48, 48, 48])
+        self.assertEqual(rows, [[0, 1], [2, 3, 4]])
+        fitted, rows = preview_action_metrics([112, 80, 96, 96, 48], 230, 4, floors=[104, 72, 88, 88, 40])
+        self.assertEqual(rows, [[0, 1], [2, 3, 4]])
+        self.assertEqual(fitted[0], 112)
+        self.assertLess(fitted[4], 96)
+        self.assertGreaterEqual(fitted[4], 40)
+        self.assertLessEqual(sum(fitted[2:]) + 8, 230)
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -125,17 +157,16 @@ class SearchResultTableModelTests(unittest.TestCase):
         self.app.processEvents()
 
         self.assertEqual(table.rowCount(), 80)
-        # Off-screen rows must not hold action button hosts.
-        open_rows = set(table._open_action_rows)
-        self.assertGreater(len(open_rows), 0)
-        self.assertLess(len(open_rows), 80)
-        # Roughly viewport-sized (±1 buffer).
-        self.assertLessEqual(len(open_rows), 20)
+        # The action column is a hover lane, not a button host on every visible row.
+        self.assertEqual(table._open_action_rows, set())
+        self.assertEqual(table.findChildren(QPushButton), [])
+        self.assertEqual(table.columnWidth(int(LocalSearchCol.ACTIONS)), 96)
 
-        buttons = table.findChildren(QPushButton)
-        self.assertGreater(len(buttons), 0)
-        # 80 rows × ≥3 buttons would be 240+; visible-only should stay well under that.
-        self.assertLess(len(buttons), 120)
+        labels = [label for label, _callback in table.row_menu_entries(0)]
+        self.assertEqual(
+            labels,
+            ["Preview", "Show in folder", "Export clip", "Add to shot list", "Copy timecode"],
+        )
 
         # Thumbnail still applies through the model (no setCellWidget).
         pix = QPixmap(40, 24)
@@ -147,6 +178,109 @@ class SearchResultTableModelTests(unittest.TestCase):
         self.assertTrue(hasattr(table, "doubleClicked"))
         self.assertFalse(hasattr(table, "cellDoubleClicked"))
 
+        table.hide()
+
+    def test_row_menu_runs_hidden_actions_and_hover_tracks_the_row(self):
+        table = ResultTable()
+        table.resize(900, 400)
+        table.show()
+        self.app.processEvents()
+        clicks = []
+
+        def on_preview(path, start, end):
+            clicks.append(("preview", path, start, end))
+
+        def on_locate(path):
+            clicks.append(("locate", path))
+
+        def on_export(path, start, end):
+            clicks.append(("export", path, start, end))
+
+        def on_add(path, start, end, score, kind):
+            clicks.append(("add", path, start, end, score, kind))
+
+        def on_deep(path, anchor, score):
+            clicks.append(("deep", path, anchor, score))
+
+        hits = [
+            SearchHit(12.0, 18.0, 0.8, r"D:\videos\clip.mp4", match_kind="frame"),
+            SearchHit(3.0, 3.0, 0.7, r"D:\videos\whole.mp4", match_kind="video"),
+        ]
+        table.populate_results(
+            hits,
+            on_preview,
+            on_locate,
+            on_export,
+            _texts(),
+            on_deep_locate=on_deep,
+            on_add_to_shot_list=on_add,
+        )
+        self.app.processEvents()
+        table._sync_action_editors()
+
+        entries = dict(table.row_menu_entries(0))
+        entries["Preview"]()
+        entries["Show in folder"]()
+        entries["Export clip"]()
+        entries["Add to shot list"]()
+        entries["Copy timecode"]()
+        self.assertEqual(clicks[0][0], "preview")
+        self.assertEqual(clicks[0][1], r"D:\videos\clip.mp4")
+        self.assertEqual(clicks[1][0], "locate")
+        self.assertEqual(clicks[2][0], "export")
+        self.assertEqual(clicks[3][0], "add")
+        self.assertEqual(self.app.clipboard().text(), "00:12-00:18")
+        video_labels = [label for label, _callback in table.row_menu_entries(1)]
+        self.assertIn("Track", video_labels)
+
+        video_cell = table.visualRect(table.result_model.index(0, int(LocalSearchCol.VIDEO)))
+        table._update_hover_from_pos(video_cell.center())
+        self.assertEqual(table.hover_row, -1)
+        bar = table._hover_bar
+        self.assertFalse(bar.isVisible())
+
+        action_cell = table.visualRect(table.result_model.index(0, int(LocalSearchCol.ACTIONS)))
+        table._update_hover_from_pos(action_cell.center())
+        bar.finish_slide()
+        self.assertEqual(table.hover_row, 0)
+        self.assertTrue(bar.isVisible())
+        self.assertGreater(bar.width(), 40)
+        self.assertLessEqual(bar.geometry().right(), action_cell.left())
+        self.assertLess(bar.geometry().left(), action_cell.left() - 40)
+        preview = table.visualRect(table.result_model.index(0, int(LocalSearchCol.PREVIEW)))
+        self.assertLessEqual(preview.right(), bar.geometry().left())
+        self.assertEqual(len({button.y() for button in bar.findChildren(QPushButton)}), 1)
+        self.assertEqual(
+            [button.text() for button in bar.findChildren(QPushButton)],
+            ["Preview", "Locate", "Export", "Add"],
+        )
+        bar.findChildren(QPushButton)[0].click()
+        self.assertEqual(clicks[-1][0], "preview")
+        self.assertEqual(clicks[-1][1], r"D:\videos\clip.mp4")
+
+        row1_action = table.visualRect(table.result_model.index(1, int(LocalSearchCol.ACTIONS))).center()
+        table._update_hover_from_pos(row1_action)
+        bar.finish_slide()
+        self.app.processEvents()
+        self.assertEqual(table.hover_row, 1)
+        self.assertIn("Track", [button.text() for button in bar.findChildren(QPushButton)])
+        self.assertEqual(len({button.y() for button in bar.findChildren(QPushButton)}), 1)
+        row1_preview = table.visualRect(table.result_model.index(1, int(LocalSearchCol.PREVIEW)))
+        self.assertLessEqual(row1_preview.right(), bar.geometry().left())
+        table._set_hover_row(-1)
+        bar.finish_slide()
+        self.assertFalse(bar.isVisible())
+
+        # Real viewport mouse moves, including straight down the action column.
+        first = table.visualRect(table.result_model.index(0, int(LocalSearchCol.ACTIONS))).center()
+        second = table.visualRect(table.result_model.index(1, int(LocalSearchCol.ACTIONS))).center()
+        QTest.mouseMove(table.viewport(), first)
+        self.app.processEvents()
+        table._hover_bar.finish_slide()
+        self.assertEqual(table.hover_row, 0)
+        QTest.mouseMove(table.viewport(), second)
+        self.app.processEvents()
+        self.assertEqual(table.hover_row, 1)
         table.hide()
 
     def test_result_view_apis_table_and_grid(self):
