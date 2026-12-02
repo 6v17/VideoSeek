@@ -1,7 +1,8 @@
 name: VideoSeek
 channels:
+  # defaults is repo.anaconda.com. Windows runners abort when schannel
+  # cannot check that channel's certificate revocation.
   - conda-forge
-  - defaults
 dependencies:
   - python=3.12
   - pip
