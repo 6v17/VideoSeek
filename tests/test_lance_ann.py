@@ -6,6 +6,12 @@ import numpy as np
 
 
 class LanceAnnIndexTests(unittest.TestCase):
+    def test_ivf_partition_count_stays_within_what_lance_can_train(self):
+        from src.storage.lance_store import lance_ivf_partition_count
+
+        self.assertEqual(lance_ivf_partition_count(26460), 103)
+        self.assertEqual(lance_ivf_partition_count(6877), 26)
+        self.assertLessEqual(lance_ivf_partition_count(100000), 256)
     def test_ensure_lance_vector_indexes_skips_when_disabled(self):
         from src.storage import lance_store
 

@@ -314,6 +314,18 @@ def _lance_vector_index_status(table) -> tuple[bool, int]:
     return False, 0
 
 
+def lance_ivf_partition_count(row_count: int) -> int:
+    """How many IVF partitions Lance can train for this many vectors.
+
+    Lance keeps about 256 vectors to train each partition. Asking for more
+    only logs a warning and then trains fewer.
+    """
+    rows = max(int(row_count), 1)
+    trainable = max(1, rows // 256)
+    target = max(1, int(rows**0.5))
+    return max(1, min(256, target, trainable))
+
+
 def ensure_lance_vector_indexes(
     profile_base_dir: str,
     *,
@@ -356,7 +368,7 @@ def ensure_lance_vector_indexes(
                 96,
                 f"index_progress|lance_index|0|0|{row_count}|{row_count}|{table_name}",
             )
-        num_partitions = max(16, min(256, int(row_count**0.5)))
+        num_partitions = lance_ivf_partition_count(row_count)
         try:
             table.create_index(
                 "vector",
