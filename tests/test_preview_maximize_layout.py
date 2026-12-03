@@ -295,29 +295,49 @@ class SearchBrowseLayoutTests(unittest.TestCase):
         page.hide()
 
     def test_transport_text_buttons_keep_one_width_across_languages(self):
+        from PySide6.QtGui import QFont
+
         from src.app.i18n import get_texts
         from ui.playback.expanded_preview_chrome import ExpandedPreviewChrome
         from ui.widgets.styles import THEME_COLORS_DARK, build_style
 
-        self._app.setStyleSheet(build_style(THEME_COLORS_DARK))
-        chrome = ExpandedPreviewChrome()
-        names = (
-            "set_start_button",
-            "set_end_button",
-            "add_to_shot_list_button",
-            "frame_export_button",
-            "export_button",
-        )
-        widths = []
-        for lang in ("zh", "en"):
-            chrome.apply_texts(get_texts(lang))
-            self._app.processEvents()
-            buttons = [getattr(chrome, name) for name in names]
-            size = {button.width() for button in buttons}
-            self.assertEqual(len(size), 1, msg=f"{lang} widths {[button.width() for button in buttons]}")
-            for button in buttons:
-                advance = button.fontMetrics().horizontalAdvance(button.text())
-                self.assertGreaterEqual(button.width(), advance)
-            widths.append(buttons[0].width())
-        self.assertEqual(widths[0], widths[1])
-        self._app.setStyleSheet("")
+        # Width comes from a hidden probe under the app stylesheet. An earlier
+        # test can leave a stylesheet or a pending polish; flushing that between
+        # the two languages makes the second pass 1px wider (62 != 63).
+        app = self._app
+        previous_style = app.styleSheet()
+        previous_font = QFont(app.font())
+        previous_dark = app.property("videoseek_is_dark")
+        chrome = None
+        try:
+            app.setStyleSheet("")
+            app.setFont(QFont("Microsoft YaHei UI", 9))
+            app.setProperty("videoseek_is_dark", True)
+            app.setStyleSheet(build_style(THEME_COLORS_DARK, font_scale=1.0))
+            app.processEvents()
+            chrome = ExpandedPreviewChrome()
+            app.processEvents()
+            names = (
+                "set_start_button",
+                "set_end_button",
+                "add_to_shot_list_button",
+                "frame_export_button",
+                "export_button",
+            )
+            widths = []
+            for lang in ("zh", "en"):
+                chrome.apply_texts(get_texts(lang))
+                buttons = [getattr(chrome, name) for name in names]
+                size = {button.width() for button in buttons}
+                self.assertEqual(len(size), 1, msg=f"{lang} widths {[button.width() for button in buttons]}")
+                for button in buttons:
+                    advance = button.fontMetrics().horizontalAdvance(button.text())
+                    self.assertGreaterEqual(button.width(), advance)
+                widths.append(buttons[0].width())
+            self.assertEqual(widths[0], widths[1])
+        finally:
+            if chrome is not None:
+                chrome.deleteLater()
+            app.setProperty("videoseek_is_dark", previous_dark)
+            app.setFont(previous_font)
+            app.setStyleSheet(previous_style)
