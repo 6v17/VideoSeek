@@ -247,10 +247,38 @@ class ResultTable(QTableView):
             return thumb
         return None
 
+    def row_is_fully_visible(self, row: int) -> bool:
+        index = self.result_model.index(int(row), int(LocalSearchCol.ORDER))
+        if not index.isValid():
+            return False
+        rect = self.visualRect(index)
+        if rect.height() <= 0:
+            return False
+        view = self.viewport().rect()
+        return rect.top() >= view.top() and rect.bottom() <= view.bottom()
+
     def scroll_to_row(self, row: int) -> None:
+        """Move the list only when this row is outside the viewport."""
+        if self.row_is_fully_visible(row):
+            return
         index = self.result_model.index(int(row), int(LocalSearchCol.ORDER))
         if index.isValid():
-            self.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtCenter)
+            self.scrollTo(index, QAbstractItemView.ScrollHint.EnsureVisible)
+
+    def reveal_row(self, row: int) -> None:
+        """Mark the playing row. A row already on screen stays where it is."""
+        row = int(row)
+        if row < 0 or row >= self.result_model.rowCount():
+            return
+        visible = self.row_is_fully_visible(row)
+        bar = self.verticalScrollBar()
+        parked = int(bar.value())
+        self.selectRow(row)
+        if visible:
+            if int(bar.value()) != parked:
+                bar.setValue(parked)
+            return
+        self.scroll_to_row(row)
 
     def populate_results(
         self,

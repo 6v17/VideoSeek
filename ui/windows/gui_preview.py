@@ -154,10 +154,11 @@ class PreviewActionsMixin:
                 continue
             if delta > 0.5:
                 continue
-            table.selectRow(row)
-            scroll = getattr(table, "scroll_to_row", None)
-            if callable(scroll):
-                scroll(row)
+            reveal = getattr(table, "reveal_row", None)
+            if callable(reveal):
+                reveal(row)
+            else:
+                table.selectRow(row)
             return
 
     def _sync_docked_preview_button(self) -> None:

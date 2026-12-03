@@ -181,3 +181,10 @@ class LibraryTextsMixin:
         self.library_page.btn_debug_system_oom.setVisible(getattr(self, "_debug_tools_enabled", False))
         self.apply_index_issue_button_state(bool(self._last_index_issues))
         self.refresh_cleanup_missing_button_state(probe=True)
+        from ui.widgets.library_action_icons import apply_library_toolbar_icons
+
+        dark = bool(getattr(self, "is_dark_mode", True))
+        apply_library_toolbar_icons(self.library_page, is_dark=dark)
+        dialogue = getattr(self, "dialogue_page", None)
+        if dialogue is not None and dialogue is not self.library_page:
+            apply_library_toolbar_icons(dialogue, is_dark=dark)

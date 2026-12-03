@@ -207,6 +207,10 @@ class SubtitleAdvancedRowTests(unittest.TestCase):
         page = DialogueLibraryPage()
         self.assertTrue(page.subtitle_sample_advanced_row.isHidden())
         self.assertFalse(page.btn_subtitle_sample_advanced.isChecked())
+        self.assertIs(page.btn_import_subtitle_srt.parentWidget(), page.subtitle_sample_advanced_row)
+        self.assertIs(page.btn_export_dialogue.parentWidget(), page.subtitle_sample_advanced_row)
+        self.assertFalse(page.btn_import_subtitle_srt.isVisibleTo(page))
+        self.assertFalse(page.btn_export_dialogue.isVisibleTo(page))
         self.assertIs(
             page.subtitle_video_tree.find_bar.parentWidget(),
             page.btn_subtitle_sample_advanced.parentWidget(),
@@ -215,7 +219,53 @@ class SubtitleAdvancedRowTests(unittest.TestCase):
         page.btn_subtitle_sample_advanced.setChecked(True)
 
         self.assertFalse(page.subtitle_sample_advanced_row.isHidden())
+        self.assertTrue(page.btn_import_subtitle_srt.isVisibleTo(page))
+        self.assertTrue(page.btn_export_dialogue.isVisibleTo(page))
         page.deleteLater()
+
+
+class LibraryToolbarIconTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._app = QApplication.instance() or QApplication(sys.argv)
+
+    def test_standing_actions_keep_their_words_and_gain_icons(self):
+        from ui.widgets.dialogue_library_page import DialogueLibraryPage
+        from ui.widgets.image_gallery_page import ImageGalleryPage
+        from ui.widgets.library_action_icons import apply_library_toolbar_icons
+        from ui.widgets.library_page import LibraryPage
+
+        visual = LibraryPage()
+        dialogue = DialogueLibraryPage()
+        gallery = ImageGalleryPage()
+        for page in (visual, dialogue, gallery):
+            apply_library_toolbar_icons(page, is_dark=False)
+
+        self.assertFalse(visual.btn_add_lib.icon().isNull())
+        self.assertFalse(visual.btn_remove_lib.icon().isNull())
+        self.assertFalse(visual.btn_sync_db.icon().isNull())
+        self.assertTrue(visual.btn_stop_index.icon().isNull())
+        self.assertTrue(visual.btn_index_issues.icon().isNull())
+        self.assertTrue(visual.btn_fix_missing_vectors.icon().isNull())
+        self.assertFalse(dialogue.btn_add_lib.icon().isNull())
+        self.assertFalse(dialogue.btn_build_dialogue_index.icon().isNull())
+        self.assertFalse(dialogue.btn_reembed_dialogue.icon().isNull())
+        self.assertFalse(dialogue.btn_clear_dialogue.icon().isNull())
+        self.assertFalse(dialogue.btn_import_subtitle_srt.icon().isNull())
+        self.assertFalse(dialogue.btn_export_dialogue.icon().isNull())
+        self.assertTrue(dialogue.btn_stop_dialogue_index.icon().isNull())
+        closed = dialogue.btn_subtitle_sample_advanced.icon().cacheKey()
+        dialogue.btn_subtitle_sample_advanced.setChecked(True)
+        self.assertNotEqual(dialogue.btn_subtitle_sample_advanced.icon().cacheKey(), closed)
+        self.assertFalse(gallery.btn_add_folder.icon().isNull())
+        self.assertFalse(gallery.btn_remove_folder.icon().isNull())
+        self.assertFalse(gallery.btn_sync.icon().isNull())
+        gallery.set_busy(True)
+        self.assertTrue(gallery.btn_sync.icon().isNull())
+        gallery.set_busy(False)
+        self.assertFalse(gallery.btn_sync.icon().isNull())
+        for page in (visual, dialogue, gallery):
+            page.deleteLater()
 
 
 class LibraryToolbarFlowTests(unittest.TestCase):

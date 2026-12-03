@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from ui.widgets.button_roles import set_button_role
 from ui.widgets.flow_layout import FlowLayout
+from ui.widgets.library_action_icons import apply_library_toolbar_icons
 from ui.widgets.library_video_tree import LibraryGroupedVideoTree, LibraryIconButton
 from ui.widgets.list_find_bar import list_find_text_kwargs
 from ui.widgets.scaffold import PageScaffold, VSCard, VSProgressStatusRow
@@ -381,6 +382,10 @@ class ImageGalleryPage(QWidget):
         self.btn_refresh.setToolTip(texts.get("gallery_refresh_hint", ""))
         find = list_find_text_kwargs(texts)
         find["find_placeholder"] = texts.get("gallery_find_placeholder", find.get("find_placeholder", ""))
+        apply_library_toolbar_icons(
+            self,
+            is_dark=bool(getattr(self, "_library_icon_dark", True)),
+        )
         self.folder_tree.set_action_texts(
             open_text=texts.get("open_folder", "Open"),
             empty_text=texts.get("gallery_list_empty", ""),
@@ -417,6 +422,8 @@ class ImageGalleryPage(QWidget):
         self.btn_refresh.setEnabled(not self._busy)
         self.btn_sync.setEnabled(True)
         self.btn_sync.setText(self._stop_text if self._busy else self._sync_text)
+        if getattr(self, "_library_icon_dark", None) is not None:
+            apply_library_toolbar_icons(self, is_dark=bool(self._library_icon_dark))
         self._sync_remove_enabled()
 
     def _sync_remove_enabled(self) -> None:

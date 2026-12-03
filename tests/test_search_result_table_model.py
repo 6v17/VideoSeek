@@ -181,6 +181,29 @@ class SearchResultTableModelTests(unittest.TestCase):
 
         table.hide()
 
+    def test_reveal_row_does_not_scroll_a_row_already_on_screen(self):
+        table = ResultTable()
+        table.resize(900, 400)
+        table.show()
+        self.app.processEvents()
+        table.populate_results(_hits(40), lambda *_a: None, lambda *_a: None, lambda *_a: None, _texts())
+        self.app.processEvents()
+        bar = table.verticalScrollBar()
+        parked = int(bar.value())
+        table.reveal_row(0)
+        self.app.processEvents()
+        self.assertEqual(int(bar.value()), parked)
+        self.assertEqual(table.currentIndex().row(), 0)
+
+        table.reveal_row(30)
+        self.app.processEvents()
+        moved = int(bar.value())
+        self.assertGreater(moved, parked)
+        table.reveal_row(30)
+        self.app.processEvents()
+        self.assertEqual(int(bar.value()), moved)
+        table.hide()
+
     def test_row_menu_runs_hidden_actions_and_hover_tracks_the_row(self):
         table = ResultTable()
         table.resize(900, 400)
