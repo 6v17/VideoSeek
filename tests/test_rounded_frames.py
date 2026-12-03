@@ -113,8 +113,8 @@ class RoundedFrameTests(unittest.TestCase):
         from ui.widgets.rounded_windows import RoundedFrameStyle
         from ui.widgets.styles import LIGHT_STYLE
 
-        key = QStyleFactory.keys()[0] if QStyleFactory.keys() else "Fusion"
-        style = RoundedFrameStyle(key)
+        # Pin Fusion. keys()[0] is windows11 on some machines and Fusion on others.
+        style = RoundedFrameStyle("Fusion")
         host = QWidget()
         host.setObjectName("ContentArea")
         host.resize(220, 80)
@@ -135,7 +135,8 @@ class RoundedFrameTests(unittest.TestCase):
             self.assertTrue(box.mask().isEmpty())
             image = host.grab().toImage()
             corner = image.pixelColor(24, 20)
-            field = image.pixelColor(24 + 40, 20 + 16)
+            # (40, 16) sits on the stroke of「部」. The blank to the right is the field fill.
+            field = image.pixelColor(24 + 140, 20 + 16)
             # Square face: the corner is painted, not a transparent curve or a black stair.
             self.assertEqual(corner.alpha(), 255, corner.name())
             self.assertGreater(int(corner.red()) + int(corner.green()) + int(corner.blue()), 80, corner.name())
