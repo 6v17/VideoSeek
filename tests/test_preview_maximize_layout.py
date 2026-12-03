@@ -44,9 +44,9 @@ class SearchBrowseLayoutTests(unittest.TestCase):
         self.assertFalse(page.is_preview_maximized())
 
     def test_app_fill_hides_shell_chrome_then_restores(self):
-        from ui.windows.gui_preview import PreviewGuiMixin
+        from ui.windows.gui_preview import PreviewActionsMixin
 
-        class _Host(PreviewGuiMixin):
+        class _Host(PreviewActionsMixin):
             def __init__(self):
                 self._sidebar_hidden = False
                 self.sidebar_hidden_calls = []
@@ -81,7 +81,7 @@ class SearchBrowseLayoutTests(unittest.TestCase):
         self.assertEqual(host.sidebar_hidden_calls, [True, False])
 
     def test_layout_transition_hides_video_until_chrome_settles(self):
-        from ui.windows.gui_preview import PreviewGuiMixin
+        from ui.windows.gui_preview import PreviewActionsMixin
 
         class _Video:
             def __init__(self):
@@ -101,7 +101,7 @@ class SearchBrowseLayoutTests(unittest.TestCase):
             def isVisible(self):
                 return True
 
-        class _Host(PreviewGuiMixin):
+        class _Host(PreviewActionsMixin):
             def __init__(self):
                 self.updates = True
                 self.rebind_calls = 0
@@ -121,7 +121,7 @@ class SearchBrowseLayoutTests(unittest.TestCase):
         self.assertTrue(host._preview_layout_frozen)
         self.assertFalse(dialog.video_host.visible)
         self.assertFalse(host.updates)
-        PreviewGuiMixin._rebind_preview_output(host, dialog)
+        PreviewActionsMixin._rebind_preview_output(host, dialog)
         self.assertEqual(host.rebind_calls, 0)
         host._end_preview_layout_transition(dialog)
         self.assertFalse(host._preview_layout_frozen)

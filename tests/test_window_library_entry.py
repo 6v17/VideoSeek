@@ -49,3 +49,38 @@ class WindowLibraryEntryTests(unittest.TestCase):
             self.assertTrue(issubclass(UnderstandingGuiMixin, mixin))
         self.assertTrue(hasattr(UnderstandingGuiMixin, "apply_understanding_texts"))
         self.assertTrue(hasattr(UnderstandingGuiMixin, "set_understanding_idle_status"))
+
+    def test_main_window_inherits_one_preview_entry(self):
+        from ui.windows.gui import MainWindow
+        from ui.windows.gui_preview import PreviewActionsMixin
+        from ui.windows.gui_preview_export import PreviewExportMixin
+        from ui.windows.gui_preview_strip import PreviewStripMixin
+        from ui.windows.gui_preview_surface import PreviewSurfaceGuiMixin
+        from ui.windows.preview import PreviewGuiMixin
+
+        bases = MainWindow.__bases__
+        self.assertIn(PreviewGuiMixin, bases)
+        for mixin in (
+            PreviewActionsMixin,
+            PreviewStripMixin,
+            PreviewExportMixin,
+            PreviewSurfaceGuiMixin,
+        ):
+            self.assertNotIn(mixin, bases)
+            self.assertTrue(issubclass(PreviewGuiMixin, mixin))
+        self.assertTrue(hasattr(PreviewGuiMixin, "apply_preview_texts"))
+
+    def test_main_window_inherits_one_search_entry(self):
+        from ui.windows.gui import MainWindow
+        from ui.windows.gui_search_actions import SearchActionsGuiMixin
+        from ui.windows.gui_search_panel_state import SearchPanelStateMixin
+        from ui.windows.gui_search_scope import SearchScopeGuiMixin
+        from ui.windows.search import SearchGuiMixin
+
+        bases = MainWindow.__bases__
+        self.assertIn(SearchGuiMixin, bases)
+        for mixin in (SearchScopeGuiMixin, SearchPanelStateMixin, SearchActionsGuiMixin):
+            self.assertNotIn(mixin, bases)
+            self.assertTrue(issubclass(SearchGuiMixin, mixin))
+        self.assertTrue(hasattr(SearchGuiMixin, "apply_search_texts"))
+        self.assertTrue(hasattr(SearchGuiMixin, "set_search_enabled"))

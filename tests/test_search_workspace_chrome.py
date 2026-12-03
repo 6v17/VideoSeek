@@ -67,14 +67,14 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
     def test_return_from_large_preview_keeps_the_clip(self):
         from types import SimpleNamespace
 
-        from ui.windows.gui_preview import PreviewGuiMixin
+        from ui.windows.gui_preview import PreviewActionsMixin
 
         page = SearchPage()
         chrome = page.expanded_chrome
         chrome.reset()
         self.assertFalse(chrome.replay_button.isEnabled())
         calls = []
-        host = PreviewGuiMixin()
+        host = PreviewActionsMixin()
         host.search_page = page
         host._sync_preview_chrome = lambda *args: calls.append(("chrome", args))
         host._fill_search_preview_detail = lambda *args: calls.append(("detail", args))

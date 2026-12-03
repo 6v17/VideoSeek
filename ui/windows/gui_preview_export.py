@@ -19,7 +19,10 @@ logger = get_logger("gui_preview")
 
 
 class PreviewExportMixin:
-    """Preview export queue, progress, and finished files; mixed into MainWindow."""
+    """Preview export queue, progress, and finished files.
+
+    Mixed into ``ui.windows.preview.PreviewGuiMixin``.
+    """
 
     def _handle_preview_export_status(self, state, text):
         if state in {"queued", "running", "succeeded", "failed", "cancelled"}:

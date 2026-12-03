@@ -13,7 +13,10 @@ from ui.dialogs import MobileBridgeDialog, SkipEdgesDialog
 
 
 class SearchActionsGuiMixin:
-    """Runs a search from the current query tab and opens result files."""
+    """Runs a search from the current query tab and opens result files.
+
+    Mixed into ``ui.windows.search.SearchGuiMixin``.
+    """
 
     def start_search(self):
         if not self._ensure_startup_migration_idle("feature_search"):

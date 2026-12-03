@@ -5,10 +5,7 @@ from ui.windows.gui_settings_storage import SettingsStorageMixin
 from ui.windows.gui_settings_team import SettingsTeamMixin
 from ui.windows.gui_settings_sampling import SettingsSamplingMixin
 from ui.windows.gui_settings_agent import SettingsAgentMixin
-from ui.windows.gui_preview import PreviewGuiMixin
-from ui.windows.gui_preview_strip import PreviewStripMixin
-from ui.windows.gui_preview_export import PreviewExportMixin
-from ui.windows.gui_preview_surface import PreviewSurfaceGuiMixin
+from ui.windows.preview import PreviewGuiMixin
 from ui.windows.gui_sidebar import SidebarGuiMixin
 from ui.windows.gui_startup_finish import StartupFinishGuiMixin
 from ui.windows.library import LibraryGuiMixin
@@ -19,9 +16,7 @@ from ui.windows.gui_ui_state import AppUiStateMixin
 from ui.windows.gui_tray import TrayGuiMixin
 from ui.windows.gui_startup_migration import StartupMigrationGuiMixin
 from ui.windows.gui_startup_notices import StartupNoticesGuiMixin
-from ui.windows.gui_search_scope import SearchScopeGuiMixin
-from ui.windows.gui_search_panel_state import SearchPanelStateMixin
-from ui.windows.gui_search_actions import SearchActionsGuiMixin
+from ui.windows.search import SearchGuiMixin
 from ui.windows.gui_shell_links import ShellLinksGuiMixin
 from ui.windows.gui_navigation import NavigationGuiMixin
 from ui.windows.gui_theme_language import ThemeLanguageGuiMixin
@@ -44,9 +39,6 @@ class MainWindow(
     SettingsSamplingMixin,
     SettingsAgentMixin,
     PreviewGuiMixin,
-    PreviewStripMixin,
-    PreviewExportMixin,
-    PreviewSurfaceGuiMixin,
     SidebarGuiMixin,
     StartupFinishGuiMixin,
     LibraryGuiMixin,
@@ -54,9 +46,7 @@ class MainWindow(
     RuntimeGuiMixin,
     AppUiStateMixin,
     ModelPackagesGuiMixin,
-    SearchScopeGuiMixin,
-    SearchPanelStateMixin,
-    SearchActionsGuiMixin,
+    SearchGuiMixin,
     ShellLinksGuiMixin,
     NavigationGuiMixin,
     ThemeLanguageGuiMixin,

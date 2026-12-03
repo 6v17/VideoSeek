@@ -446,6 +446,7 @@ def _make_parent_window():
     parent.video_widget.winId.return_value = 123
     parent.search_page = MagicMock()
     parent.search_page.btn_search = MagicMock()
+    parent.set_search_enabled = MagicMock()
     parent.search_page.lbl_status = MagicMock()
     parent.search_page.result_view = MagicMock()
     parent.search_page.preview_placeholder = MagicMock()
@@ -652,7 +653,7 @@ class SearchControllerTests(unittest.TestCase):
 
         controller.start_search("cat", True)
 
-        parent.search_page.btn_search.setEnabled.assert_called_with(False)
+        parent.set_search_enabled.assert_called_with(False)
         parent.search_page.lbl_status.setText.assert_called_with("Searching...")
         mock_worker_cls.assert_called_once()
         config = mock_worker_cls.call_args.args[0]

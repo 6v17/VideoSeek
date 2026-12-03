@@ -26,6 +26,8 @@ from ui.dialogs.search_scope_editor import SearchScopeEditorDialog
 
 
 class SearchScopeGuiMixin:
+    """Per-video search scope. Mixed into ``ui.windows.search.SearchGuiMixin``."""
+
     def _init_search_scope_state(self) -> None:
         self._search_scope_mode = get_search_scope_mode()
         self._search_scope_video_paths = get_search_scope_video_paths()

@@ -705,7 +705,7 @@ class RuntimeGuiMixin:
         resources_ready = bool(status.get("resources_ready", self.ui_state.resources_ready))
         # Keep Search enabled: subtitle keyword search does not need CLIP.
         # Visual tabs still gate inside start_search via check_runtime_resources.
-        self.search_page.btn_search.setEnabled(True)
+        self.set_search_enabled(True)
         self.set_library_resources_ready(resources_ready)
         # CLIP/ONNX warmup is deferred until first visual search or library sync.
         disabled_text = str(self.texts.get("model_features_disabled", "") or "")

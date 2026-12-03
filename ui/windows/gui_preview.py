@@ -56,8 +56,11 @@ def floating_preview_size_for(window=None) -> tuple[int, int]:
     return width, height
 
 
-class PreviewGuiMixin:
-    """Docked playback, the fullscreen layer, and the floating preview; mixed into MainWindow."""
+class PreviewActionsMixin:
+    """Docked playback, the fullscreen layer, and the floating preview.
+
+    Mixed into ``ui.windows.preview.PreviewGuiMixin``.
+    """
 
     def handle_play(self, path, sec, end_sec=None):
         """Open the on-demand preview. Search results play in the fixed player."""

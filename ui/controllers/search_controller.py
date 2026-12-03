@@ -152,7 +152,7 @@ class SearchController(QObject):
         self.start_time = time.time()
         self._scope_library_paths = list(scope_library_paths or [])
 
-        self.parent_window.search_page.btn_search.setEnabled(False)
+        self.parent_window.set_search_enabled(False)
         self.parent_window.search_page.lbl_status.setText(self.parent_window.texts["searching"])
 
         self.worker = SearchWorker(
@@ -1320,7 +1320,7 @@ class SearchController(QObject):
     def _finish_search(self):
         if self._is_shutdown or not self._is_current_worker():
             return
-        self.parent_window.search_page.btn_search.setEnabled(True)
+        self.parent_window.set_search_enabled(True)
 
     def _finish_warmup(self):
         if self._is_shutdown:

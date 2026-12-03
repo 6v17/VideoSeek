@@ -10,7 +10,10 @@ from ui.widgets.preview_panel import scroll_ancestor_vertically as _scroll_ances
 
 
 class PreviewSurfaceGuiMixin:
-    """Parks unused video windows and keeps the VLC picture on the preview well."""
+    """Parks unused video windows and keeps the VLC picture on the preview well.
+
+    Mixed into ``ui.windows.preview.PreviewGuiMixin``.
+    """
 
     def _sync_docked_native_surfaces(self) -> None:
         """Hide native preview windows that are not the picture being shown.

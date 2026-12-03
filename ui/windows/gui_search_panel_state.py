@@ -9,7 +9,10 @@ from src.storage.config_store import get_search_scope_library_paths
 
 
 class SearchPanelStateMixin:
-    """Search bar state, saved presets, and result-view chrome; mixed into MainWindow."""
+    """Search bar state, saved presets, and result-view chrome.
+
+    Mixed into ``ui.windows.search.SearchGuiMixin``.
+    """
 
     SEARCH_TAB_IMAGE = "image"
     SEARCH_TAB_TEXT = "text"

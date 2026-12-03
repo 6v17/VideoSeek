@@ -196,7 +196,10 @@ def _scaled_thumb_image(cv2, frame, width: int, height: int):
 
 
 class PreviewStripMixin:
-    """Candidate strip, thumbnails, and clip details; mixed into MainWindow."""
+    """Candidate strip, thumbnails, and clip details.
+
+    Mixed into ``ui.windows.preview.PreviewGuiMixin``.
+    """
 
     def _preview_strip_signature_matches(self, page, signature) -> bool:
         if getattr(page, "_strip_signature", None) != signature:

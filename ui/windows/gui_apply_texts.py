@@ -32,7 +32,7 @@ class ApplyTextsGuiMixin:
             return
 
         self._apply_texts_chrome(t)
-        self._apply_texts_search_page(t)
+        self.apply_search_texts(t)
         self.apply_library_texts(t)
         self._apply_texts_gallery_page(t)
         self.apply_understanding_texts(t)

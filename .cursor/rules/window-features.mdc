@@ -12,8 +12,8 @@ Public entries and the modules they own:
 
 - `ui.windows.library.LibraryGuiMixin` — video library and subtitle library (`gui_library`, `gui_library_indexing`, `gui_library_index_issues`)
 - `ui.windows.understanding.UnderstandingGuiMixin` — understanding page (`gui_understanding`, settings, timeline, dialogue, asr, llm)
-- Preview — `gui_preview`, strip, export, surface (not folded yet)
-- Search — `gui_search_actions`, `gui_search_panel_state`, `gui_search_scope` (not folded yet)
+- `ui.windows.preview.PreviewGuiMixin` — search preview (`gui_preview`, strip, export, surface)
+- `ui.windows.search.SearchGuiMixin` — search page (`gui_search_actions`, `gui_search_panel_state`, `gui_search_scope`)
 - Settings — `gui_settings`, storage, team, sampling, agent (not folded yet)
 - Startup — `gui_startup_migration`, notices, finish (not folded yet)
 
