@@ -3,7 +3,6 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -27,6 +26,7 @@ from ui.widgets.layout import COMPONENT_SIZES
 from ui.widgets.scaffold import PageScaffold, VSCard
 from ui.widgets.settings.controls import (
     ElidedPathEdit,
+    RightAlignedButtonRow,
     ToggleSwitch,
     _FIELD_WIDTH,
     _SettingsColumns,
@@ -232,13 +232,12 @@ class SettingsBuildMixin:
         # Status text used to sit under the combo; keep the label for code paths but hide it.
         self.lbl_team_status.hide()
         # Mode-specific chrome (shown after the combo based on selection).
-        self.share_agent_panel = QWidget()
-        agent_panel_layout = QHBoxLayout(self.share_agent_panel)
-        agent_panel_layout.setContentsMargins(0, 0, 0, 0)
-        agent_panel_layout.setSpacing(6)
-        agent_panel_layout.addWidget(self.btn_copy_agent_api_url, 0)
-        agent_panel_layout.addWidget(self.btn_copy_agent_starter, 0)
-        agent_panel_layout.addWidget(self.btn_copy_mcp_config, 0)
+        for copy_button in (
+            self.btn_copy_agent_api_url,
+            self.btn_copy_agent_starter,
+            self.btn_copy_mcp_config,
+        ):
+            copy_button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self.share_server_panel = QWidget()
         server_panel_layout = QHBoxLayout(self.share_server_panel)
         server_panel_layout.setContentsMargins(0, 0, 0, 0)
@@ -269,6 +268,7 @@ class SettingsBuildMixin:
         client_panel_layout.addWidget(self.lbl_team_client_url, 1)
         client_panel_layout.addWidget(self.btn_edit_team_client_url, 0)
         self.input_team_bundle = QWidget()
+        self.input_team_bundle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         team_bundle_layout = QVBoxLayout(self.input_team_bundle)
         team_bundle_layout.setContentsMargins(0, 0, 0, 0)
         team_bundle_layout.setSpacing(6)
@@ -278,7 +278,6 @@ class SettingsBuildMixin:
         share_mode_row_layout.setContentsMargins(0, 0, 0, 0)
         share_mode_row_layout.setSpacing(8)
         share_mode_row_layout.addStretch(1)
-        share_mode_row_layout.addWidget(self.share_agent_panel, 0)
         share_mode_row_layout.addWidget(self.share_client_panel, 0)
         self.btn_open_team_share = QPushButton()
         self.btn_open_team_share.setObjectName("AccentGhostButton")
@@ -287,6 +286,13 @@ class SettingsBuildMixin:
         share_mode_row_layout.addWidget(self.btn_open_team_share, 0)
         share_mode_row_layout.addWidget(self.input_team_mode, 0)
         team_bundle_layout.addWidget(self.share_mode_row, 0)
+        self.share_agent_row = RightAlignedButtonRow(
+            (
+                self.btn_copy_agent_api_url,
+                self.btn_copy_agent_starter,
+                self.btn_copy_mcp_config,
+            )
+        )
         self.team_share_dialog = self._make_settings_dialog("TeamShareDialog")
         team_share_layout = QVBoxLayout(self.team_share_dialog)
         team_share_layout.setContentsMargins(16, 16, 16, 16)
@@ -313,7 +319,7 @@ class SettingsBuildMixin:
         mobile_bridge_layout.addWidget(self.btn_mobile_toggle, 0)
         mobile_bridge_layout.addWidget(self.btn_mobile_qr, 0)
         mobile_bridge_layout.addStretch(1)
-        self.share_agent_panel.hide()
+        self.share_agent_row.hide()
         self.share_server_panel.hide()
         self.share_client_panel.hide()
         self.input_export_video_silent = ToggleSwitch()
@@ -637,22 +643,29 @@ class SettingsBuildMixin:
         self.btn_manage_model_profile = QPushButton()
         self.btn_manage_model_profile.setObjectName("AccentGhostButton")
         _compact_action_button(self.btn_manage_model_profile)
-        self.model_profile_dialog = QDialog(self)
-        self.model_profile_dialog.setObjectName("ModelProfileDialog")
-        self.model_profile_dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
-        self.model_profile_dialog.hide()
-        self.model_profile_dialog.setMinimumWidth(220)
-        model_profile_dialog_layout = QVBoxLayout(self.model_profile_dialog)
-        model_profile_dialog_layout.setContentsMargins(16, 16, 16, 16)
-        model_profile_dialog_layout.setSpacing(8)
-        for button in (
+        set_button_role(self.btn_rediscover_models, "GhostButton")
+        set_button_role(self.btn_download_runtime_resources, "GhostButton")
+        set_button_role(self.btn_remove_model_profile, "DangerGhostButton")
+        self.model_profile_actions = RightAlignedButtonRow(
+            (
+                self.btn_rediscover_models,
+                self.btn_download_runtime_resources,
+                self.btn_remove_model_profile,
+            ),
+            self,
+        )
+        self.model_profile_actions.setObjectName("ModelProfileHoverActions")
+        self.model_profile_actions.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.model_profile_actions.hide()
+        self.btn_manage_model_profile.installEventFilter(self)
+        self.model_profile_actions.installEventFilter(self)
+        for action_button in (
             self.btn_rediscover_models,
             self.btn_download_runtime_resources,
             self.btn_remove_model_profile,
         ):
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            model_profile_dialog_layout.addWidget(button)
-        self.btn_manage_model_profile.clicked.connect(self._open_model_profile_actions)
+            action_button.installEventFilter(self)
+        self.btn_manage_model_profile.clicked.connect(self._show_model_profile_actions)
         active_model_profile_bundle_layout.addStretch(1)
         active_model_profile_bundle_layout.addWidget(self.btn_manage_model_profile, 0)
         active_model_profile_bundle_layout.addWidget(self.input_active_model_profile, 0)

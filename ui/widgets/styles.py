@@ -3727,8 +3727,37 @@ QMainWindow {
     font-weight: 400;
     color: __MUTED__;
 }
-#ModelProfileDialog,
-#ModelProfileDialog QPushButton,
+#ModelProfileHoverActions {
+    background: __PANEL__;
+    border: 1px solid __LINE__;
+    border-radius: __RADIUS_MD__;
+}
+#ModelProfileHoverActions #GhostButton,
+#ModelProfileHoverActions #DangerGhostButton {
+    background: transparent;
+    border: none;
+    min-width: 0;
+    max-width: 220px;
+    min-height: 26px;
+    max-height: 26px;
+    padding: 0 8px;
+    margin: 0;
+    font-size: __FS_XS__;
+    font-weight: 600;
+    color: __TEXT__;
+}
+#ModelProfileHoverActions #DangerGhostButton {
+    color: __DANGER__;
+}
+#ModelProfileHoverActions #GhostButton:hover,
+#ModelProfileHoverActions #DangerGhostButton:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border: none;
+    color: __HEADLINE__;
+}
+#ModelProfileHoverActions #DangerGhostButton:hover {
+    color: __DANGER__;
+}
 #TeamShareDialog,
 #TeamShareDialog QPushButton,
 #PcMigrateDialog,

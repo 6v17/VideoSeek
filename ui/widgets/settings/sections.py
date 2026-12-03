@@ -171,13 +171,7 @@ class SettingsSectionsMixin:
         # Agent API + team roles are one share-mode dropdown (see input_team_mode).
         self.label_agent_api_enabled.hide()
         self.hint_agent_api_enabled.hide()
-        self._add_setting_row(
-            self.section_general_form,
-            2,
-            self.label_team_mode,
-            self.input_team_bundle,
-            self.hint_team_mode,
-        )
+        self._add_share_mode_row()
         self._add_setting_row(
             self.section_general_form,
             3,
@@ -284,6 +278,33 @@ class SettingsSectionsMixin:
             self.hint_pc_migrate,
         )
 
+    def _add_share_mode_row(self):
+        """Combo stays on the value column. Copy buttons use the whole row."""
+        label_block = self._build_setting_label_block(
+            self.label_team_mode,
+            self.hint_team_mode,
+            (),
+        )
+        row_container = QWidget()
+        row_container.setObjectName("SettingRowContainer")
+        row_container.setMinimumHeight(56)
+        row_layout = QGridLayout(row_container)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setHorizontalSpacing(16)
+        row_layout.setVerticalSpacing(6)
+        row_layout.setColumnMinimumWidth(0, 200)
+        row_layout.setColumnStretch(0, 0)
+        row_layout.setColumnStretch(1, 1)
+        row_layout.addWidget(
+            label_block,
+            0,
+            0,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+        )
+        row_layout.addWidget(self._build_setting_row(self.input_team_bundle), 0, 1)
+        row_layout.addWidget(self.share_agent_row, 1, 0, 1, 2)
+        self.section_general_form.addWidget(row_container, 2, 0, 1, 2)
+
     def configure_form_labels(self, texts):
         self._current_texts = texts
         self.section_search_title.setText(_fallback_text(texts, "settings_section_search", "索引优化", "Index tuning"))
@@ -384,6 +405,7 @@ class SettingsSectionsMixin:
         self.btn_copy_agent_api_url.setText(texts["setting_agent_api_copy_url"])
         self.btn_copy_agent_starter.setText(texts["setting_agent_api_copy_starter"])
         self.btn_copy_mcp_config.setText(texts["setting_agent_api_copy_mcp"])
+        self.share_agent_row.relayout()
         self.btn_copy_team_share_url.setText(
             texts.get("setting_agent_api_copy_url", texts.get("copy", "复制"))
         )
@@ -408,9 +430,11 @@ class SettingsSectionsMixin:
         self.btn_manage_model_profile.setText(
             texts.get("setting_model_profile_manage", "管理")
         )
-        self.model_profile_dialog.setWindowTitle(
-            _fallback_text(texts, "setting_active_model_profile", "当前模型", "Active Model")
+        self.btn_manage_model_profile.setToolTip(
+            texts.get("result_actions_hint", "放上鼠标展开操作")
         )
+        self.model_profile_actions.hide()
+        self.model_profile_actions.relayout()
         current_prefer_gpu = self.input_prefer_gpu.currentData()
         self.input_prefer_gpu.blockSignals(True)
         self.input_prefer_gpu.clear()

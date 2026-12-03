@@ -62,7 +62,7 @@ class SettingsTeamMixin:
             return
         page = self.settings_page
         mode = str(mode or page.input_team_mode.currentData() or "off")
-        page.share_agent_panel.setVisible(mode == "agent")
+        page.share_agent_row.setVisible(mode == "agent")
         page.share_client_panel.setVisible(mode == "client")
         page.btn_open_team_share.setVisible(mode == "server")
         page.share_server_panel.setVisible(mode == "server")

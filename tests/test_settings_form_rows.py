@@ -134,8 +134,24 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertEqual(page.label_legacy_migration.text(), "遗留索引")
         self.assertEqual(page.input_inference_ep.itemText(0), "自动")
         self.assertEqual(page.input_inference_ep.itemText(1), "CUDA")
-        self.assertFalse(page.model_profile_dialog.isVisible())
-        self.assertIs(page.btn_rediscover_models.parentWidget(), page.model_profile_dialog)
+        self.assertFalse(hasattr(page, "model_profile_dialog"))
+        self.assertFalse(page.model_profile_actions.isVisible())
+        self.assertIs(page.btn_rediscover_models.parentWidget(), page.model_profile_actions)
+        page.configure_form_labels(get_texts("en"))
+        self.app.processEvents()
+        page._show_model_profile_actions()
+        self.assertTrue(page.model_profile_actions.isVisible())
+        self.assertGreaterEqual(
+            page.btn_rediscover_models.width(),
+            page.btn_rediscover_models.fontMetrics().horizontalAdvance(page.btn_rediscover_models.text()),
+        )
+        remove_right = page.btn_remove_model_profile.mapTo(
+            page, page.btn_remove_model_profile.rect().topLeft()
+        ).x() + page.btn_remove_model_profile.width()
+        manage_left = page.btn_manage_model_profile.mapTo(
+            page, page.btn_manage_model_profile.rect().topLeft()
+        ).x()
+        self.assertLess(remove_right, manage_left)
         self.assertTrue(page.search_telemetry_body_widget.isVisible())
         user_path = r"C:\Users\liuwe\AppData\Local\VideoSeek\ffmpeg.exe"
         page.input_ffmpeg_path.setText(user_path)

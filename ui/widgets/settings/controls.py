@@ -349,3 +349,86 @@ class ToggleSwitch(QCheckBox):
         painter.drawEllipse(QRectF(x, bounds.top() + 2, diameter, diameter))
         painter.end()
 
+
+class RightAlignedButtonRow(QWidget):
+    """Right-aligned buttons that wrap onto another line instead of clipping."""
+
+    def __init__(self, buttons, parent=None):
+        super().__init__(parent)
+        self._buttons = list(buttons)
+        self._gap = 6
+        for button in self._buttons:
+            button.setParent(self)
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 — Qt API
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 — Qt API
+        return self._place(width, apply=False)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 — Qt API
+        super().resizeEvent(event)
+        self._place(self.width(), apply=True)
+
+    def showEvent(self, event) -> None:  # noqa: N802 — Qt API
+        super().showEvent(event)
+        self._place(self.width(), apply=True)
+
+    def relayout(self) -> None:
+        self._place(self.width(), apply=True)
+        self.updateGeometry()
+
+    def content_width(self) -> int:
+        if not self._buttons:
+            return 0
+        left = min(button.geometry().x() for button in self._buttons)
+        right = max(button.geometry().x() + button.geometry().width() for button in self._buttons)
+        return max(0, right - left)
+
+    def _place(self, width: int, *, apply: bool) -> int:
+        gap = self._gap
+        lines: list[list[tuple[QPushButton, int, int]]] = []
+        current: list[tuple[QPushButton, int, int]] = []
+        used = 0
+        limit = max(0, int(width))
+        for button in self._buttons:
+            hint = button.sizeHint()
+            button_w = max(hint.width(), button.minimumSizeHint().width())
+            button_h = max(hint.height(), button.minimumHeight(), 1)
+            extra = button_w if not current else gap + button_w
+            if current and limit > 0 and used + extra > limit:
+                lines.append(current)
+                current = [(button, button_w, button_h)]
+                used = button_w
+            else:
+                current.append((button, button_w, button_h))
+                used += extra
+        if current:
+            lines.append(current)
+        if not lines:
+            if apply and self.minimumHeight() != 0:
+                self.setMinimumHeight(0)
+            return 0
+        height = 0
+        y = 0
+        for line in lines:
+            line_h = max(item[2] for item in line)
+            if apply:
+                total = sum(item[1] for item in line) + gap * (len(line) - 1)
+                x = max(0, limit - total)
+                for button, button_w, button_h in line:
+                    button.setGeometry(x, y + (line_h - button_h) // 2, button_w, button_h)
+                    button.show()
+                    x += button_w + gap
+            y += line_h
+            height += line_h
+            if line is not lines[-1]:
+                y += gap
+                height += gap
+        if apply and self.minimumHeight() != height:
+            self.setMinimumHeight(height)
+        return height
+
