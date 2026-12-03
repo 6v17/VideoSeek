@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from src.app import plugins as plugin_mod
 from src.app.plugins import (
+    PLUGIN_PROVIDED_WINDOW_METHODS,
     FeatureHooks,
     discover_plugin_module_names,
     get_registry,
@@ -33,6 +34,17 @@ class PluginRegistryTests(unittest.TestCase):
 
     def tearDown(self):
         reset_registry_for_tests()
+
+    def test_plugin_window_methods_are_called_here_and_defined_elsewhere(self):
+        root = Path(__file__).resolve().parents[1]
+        sources = []
+        for folder in ("ui", "src"):
+            for path in (root / folder).rglob("*.py"):
+                sources.append(path.read_text(encoding="utf-8"))
+        combined = "\n".join(sources)
+        for name in PLUGIN_PROVIDED_WINDOW_METHODS:
+            self.assertIn(f"self.{name}(", combined)
+            self.assertNotIn(f"def {name}(", combined)
 
     def test_resolve_nav_inserts_after_anchor(self):
         registry = get_registry()

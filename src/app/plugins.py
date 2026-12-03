@@ -38,8 +38,29 @@ class PackageKindSpec:
     aggregate_updated_key: str = ""
 
 
+# Called on the window from this repository, but defined only after a plugin
+# binds them in ``on_init``. A scan of this repo will not find the definitions.
+# That is the contract: not a broken link, and not dead code.
+PLUGIN_PROVIDED_WINDOW_METHODS = (
+    "refresh_clone_page_status",
+)
+
+
 class FeatureHooks:
-    """Lifecycle callbacks for an optional feature module."""
+    """Lifecycle callbacks for an optional feature module.
+
+    The host calls these, and a plugin implements the ones it needs.
+
+    - ``on_init`` — ``NavigationGuiMixin._init_plugin_features``, before wiring
+    - ``wire_signals`` — the same method, after every ``on_init``
+    - ``apply_texts`` — ``ApplyShellTextsMixin._apply_texts_chrome``
+    - ``on_page_shown`` — when the stacked page changes
+    - ``is_busy`` — tray close, before quitting
+    - ``shutdown`` — window close
+
+    Methods a plugin attaches to the window, which this repository calls by
+    name, are listed in ``PLUGIN_PROVIDED_WINDOW_METHODS``.
+    """
 
     def on_init(self, window: Any) -> None:
         return None
@@ -128,6 +149,7 @@ class PluginRegistry:
         texts_zh: Optional[Dict[str, Any]] = None,
         texts_en: Optional[Dict[str, Any]] = None,
     ) -> None:
+        """Overlay strings. ``get_texts`` applies these, then host ``COPY_OVERRIDES`` win."""
         self.i18n_overlays.append((dict(texts_zh or {}), dict(texts_en or {})))
 
 

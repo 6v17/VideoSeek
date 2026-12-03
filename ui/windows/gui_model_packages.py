@@ -248,6 +248,7 @@ class ModelPackagesGuiMixin:
                 self._refresh_understanding_ui()
             if hasattr(self, "refresh_plugin_nav_visibility"):
                 self.refresh_plugin_nav_visibility()
+            # Defined by the clone plugin after on_init. See PLUGIN_PROVIDED_WINDOW_METHODS.
             if hasattr(self, "refresh_clone_page_status"):
                 self.refresh_clone_page_status()
             message = self.texts.get("parse_model_package_done", "Model packages parsed: +{imported}, updated {updated}.").format(
