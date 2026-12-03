@@ -33,6 +33,17 @@ from ui.widgets.typography import tabular_qfont
 
 logger = get_logger("expanded_preview_chrome")
 
+# Text actions share one width in both languages. Switching language must not
+# resize In/Out/Add/Frame/Export (Chinese labels are two characters; English is not).
+_TRANSPORT_TEXT_KEYS = (
+    ("collapse_button", "preview_collapse", "收起"),
+    ("set_start_button", "preview_dialog_set_start", "起点"),
+    ("set_end_button", "preview_dialog_set_end", "终点"),
+    ("add_to_shot_list_button", "preview_dialog_add_to_shot_list", "加入"),
+    ("frame_export_button", "preview_frame_export", "存帧"),
+    ("export_button", "preview_dialog_export", "导出"),
+)
+
 
 class ExpandedPreviewChrome(QWidget):
     """Controls for the main-window preview when enlarged. Does not own a VLC player."""
@@ -205,15 +216,52 @@ class ExpandedPreviewChrome(QWidget):
             self.clear_segment_button,
         ):
             button.setFixedSize(height, height)
-        for button in (
-            self.collapse_button,
-            self.set_start_button,
-            self.set_end_button,
-            self.add_to_shot_list_button,
-            self.frame_export_button,
-            self.export_button,
-        ):
+        text_buttons = [getattr(self, name) for name, _key, _fallback in _TRANSPORT_TEXT_KEYS]
+        for button in text_buttons:
             button.setFixedHeight(height)
+        width = self._shared_transport_button_width()
+        for button in text_buttons:
+            if button.minimumWidth() == width and button.maximumWidth() == width:
+                continue
+            button.setFixedWidth(width)
+
+    def _transport_width_scratch(self) -> QPushButton:
+        scratch = getattr(self, "_transport_width_probe", None)
+        if scratch is None:
+            # Not in the layout. Measuring here must not resize the buttons on screen.
+            scratch = QPushButton(self)
+            scratch.setObjectName("PreviewTransportWidthProbe")
+            scratch.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            scratch.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+            scratch.hide()
+            self._transport_width_probe = scratch
+        return scratch
+
+    def _shared_transport_button_width(self) -> int:
+        """Widest zh or en label, measured on a hidden probe so the live row never shrinks."""
+        from src.app.i18n import TEXTS
+
+        scratch = self._transport_width_scratch()
+        width = int(COMPONENT_SIZES["text_button_height"])
+        seen: set[tuple[str, str]] = set()
+        for attr, key, fallback in _TRANSPORT_TEXT_KEYS:
+            button = getattr(self, attr)
+            role = str(button.objectName() or "GhostButton")
+            for lang in ("zh", "en"):
+                text = str((TEXTS.get(lang) or {}).get(key) or fallback)
+                token = (role, text)
+                if not text or token in seen:
+                    continue
+                seen.add(token)
+                if scratch.objectName() != role:
+                    scratch.setObjectName(role)
+                    scratch.style().unpolish(scratch)
+                    scratch.style().polish(scratch)
+                scratch.setFont(button.font())
+                scratch.setText(text)
+                hint = scratch.sizeHint()
+                width = max(width, hint.width(), scratch.minimumSizeHint().width())
+        return width
 
     def _install_transport_keyboard(self) -> None:
         if self._transport_key_filter is not None:
@@ -248,6 +296,13 @@ class ExpandedPreviewChrome(QWidget):
 
     def apply_texts(self, texts: dict):
         self.texts = texts or {}
+        self.setUpdatesEnabled(False)
+        try:
+            self._apply_texts_body()
+        finally:
+            self.setUpdatesEnabled(True)
+
+    def _apply_texts_body(self) -> None:
         self.replay_button.setToolTip(self.texts.get("preview_dialog_replay_tip", "从命中片段重播（R）"))
         self._apply_maximize_button()
         self._refresh_play_button()
@@ -273,6 +328,7 @@ class ExpandedPreviewChrome(QWidget):
         self.frame_export_button.setToolTip(
             self.texts.get("preview_frame_export_tip", "保存当前画面，并复制到剪贴板")
         )
+        self._sync_transport_metrics()
 
     def bind_player(self, player):
         self.player = player

@@ -36,7 +36,8 @@ class ThemeLanguageGuiMixin:
         self.about_payload = get_local_about_payload(self.language)
         self.apply_texts()
         self.load_settings_values()
-        self.apply_theme()
+        # Rebuilding the stylesheet here unpolishes every widget, so the
+        # transport shrinks for a frame and then snaps back. The theme did not change.
         self.app_meta_controller.refresh(self.language)
 
     def _bind_theme_and_meta(self):

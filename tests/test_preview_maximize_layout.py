@@ -293,3 +293,31 @@ class SearchBrowseLayoutTests(unittest.TestCase):
         self.assertLess(page.lbl_status.width(), 160)
         self.assertGreater(page.results_actions.x(), page.lbl_status.x() + page.lbl_status.width())
         page.hide()
+
+    def test_transport_text_buttons_keep_one_width_across_languages(self):
+        from src.app.i18n import get_texts
+        from ui.playback.expanded_preview_chrome import ExpandedPreviewChrome
+        from ui.widgets.styles import THEME_COLORS_DARK, build_style
+
+        self._app.setStyleSheet(build_style(THEME_COLORS_DARK))
+        chrome = ExpandedPreviewChrome()
+        names = (
+            "set_start_button",
+            "set_end_button",
+            "add_to_shot_list_button",
+            "frame_export_button",
+            "export_button",
+        )
+        widths = []
+        for lang in ("zh", "en"):
+            chrome.apply_texts(get_texts(lang))
+            self._app.processEvents()
+            buttons = [getattr(chrome, name) for name in names]
+            size = {button.width() for button in buttons}
+            self.assertEqual(len(size), 1, msg=f"{lang} widths {[button.width() for button in buttons]}")
+            for button in buttons:
+                advance = button.fontMetrics().horizontalAdvance(button.text())
+                self.assertGreaterEqual(button.width(), advance)
+            widths.append(buttons[0].width())
+        self.assertEqual(widths[0], widths[1])
+        self._app.setStyleSheet("")
