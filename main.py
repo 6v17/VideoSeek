@@ -99,11 +99,6 @@ if __name__ == "__main__":
     logger.info("MainWindow() done in %.2fs", time.perf_counter() - t_ctor)
 
     single_instance_server.set_activate_handler(window._show_main_window_from_tray)
-    if getattr(window, "startup_cancelled", False):
-        logger.info("Startup cancelled before main window was shown")
-        single_instance_server.close()
-        remove_instance_lock()
-        sys.exit(0)
 
     class _FirstPaintProbe(QObject):
         def __init__(self, started_at: float):

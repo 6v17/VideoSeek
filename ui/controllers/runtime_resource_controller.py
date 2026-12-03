@@ -13,7 +13,6 @@ from ui.workers import ResourceDownloadWorker
 
 
 class RuntimeResourceController(QObject):
-    startup_cancelled = Signal()
     resources_ready = Signal(dict)
     status_changed = Signal(dict)
 

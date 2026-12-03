@@ -497,10 +497,6 @@ class RuntimeGuiMixin:
             data_root = get_configured_data_root(normalized_config)
         return self.texts["setting_data_active"].format(data_root=data_root)
 
-    def _handle_runtime_resource_exit(self):
-        self.startup_cancelled = True
-        self.close()
-
     def _start_runtime_warmup(self):
         """Deprecated path: warmup is lazy on first CLIP search/sync."""
         self.ensure_runtime_warmup(lambda: None)
@@ -843,6 +839,5 @@ class RuntimeGuiMixin:
     def _bind_runtime_resources(self):
         """Create the model and FFmpeg resource controller."""
         self.runtime_resource_controller = RuntimeResourceController(self)
-        self.runtime_resource_controller.startup_cancelled.connect(self._handle_runtime_resource_exit)
         self.runtime_resource_controller.resources_ready.connect(self._finish_runtime_resource_download)
         self.runtime_resource_controller.status_changed.connect(self.push_resources_status)

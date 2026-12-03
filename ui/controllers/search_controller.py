@@ -925,7 +925,6 @@ class SearchController(QObject):
         view = self._result_view()
         view.table.group_toggle_requested.connect(self._open_result_group)
         view.grid.group_open_requested.connect(self._open_result_group)
-        view.group_back_clicked.connect(self._close_result_group)
         button = getattr(getattr(self.parent_window, "search_page", None), "btn_group_back", None)
         if button is not None:
             button.clicked.connect(self._close_result_group)

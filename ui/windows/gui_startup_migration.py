@@ -58,8 +58,6 @@ class StartupMigrationGuiMixin:
 
     def begin_startup_migration(self):
         """Post-show bootstrap: quick check only; never auto-start heavy migrate."""
-        if getattr(self, "startup_cancelled", False):
-            return
         import time
 
         from src.storage.migration_runner import run_startup_migration_quick

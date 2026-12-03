@@ -49,7 +49,6 @@ class ResultView(QWidget):
 
     view_mode_changed = Signal(str)
     example_clicked = Signal(str)
-    group_back_clicked = Signal()
 
     def __init__(
         self,

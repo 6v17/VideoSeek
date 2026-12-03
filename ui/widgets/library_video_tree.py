@@ -607,7 +607,6 @@ class LibraryGroupedVideoTree(QWidget):
     """Per-library collapsible cards; virtualized checkable video rows."""
 
     open_library_requested = Signal(str)
-    remove_library_requested = Signal(str)
     selection_changed = Signal()
 
     def __init__(self, parent=None):

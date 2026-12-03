@@ -77,7 +77,6 @@ class StartupFinishGuiMixin:
     def _init_window_fields(self):
         """Set the fields the rest of startup reads before any page is shown."""
         self._init_startup_migration_state()
-        self.startup_cancelled = False
         self._close_when_indexing_stops = False
         self.current_img_path = None
         self.notice_payload = None
@@ -126,10 +125,6 @@ class StartupFinishGuiMixin:
             self._refresh_search_panel_state()
         self._set_settings_dirty(False)
         self.check_runtime_resources(show_dialog=False)
-        if self.startup_cancelled:
-            self.search_controller.shutdown()
-            self.preview_controller.shutdown()
-            return
         self.theme_manager.bind_screen()
         self.apply_theme()
         prime = getattr(getattr(self, "search_page", None), "_prime_docked_preview", None)
