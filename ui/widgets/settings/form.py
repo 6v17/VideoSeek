@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.layout import COMPONENT_SIZES
+from ui.widgets.setting_fields import setting_popup_is_dark
 from ui.widgets.styles import repolish_widget
 
 
@@ -157,7 +158,7 @@ class SettingsFormMixin:
         for current_label, _, _ in self._setting_detail_bindings:
             current_label.setProperty("detailActive", current_label is label)
             repolish_widget(current_label)
-        self.detail_popup.set_dark_mode(getattr(self.window(), "is_dark_mode", True))
+        self.detail_popup.set_dark_mode(setting_popup_is_dark(self))
         self.detail_popup.show_for_label(label, label.text().strip(), detail_text)
 
     def _build_setting_row(self, field):

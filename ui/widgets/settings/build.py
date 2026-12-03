@@ -444,7 +444,7 @@ class SettingsBuildMixin:
         self.sampling_rule_rows = []
         self._setting_detail_bindings = []
         self._active_setting_label = None
-        self.detail_popup = SettingDetailPopup(is_dark=True)
+        self.detail_popup = SettingDetailPopup()
         QApplication.instance().installEventFilter(self.detail_popup)
 
     def _init_settings_control_layout(self):

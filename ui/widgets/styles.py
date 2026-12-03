@@ -3775,11 +3775,40 @@ QScrollArea#PageScroll > QWidget > QWidget {
     border: none;
     border-bottom: none;
 }
-#SettingsPage #ToggleSwitch {
+QCheckBox#ToggleSwitch {
     background: transparent;
     border: none;
     padding: 0;
+    margin: 0;
     spacing: 0;
+}
+QCheckBox#ToggleSwitch::indicator {
+    width: 44px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    image: url("__SWITCH_OFF__");
+}
+QCheckBox#ToggleSwitch::indicator:unchecked:hover,
+QCheckBox#ToggleSwitch::indicator:hover {
+    border: none;
+    background: transparent;
+    image: url("__SWITCH_OFF__");
+}
+QCheckBox#ToggleSwitch::indicator:checked,
+QCheckBox#ToggleSwitch::indicator:checked:hover {
+    border: none;
+    background: transparent;
+    image: url("__SWITCH_ON__");
+}
+QCheckBox#ToggleSwitch::indicator:disabled {
+    image: url("__SWITCH_DISABLED_OFF__");
+}
+QCheckBox#ToggleSwitch::indicator:checked:disabled {
+    image: url("__SWITCH_DISABLED_ON__");
 }
 #SettingsPage #SettingsColumns {
     background: transparent;
@@ -3936,6 +3965,26 @@ def _replace_tokens(style: str, tokens: dict) -> str:
     return style
 
 
+def _switch_qss_url(track: str, knob: str, *, on: bool) -> str:
+    """The checkbox indicator image. Qt hit-tests this rect, so it is the whole switch."""
+    import os
+    from pathlib import Path
+
+    folder = Path(os.environ.get("TEMP") or ".") / "videoseek-qss"
+    folder.mkdir(parents=True, exist_ok=True)
+    cx = 32 if on else 12
+    safe = "".join(ch for ch in f"{track}{knob}{cx}" if ch.isalnum()) or "switch"
+    path = folder / f"switch-{safe}.svg"
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="24" viewBox="0 0 44 24">'
+        f'<rect x="0.5" y="0.5" width="43" height="23" rx="11.5" fill="{track}"/>'
+        f'<circle cx="{cx}" cy="12" r="8" fill="{knob}"/></svg>'
+    )
+    if not path.exists() or path.read_text(encoding="utf-8") != svg:
+        path.write_text(svg, encoding="utf-8")
+    return _qss_url(str(path))
+
+
 def _chevron_qss_url(color: str, *, up: bool) -> str:
     """Stroke chevron for combo arrows. Baked per theme color so QSS can tint it."""
     import os
@@ -3973,6 +4022,15 @@ def build_style(colors, font_scale: float = 1.0):
     muted = str(colors.get("MUTED") or "#a3a3a3")
     style = style.replace("__CHEVRON_ICON__", _chevron_qss_url(muted, up=False))
     style = style.replace("__CHEVRON_ICON_UP__", _chevron_qss_url(muted, up=True))
+    track_off = str(colors.get("LINE_STRONG") or "#d6d6d6")
+    track_on = str(colors.get("ACCENT") or "#0078d4")
+    knob = str(colors.get("INVERSE_TEXT") or "#ffffff")
+    disabled = str(colors.get("MUTED") or "#6b6b6b")
+    quiet = str(colors.get("PANEL") or "#ffffff")
+    style = style.replace("__SWITCH_OFF__", _switch_qss_url(track_off, knob, on=False))
+    style = style.replace("__SWITCH_ON__", _switch_qss_url(track_on, knob, on=True))
+    style = style.replace("__SWITCH_DISABLED_OFF__", _switch_qss_url(disabled, quiet, on=False))
+    style = style.replace("__SWITCH_DISABLED_ON__", _switch_qss_url(disabled, quiet, on=True))
     return style
 
 

@@ -1,10 +1,11 @@
 """Settings labels, detail popups, and the sampling-rule row."""
 
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from ui.widgets.no_wheel import NoWheelDoubleSpinBox
-from ui.widgets.styles import repolish_widget
+from ui.widgets.styles import repolish_widget, theme_color_map
 
 def _fallback_text(texts, key, zh_text, en_text):
     if key in texts:
@@ -87,11 +88,29 @@ class ClickableLabel(QLabel):
         super().mouseReleaseEvent(event)
 
 
+def setting_popup_is_dark(anchor=None) -> bool:
+    """Follow the app theme. A tooltip window must not fall back to a black system bubble."""
+    app = QApplication.instance()
+    if app is not None and app.property("videoseek_is_dark") is not None:
+        return bool(app.property("videoseek_is_dark"))
+    window = anchor.window() if anchor is not None else None
+    if window is not None and hasattr(window, "is_dark_mode"):
+        return bool(window.is_dark_mode)
+    return False
+
+
 class SettingDetailPopup(QFrame):
-    def __init__(self, parent=None, is_dark=True):
-        super().__init__(parent, Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+    def __init__(self, parent=None, is_dark=None):
+        super().__init__(
+            parent,
+            Qt.Tool
+            | Qt.FramelessWindowHint
+            | Qt.WindowStaysOnTopHint
+            | Qt.NoDropShadowWindowHint,
+        )
         self.setObjectName("SettingDetailPopup")
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self._anchor_label = None
 
         layout = QVBoxLayout(self)
@@ -108,14 +127,33 @@ class SettingDetailPopup(QFrame):
 
         layout.addWidget(self.title_label)
         layout.addWidget(self.body_label)
-        self.set_dark_mode(is_dark)
+        self.set_dark_mode(setting_popup_is_dark() if is_dark is None else bool(is_dark))
 
     def set_dark_mode(self, is_dark):
-        self._is_dark = is_dark
+        self._is_dark = bool(is_dark)
+        colors = theme_color_map(self._is_dark)
+        self.title_label.setStyleSheet(
+            f"color: {colors['HEADLINE']}; background: transparent; font-weight: 700;"
+        )
+        self.body_label.setStyleSheet(
+            f"color: {colors['TEXT']}; background: transparent;"
+        )
         self.setGraphicsEffect(None)
         repolish_widget(self)
+        self.update()
+
+    def paintEvent(self, event):  # noqa: N802 — Qt API
+        del event
+        colors = theme_color_map(getattr(self, "_is_dark", False))
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(QPen(QColor(colors["LINE"]), 1))
+        painter.setBrush(QColor(colors["PANEL"]))
+        painter.drawRoundedRect(self.rect().adjusted(1, 1, -2, -2), 8, 8)
+        painter.end()
 
     def show_for_label(self, label, title, text):
+        self.set_dark_mode(setting_popup_is_dark(label))
         self._anchor_label = label
         self.title_label.setText(title)
         self.body_label.setText(text)

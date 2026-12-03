@@ -2,10 +2,13 @@
 
 import unittest
 
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QSizePolicy, QWidget
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QSizePolicy, QStyle, QStyleOptionButton, QWidget
 
 from src.app.i18n import get_texts
 from ui.widgets.settings.page import SettingsPage, ToggleSwitch
+from ui.widgets.styles import LIGHT_STYLE
 
 
 class SettingsFormRowTests(unittest.TestCase):
@@ -26,6 +29,29 @@ class SettingsFormRowTests(unittest.TestCase):
         switch.setChecked(False)
         self.assertEqual(switch.currentIndex(), 0)
         self.assertIs(switch.currentData(), False)
+
+    def test_switch_click_lands_on_the_drawn_track(self):
+        previous = self.app.styleSheet()
+        self.app.setStyleSheet(LIGHT_STYLE)
+        switch = ToggleSwitch()
+        switch.addItem("off", False)
+        switch.addItem("on", True)
+        switch.setCurrentIndex(0)
+        switch.show()
+        self.app.processEvents()
+        option = QStyleOptionButton()
+        switch.initStyleOption(option)
+        indicator = switch.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, switch)
+        self.assertGreaterEqual(indicator.width(), switch.width() - 2)
+        self.assertGreaterEqual(indicator.height(), switch.height() - 2)
+        try:
+            QTest.mouseClick(switch, Qt.MouseButton.LeftButton, pos=QPoint(switch.width() - 8, switch.height() // 2))
+            self.assertTrue(switch.isChecked())
+            self.assertIs(switch.currentData(), True)
+        finally:
+            switch.hide()
+            switch.deleteLater()
+            self.app.setStyleSheet(previous)
 
     def test_boolean_settings_are_switches_on_a_shared_edge(self):
         page = SettingsPage()

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QRadioButton,
     QVBoxLayout,
     QWidget,
 )
@@ -17,68 +17,7 @@ from PySide6.QtWidgets import (
 from src.utils import EXPORT_ENCODE_MODE_COPY, EXPORT_ENCODE_MODE_ORIGINAL
 from ui.widgets.layout import WINDOW_SIZES, message_dialog_min_width
 from ui.widgets.scaffold import VSCard
-from ui.widgets.styles import (
-    THEME_COLORS_DARK_BASE,
-    THEME_COLORS_LIGHT_BASE,
-    load_merged_theme_colors,
-    repolish_widget,
-)
-
-
-def _theme_colors_for(widget: QWidget) -> dict[str, str]:
-    window = widget.window() or widget
-    bg = window.palette().color(window.backgroundRole())
-    is_dark = bg.lightness() < 128
-    base = THEME_COLORS_DARK_BASE if is_dark else THEME_COLORS_LIGHT_BASE
-    return load_merged_theme_colors(is_dark, base)
-
-
-class ExportRadioIndicator(QWidget):
-    """Circular radio indicator (hollow ring + center dot when checked)."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._checked = False
-        self.setFixedSize(20, 20)
-
-    def set_checked(self, checked: bool) -> None:
-        checked = bool(checked)
-        if self._checked == checked:
-            return
-        self._checked = checked
-        self.update()
-
-    def is_checked(self) -> bool:
-        return self._checked
-
-    def paintEvent(self, _event):
-        colors = _theme_colors_for(self)
-        line = QColor(colors.get("LINE_STRONG", "#40557f"))
-        accent = QColor(colors.get("ACCENT", "#4e8cff"))
-        field = QColor(colors.get("FIELD", "#0f1a2b"))
-
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        outer = self.rect().adjusted(2, 2, -2, -2)
-        if self._checked:
-            painter.setPen(QPen(accent, 2))
-            painter.setBrush(QBrush(field))
-            painter.drawEllipse(outer)
-            center = outer.center()
-            dot_radius = 4
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(accent))
-            painter.drawEllipse(
-                center.x() - dot_radius,
-                center.y() - dot_radius,
-                dot_radius * 2,
-                dot_radius * 2,
-            )
-        else:
-            painter.setPen(QPen(line, 2))
-            painter.setBrush(QBrush(field))
-            painter.drawEllipse(outer)
+from ui.widgets.styles import repolish_widget
 
 
 class ExportModeOption(QFrame):
@@ -99,7 +38,13 @@ class ExportModeOption(QFrame):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setProperty("selected", "false")
 
-        self._indicator = ExportRadioIndicator(self)
+        self._radio = QRadioButton(self)
+        self._radio.setObjectName("ExportModeRadio")
+        self._radio.setText("")
+        self._radio.setAutoExclusive(False)
+        self._radio.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._radio.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._radio.clicked.connect(self.clicked.emit)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
@@ -128,14 +73,16 @@ class ExportModeOption(QFrame):
         indicator_col.setContentsMargins(0, 0, 0, 0)
         indicator_col.setSpacing(0)
         indicator_col.addStretch(1)
-        indicator_col.addWidget(self._indicator, 0, Qt.AlignmentFlag.AlignHCenter)
+        indicator_col.addWidget(self._radio, 0, Qt.AlignmentFlag.AlignHCenter)
         indicator_col.addStretch(1)
         row.addLayout(indicator_col, 0)
         row.addWidget(content, 1)
         layout.addLayout(row)
 
     def set_selected(self, selected: bool):
-        self._indicator.set_checked(selected)
+        selected = bool(selected)
+        if self._radio.isChecked() != selected:
+            self._radio.setChecked(selected)
         self.setProperty("selected", "true" if selected else "false")
         repolish_widget(self)
 

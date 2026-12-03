@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication,
     QCheckBox,
     QHBoxLayout,
     QLabel,
@@ -21,7 +19,6 @@ from PySide6.QtWidgets import (
 
 from src.app.logging_utils import display_home_path
 from ui.widgets.layout import COMPONENT_SIZES
-from ui.widgets.styles import theme_color_map
 
 class _SettingsStatusLabel(QLabel):
     """One line beside Save. A longer result is already shown in the save dialog."""
@@ -254,7 +251,7 @@ def _compact_action_button(button: QPushButton) -> None:
 
 
 class ToggleSwitch(QCheckBox):
-    """On/off switch that still speaks the combo API the settings form already uses."""
+    """A checkbox whose indicator is the whole switch. The settings form still uses the combo API."""
 
     currentIndexChanged = Signal(int)
 
@@ -324,33 +321,6 @@ class ToggleSwitch(QCheckBox):
             return
         self._index = target
         self.currentIndexChanged.emit(target)
-
-    def paintEvent(self, event) -> None:  # noqa: N802
-        del event
-        dark = True
-        app = QApplication.instance()
-        if app is not None and app.property("videoseek_is_dark") is not None:
-            dark = bool(app.property("videoseek_is_dark"))
-        else:
-            window = self.window()
-            if window is not None and hasattr(window, "is_dark_mode"):
-                dark = bool(window.is_dark_mode)
-        colors = theme_color_map(dark)
-        track = QColor(str(colors["ACCENT"] if self.isChecked() else colors["LINE_STRONG"]))
-        knob = QColor(str(colors["INVERSE_TEXT"]))
-        if not self.isEnabled():
-            track = QColor(str(colors["MUTED"]))
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
-        bounds = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        painter.setBrush(track)
-        painter.drawRoundedRect(bounds, bounds.height() / 2, bounds.height() / 2)
-        diameter = bounds.height() - 4
-        x = bounds.right() - diameter - 2 if self.isChecked() else bounds.left() + 2
-        painter.setBrush(knob)
-        painter.drawEllipse(QRectF(x, bounds.top() + 2, diameter, diameter))
-        painter.end()
 
 
 class RightAlignedButtonRow(QWidget):
