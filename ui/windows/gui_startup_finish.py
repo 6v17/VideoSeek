@@ -17,7 +17,10 @@ _startup_logger = get_logger("gui.startup")
 
 
 class StartupFinishGuiMixin:
-    """Owns the window fields, the first presentation, and the idle startup work."""
+    """Owns the window fields, the first presentation, and the idle startup work.
+
+    Mixed into ``ui.windows.startup.StartupGuiMixin``.
+    """
 
     def _finish_startup_sequence(self):
         t0 = time.perf_counter()

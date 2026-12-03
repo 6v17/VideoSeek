@@ -18,7 +18,10 @@ from ui.workers import PcMigrateWorker, StorageRootMigrateWorker
 
 
 class SettingsStorageMixin:
-    """Browses paths and moves data, models, and a PC migrate bundle."""
+    """Browses paths and moves data, models, and a PC migrate bundle.
+
+    Mixed into ``ui.windows.settings.SettingsGuiMixin``.
+    """
 
     def normalize_requested_data_root(self, raw_value):
         value = str(raw_value or "").strip()

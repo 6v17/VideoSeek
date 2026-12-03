@@ -14,8 +14,8 @@ Public entries and the modules they own:
 - `ui.windows.understanding.UnderstandingGuiMixin` — understanding page (`gui_understanding`, settings, timeline, dialogue, asr, llm)
 - `ui.windows.preview.PreviewGuiMixin` — search preview (`gui_preview`, strip, export, surface)
 - `ui.windows.search.SearchGuiMixin` — search page (`gui_search_actions`, `gui_search_panel_state`, `gui_search_scope`)
-- Settings — `gui_settings`, storage, team, sampling, agent (not folded yet)
-- Startup — `gui_startup_migration`, notices, finish (not folded yet)
+- `ui.windows.settings.SettingsGuiMixin` — settings (`gui_settings`, storage, team, sampling, agent)
+- `ui.windows.startup.StartupGuiMixin` — cold start (`gui_startup_migration`, notices, finish)
 
 Tray, model packages, shot list, dialogs, sidebar, and runtime stay separate.
 

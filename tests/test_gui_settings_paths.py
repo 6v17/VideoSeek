@@ -8,11 +8,11 @@ from unittest.mock import MagicMock, call, patch
 def _get_gui_target():
     from ui.windows.gui_library_indexing import LibraryIndexingGuiMixin
     from ui.windows.gui_runtime import RuntimeGuiMixin
-    from ui.windows.gui_settings import SettingsGuiMixin
+    from ui.windows.gui_settings import SettingsActionsMixin
     from ui.windows.gui_settings_storage import SettingsStorageMixin
     from ui.windows.gui_settings_team import SettingsTeamMixin
 
-    class _GuiTarget(RuntimeGuiMixin, SettingsGuiMixin, SettingsStorageMixin, SettingsTeamMixin, LibraryIndexingGuiMixin):
+    class _GuiTarget(RuntimeGuiMixin, SettingsActionsMixin, SettingsStorageMixin, SettingsTeamMixin, LibraryIndexingGuiMixin):
         pass
 
     return _GuiTarget

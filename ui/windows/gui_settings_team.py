@@ -10,7 +10,10 @@ from ui.workers import TeamConnectWorker, TeamServerLifecycleWorker
 
 
 class SettingsTeamMixin:
-    """Shows the share mode and switches the team server or client."""
+    """Shows the share mode and switches the team server or client.
+
+    Mixed into ``ui.windows.settings.SettingsGuiMixin``.
+    """
 
     def _resolve_share_mode(self, config=None) -> str:
         """Active UI mode: team role wins; else agent API preference; else off."""

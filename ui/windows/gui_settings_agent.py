@@ -6,7 +6,10 @@ from src.app.config import load_config, save_config
 
 
 class SettingsAgentMixin:
-    """Starts the loopback search API and copies the address or MCP config."""
+    """Starts the loopback search API and copies the address or MCP config.
+
+    Mixed into ``ui.windows.settings.SettingsGuiMixin``.
+    """
 
     def apply_agent_api_settings(self):
         if not hasattr(self, "agent_api_controller"):

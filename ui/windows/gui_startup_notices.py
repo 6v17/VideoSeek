@@ -7,7 +7,10 @@ from ui.dialogs import NoticeDialog
 
 
 class StartupNoticesGuiMixin:
-    """Show the free-use notice once, then an update notice when a new version exists."""
+    """Show the free-use notice once, then an update notice when a new version exists.
+
+    Mixed into ``ui.windows.startup.StartupGuiMixin``.
+    """
 
     def show_notice(self):
         had_update = bool(self.version_info and self.version_info.get("has_update"))

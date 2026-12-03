@@ -45,7 +45,10 @@ class _FinishAfterFirstPaint(QObject):
 
 
 class StartupMigrationGuiMixin:
-    """Background data migration with guarded indexing/search actions."""
+    """Background data migration with guarded indexing and search actions.
+
+    Mixed into ``ui.windows.startup.StartupGuiMixin``.
+    """
 
     def _init_startup_migration_state(self):
         self._startup_migration_busy = False
@@ -201,14 +204,7 @@ class StartupMigrationGuiMixin:
     def _apply_startup_migration_lock(self, locked: bool):
         self.set_library_migration_locked(locked)
         self.set_search_enabled(not locked)
-        widgets = [
-            self.settings_page.btn_save,
-        ]
-        btn_migrate = getattr(self.settings_page, "btn_migrate_legacy_index", None)
-        if btn_migrate is not None:
-            widgets.append(btn_migrate)
-        for widget in widgets:
-            widget.setEnabled(not locked)
+        self.set_settings_migration_locked(locked)
         if not locked:
             self._refresh_legacy_migration_settings_ui()
 

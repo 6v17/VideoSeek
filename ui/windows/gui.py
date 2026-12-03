@@ -1,21 +1,15 @@
 from PySide6.QtWidgets import QMainWindow
 
-from ui.windows.gui_settings import SettingsGuiMixin
-from ui.windows.gui_settings_storage import SettingsStorageMixin
-from ui.windows.gui_settings_team import SettingsTeamMixin
-from ui.windows.gui_settings_sampling import SettingsSamplingMixin
-from ui.windows.gui_settings_agent import SettingsAgentMixin
+from ui.windows.settings import SettingsGuiMixin
 from ui.windows.preview import PreviewGuiMixin
 from ui.windows.gui_sidebar import SidebarGuiMixin
-from ui.windows.gui_startup_finish import StartupFinishGuiMixin
 from ui.windows.library import LibraryGuiMixin
 from ui.windows.understanding import UnderstandingGuiMixin
 from ui.windows.gui_runtime import RuntimeGuiMixin
 from ui.windows.gui_model_packages import ModelPackagesGuiMixin
 from ui.windows.gui_ui_state import AppUiStateMixin
 from ui.windows.gui_tray import TrayGuiMixin
-from ui.windows.gui_startup_migration import StartupMigrationGuiMixin
-from ui.windows.gui_startup_notices import StartupNoticesGuiMixin
+from ui.windows.startup import StartupGuiMixin
 from ui.windows.search import SearchGuiMixin
 from ui.windows.gui_shell_links import ShellLinksGuiMixin
 from ui.windows.gui_navigation import NavigationGuiMixin
@@ -28,19 +22,13 @@ from ui.windows.gui_apply_shell_texts import ApplyShellTextsMixin
 
 class MainWindow(
     QMainWindow,
-    StartupMigrationGuiMixin,
-    StartupNoticesGuiMixin,
+    StartupGuiMixin,
     TrayGuiMixin,
     ApplyTextsGuiMixin,
     ApplyShellTextsMixin,
     SettingsGuiMixin,
-    SettingsStorageMixin,
-    SettingsTeamMixin,
-    SettingsSamplingMixin,
-    SettingsAgentMixin,
     PreviewGuiMixin,
     SidebarGuiMixin,
-    StartupFinishGuiMixin,
     LibraryGuiMixin,
     UnderstandingGuiMixin,
     RuntimeGuiMixin,

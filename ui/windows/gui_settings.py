@@ -26,8 +26,8 @@ from src.utils import (
 )
 
 
-class SettingsGuiMixin:
-    """Load and save settings; mixed into `MainWindow`."""
+class SettingsActionsMixin:
+    """Load and save settings. Mixed into ``ui.windows.settings.SettingsGuiMixin``."""
 
     def load_settings_values(self):
         self._settings_loading = True

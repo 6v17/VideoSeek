@@ -15,7 +15,7 @@ from ui.widgets.dialogue_library_page import DialogueLibraryPage
 from ui.widgets.image_gallery_page import ImageGalleryPage
 from ui.widgets.settings.page import SettingsPage
 from ui.widgets.understanding_page import UnderstandingEvidencePage
-from ui.windows.gui_settings import SettingsGuiMixin
+from ui.windows.gui_settings import SettingsActionsMixin
 
 
 class _DirtyHost:
@@ -31,10 +31,10 @@ class ButtonRoleTests(unittest.TestCase):
 
     def test_settings_save_stays_primary_when_clean(self):
         host = _DirtyHost()
-        SettingsGuiMixin._set_settings_dirty(host, False)
+        SettingsActionsMixin._set_settings_dirty(host, False)
         self.assertEqual(host.settings_page.btn_save.objectName(), "PrimaryButton")
         self.assertFalse(host.settings_page.btn_save.isEnabled())
-        SettingsGuiMixin._set_settings_dirty(host, True)
+        SettingsActionsMixin._set_settings_dirty(host, True)
         self.assertEqual(host.settings_page.btn_save.objectName(), "PrimaryButton")
         self.assertTrue(host.settings_page.btn_save.isEnabled())
 

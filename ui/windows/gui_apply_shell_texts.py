@@ -67,18 +67,10 @@ class ApplyShellTextsMixin:
             controller.refresh()
 
     def _apply_texts_settings_and_finish(self, t, config):
-        self.settings_page.header.title.setText(t["settings_page_title"])
-        self.settings_page.header.subtitle.setText(t["settings_page_desc"])
-        self.settings_page.header.subtitle.show()
-        self.settings_page.general_title.setText(t["settings_group_title"])
-        self.settings_page.btn_save.setText(t["save_settings"])
-        self.settings_page.btn_reset.setText(t["reset_settings"])
-        self.settings_page.configure_form_labels(t)
-        self.refresh_search_telemetry_panel()
+        self.apply_settings_texts(t, config)
         if hasattr(self, "_rebuild_tray_menu"):
             self._rebuild_tray_menu()
         self.push_inference_status()
-        self.refresh_pending_cleanup_actions(config)
 
         if not self.current_img_path and not self.search_page.img_label.pixmap():
             self.search_page.img_label.setText(t["image_drop_hint"])
@@ -93,9 +85,6 @@ class ApplyShellTextsMixin:
         if library_status.text().strip() in idle_status:
             library_status.setText("")
         self.set_understanding_idle_status(t["ready"])
-        self.settings_page.lbl_status.setText(t["settings_hint"])
-        self._bind_sampling_preview_signals()
-        self.update_sampling_preview()
         if hasattr(self, "push_resources_status"):
             self.push_resources_status()
         if self._startup_complete:

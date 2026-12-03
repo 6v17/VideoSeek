@@ -84,3 +84,42 @@ class WindowLibraryEntryTests(unittest.TestCase):
             self.assertTrue(issubclass(SearchGuiMixin, mixin))
         self.assertTrue(hasattr(SearchGuiMixin, "apply_search_texts"))
         self.assertTrue(hasattr(SearchGuiMixin, "set_search_enabled"))
+
+    def test_main_window_inherits_one_settings_entry(self):
+        from ui.windows.gui import MainWindow
+        from ui.windows.gui_settings import SettingsActionsMixin
+        from ui.windows.gui_settings_agent import SettingsAgentMixin
+        from ui.windows.gui_settings_sampling import SettingsSamplingMixin
+        from ui.windows.gui_settings_storage import SettingsStorageMixin
+        from ui.windows.gui_settings_team import SettingsTeamMixin
+        from ui.windows.settings import SettingsGuiMixin
+
+        bases = MainWindow.__bases__
+        self.assertIn(SettingsGuiMixin, bases)
+        for mixin in (
+            SettingsActionsMixin,
+            SettingsStorageMixin,
+            SettingsTeamMixin,
+            SettingsSamplingMixin,
+            SettingsAgentMixin,
+        ):
+            self.assertNotIn(mixin, bases)
+            self.assertTrue(issubclass(SettingsGuiMixin, mixin))
+        self.assertTrue(hasattr(SettingsGuiMixin, "apply_settings_texts"))
+        self.assertTrue(hasattr(SettingsGuiMixin, "set_settings_migration_locked"))
+
+    def test_main_window_inherits_one_startup_entry(self):
+        from ui.windows.gui import MainWindow
+        from ui.windows.gui_startup_finish import StartupFinishGuiMixin
+        from ui.windows.gui_startup_migration import StartupMigrationGuiMixin
+        from ui.windows.gui_startup_notices import StartupNoticesGuiMixin
+        from ui.windows.startup import StartupGuiMixin
+
+        bases = MainWindow.__bases__
+        self.assertIn(StartupGuiMixin, bases)
+        for mixin in (StartupMigrationGuiMixin, StartupNoticesGuiMixin, StartupFinishGuiMixin):
+            self.assertNotIn(mixin, bases)
+            self.assertTrue(issubclass(StartupGuiMixin, mixin))
+        self.assertTrue(hasattr(StartupGuiMixin, "begin_startup_migration"))
+        self.assertTrue(hasattr(StartupGuiMixin, "show_notice"))
+        self.assertTrue(hasattr(StartupGuiMixin, "_finish_startup_sequence"))

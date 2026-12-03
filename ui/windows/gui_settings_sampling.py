@@ -13,7 +13,10 @@ from ui.dialogs import SamplingRulesDialog
 
 
 class SettingsSamplingMixin:
-    """Shows how the chosen sampling rate lands on a video, and edits the rules."""
+    """Shows how the chosen sampling rate lands on a video, and edits the rules.
+
+    Mixed into ``ui.windows.settings.SettingsGuiMixin``.
+    """
 
     def _bind_sampling_preview_signals(self):
         if getattr(self, "_sampling_preview_bound", False):
