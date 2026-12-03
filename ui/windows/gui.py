@@ -11,15 +11,8 @@ from ui.windows.gui_preview_export import PreviewExportMixin
 from ui.windows.gui_preview_surface import PreviewSurfaceGuiMixin
 from ui.windows.gui_sidebar import SidebarGuiMixin
 from ui.windows.gui_startup_finish import StartupFinishGuiMixin
-from ui.windows.gui_library import LibraryGuiMixin
-from ui.windows.gui_library_indexing import LibraryIndexingGuiMixin
-from ui.windows.gui_library_index_issues import LibraryIndexIssuesMixin
-from ui.windows.gui_understanding_settings import UnderstandingSettingsMixin
-from ui.windows.gui_understanding_timeline import UnderstandingTimelineMixin
-from ui.windows.gui_understanding import UnderstandingGuiMixin
-from ui.windows.gui_understanding_dialogue import UnderstandingDialogueMixin
-from ui.windows.gui_understanding_asr import UnderstandingAsrGuiMixin
-from ui.windows.gui_understanding_llm import UnderstandingLlmGuiMixin
+from ui.windows.library import LibraryGuiMixin
+from ui.windows.understanding import UnderstandingGuiMixin
 from ui.windows.gui_runtime import RuntimeGuiMixin
 from ui.windows.gui_model_packages import ModelPackagesGuiMixin
 from ui.windows.gui_ui_state import AppUiStateMixin
@@ -35,7 +28,6 @@ from ui.windows.gui_theme_language import ThemeLanguageGuiMixin
 from ui.windows.gui_messages import MessageDialogsGuiMixin
 from ui.windows.gui_shot_list import ShotListGuiMixin
 from ui.windows.gui_apply_texts import ApplyTextsGuiMixin
-from ui.windows.gui_apply_page_texts import ApplyPageTextsMixin
 from ui.windows.gui_apply_shell_texts import ApplyShellTextsMixin
 
 
@@ -45,7 +37,6 @@ class MainWindow(
     StartupNoticesGuiMixin,
     TrayGuiMixin,
     ApplyTextsGuiMixin,
-    ApplyPageTextsMixin,
     ApplyShellTextsMixin,
     SettingsGuiMixin,
     SettingsStorageMixin,
@@ -59,14 +50,7 @@ class MainWindow(
     SidebarGuiMixin,
     StartupFinishGuiMixin,
     LibraryGuiMixin,
-    LibraryIndexingGuiMixin,
-    LibraryIndexIssuesMixin,
-    UnderstandingSettingsMixin,
-    UnderstandingTimelineMixin,
     UnderstandingGuiMixin,
-    UnderstandingDialogueMixin,
-    UnderstandingLlmGuiMixin,
-    UnderstandingAsrGuiMixin,
     RuntimeGuiMixin,
     AppUiStateMixin,
     ModelPackagesGuiMixin,

@@ -199,10 +199,9 @@ class StartupMigrationGuiMixin:
         return False
 
     def _apply_startup_migration_lock(self, locked: bool):
+        self.set_library_migration_locked(locked)
         widgets = [
             self.search_page.btn_search,
-            self.library_page.btn_sync_db,
-            self.library_page.btn_refresh_visual_library,
             self.settings_page.btn_save,
         ]
         btn_migrate = getattr(self.settings_page, "btn_migrate_legacy_index", None)

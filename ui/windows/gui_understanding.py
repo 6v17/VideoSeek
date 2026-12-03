@@ -16,8 +16,11 @@ from src.services.understanding_service import (
 
 
 
-class UnderstandingGuiMixin:
-    """Start, stop, and report understanding generation; mixed into MainWindow."""
+class UnderstandingActionsMixin:
+    """Start, stop, and report understanding generation.
+
+    Mixed into ``ui.windows.understanding.UnderstandingGuiMixin``.
+    """
 
     def start_generate_understanding_evidence(self, target_lib=None, video_id=None):
         if not self._ensure_startup_migration_idle("feature_understanding"):

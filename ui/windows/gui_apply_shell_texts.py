@@ -191,11 +191,7 @@ class ApplyShellTextsMixin:
         idle_status = {str(t.get("ready") or "").strip(), "就绪", "Ready", ""}
         if library_status.text().strip() in idle_status:
             library_status.setText("")
-        if not (
-            getattr(self, "understanding_controller", None)
-            and self.understanding_controller.is_running()
-        ):
-            self.understanding_page.lbl_status.setText(t["ready"])
+        self.set_understanding_idle_status(t["ready"])
         self.settings_page.lbl_status.setText(t["settings_hint"])
         self._bind_sampling_preview_signals()
         self.update_sampling_preview()

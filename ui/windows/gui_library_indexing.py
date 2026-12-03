@@ -14,7 +14,10 @@ from src.services.indexing_service import filter_index_problem_issues
 
 
 class LibraryIndexingGuiMixin:
-    """Index runs, progress, and the indexing controller; mixed into MainWindow."""
+    """Index runs, progress, and the indexing controller.
+
+    Mixed into ``ui.windows.library.LibraryGuiMixin``.
+    """
 
     def start_update_index(
         self,

@@ -1,0 +1,26 @@
+---
+description: Main window features have one entry each
+globs: ui/windows/**/*.py
+alwaysApply: false
+---
+
+# Window feature boundaries
+
+`MainWindow` inherits one class per product area. Do not add another base for a feature that already has an entry.
+
+Public entries and the modules they own:
+
+- `ui.windows.library.LibraryGuiMixin` — video library and subtitle library (`gui_library`, `gui_library_indexing`, `gui_library_index_issues`)
+- `ui.windows.understanding.UnderstandingGuiMixin` — understanding page (`gui_understanding`, settings, timeline, dialogue, asr, llm)
+- Preview — `gui_preview`, strip, export, surface (not folded yet)
+- Search — `gui_search_actions`, `gui_search_panel_state`, `gui_search_scope` (not folded yet)
+- Settings — `gui_settings`, storage, team, sampling, agent (not folded yet)
+- Startup — `gui_startup_migration`, notices, finish (not folded yet)
+
+Tray, model packages, shot list, dialogs, sidebar, and runtime stay separate.
+
+A feature entry owns its signal wiring, its `apply_*_texts`, and its busy or idle `setEnabled`. Other modules call those methods. They do not reach into `library_page.btn_…` or the matching widgets of another feature.
+
+Split a feature that passes about 800 lines into modules inside that feature. Do not add those modules to `MainWindow.__bases__`. Leave `src/` services where they are.
+
+When folding the next area, move its copy out of `gui_apply_page_texts` / `gui_apply_shell_texts` in the same change, and drop that area's extra base from `ui/windows/gui.py`.

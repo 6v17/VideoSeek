@@ -12,11 +12,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from ui.widgets.understanding_services_panel import UnderstandingServicesPanel
-from ui.windows.gui_understanding import UnderstandingGuiMixin
+from ui.windows.gui_understanding import UnderstandingActionsMixin
 from ui.windows.gui_understanding_settings import UnderstandingSettingsMixin
 
 
-class _GenerateHost(UnderstandingSettingsMixin, UnderstandingGuiMixin):
+class _GenerateHost(UnderstandingSettingsMixin, UnderstandingActionsMixin):
     def __init__(self):
         self.texts = {
             "feature_understanding": "Understanding",

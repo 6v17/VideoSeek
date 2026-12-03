@@ -73,33 +73,6 @@ class NavigationGuiMixin:
             if not visible and current == page_id:
                 self.switch_page("search")
 
-    def _alias_dialogue_library_widgets(self) -> None:
-        """Indexing still addresses subtitle controls through the video library page."""
-        dialogue = self.dialogue_page
-        library = self.library_page
-        for name in (
-            "subtitle_video_tree",
-            "dialogue_list",
-            "dialogue_table_title",
-            "dialogue_table_card",
-            "btn_build_dialogue_index",
-            "btn_reembed_dialogue",
-            "btn_clear_dialogue",
-            "btn_import_subtitle_srt",
-            "btn_export_dialogue",
-            "btn_refresh_dialogue_library",
-            "btn_subtitle_sample_advanced",
-            "btn_stop_dialogue_index",
-            "lbl_subtitle_sample_interval",
-            "lbl_subtitle_sample_strategy",
-            "lbl_subtitle_ocr_batch",
-            "input_subtitle_sample_interval",
-            "input_subtitle_sample_strategy",
-            "input_subtitle_ocr_batch",
-            "subtitle_sample_advanced_row",
-        ):
-            setattr(library, name, getattr(dialogue, name))
-
     def _place_library_progress(self, page_name: str) -> None:
         """One progress row follows whichever library page is open."""
         if page_name not in {"library", "dialogue"}:

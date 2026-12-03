@@ -33,8 +33,8 @@ class ApplyTextsGuiMixin:
 
         self._apply_texts_chrome(t)
         self._apply_texts_search_page(t)
-        self._apply_texts_library_page(t)
+        self.apply_library_texts(t)
         self._apply_texts_gallery_page(t)
-        self._apply_texts_understanding_page(t)
+        self.apply_understanding_texts(t)
         self._apply_texts_settings_and_finish(t, config)
         self._sync_top_bar()

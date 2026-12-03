@@ -22,8 +22,11 @@ from src.utils import open_folder_in_explorer
 from ui.widgets.list_find_bar import list_find_text_kwargs
 
 
-class LibraryGuiMixin:
-    """Library paths, trees, and register or remove actions; mixed into MainWindow."""
+class LibraryActionsMixin:
+    """Library paths, trees, and register or remove actions.
+
+    Mixed into ``ui.windows.library.LibraryGuiMixin``, not into MainWindow directly.
+    """
 
     def _ensure_library_tree_hooks(self):
         if getattr(self, "_library_tree_hooks_ready", False):

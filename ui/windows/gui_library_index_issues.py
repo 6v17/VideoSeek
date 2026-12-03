@@ -19,7 +19,10 @@ from ui.workers import LocalVectorDetailsWorker
 
 
 class LibraryIndexIssuesMixin:
-    """Index issue dialogs, cleanup, and vector repair; mixed into MainWindow."""
+    """Index issue dialogs, cleanup, and vector repair.
+
+    Mixed into ``ui.windows.library.LibraryGuiMixin``.
+    """
 
     def start_fix_missing_vectors(self):
         """Rebuild vectors for demoted / npy-only videos that still have a source file."""
