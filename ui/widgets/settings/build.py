@@ -634,12 +634,18 @@ class SettingsBuildMixin:
         self.btn_import_pc_migrate.clicked.connect(self.pc_migrate_dialog.hide)
 
         self.input_active_model_profile_bundle = QWidget()
+        self.input_active_model_profile_bundle.setFixedWidth(_FIELD_WIDTH)
         self.input_active_model_profile_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
         )
         active_model_profile_bundle_layout = QHBoxLayout(self.input_active_model_profile_bundle)
         active_model_profile_bundle_layout.setContentsMargins(0, 0, 0, 0)
         active_model_profile_bundle_layout.setSpacing(8)
+        self.input_active_model_profile.setMinimumWidth(0)
+        self.input_active_model_profile.setMaximumWidth(16777215)
+        self.input_active_model_profile.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self.btn_manage_model_profile = QPushButton()
         self.btn_manage_model_profile.setObjectName("AccentGhostButton")
         _compact_action_button(self.btn_manage_model_profile)
@@ -666,9 +672,8 @@ class SettingsBuildMixin:
         ):
             action_button.installEventFilter(self)
         self.btn_manage_model_profile.clicked.connect(self._show_model_profile_actions)
-        active_model_profile_bundle_layout.addStretch(1)
         active_model_profile_bundle_layout.addWidget(self.btn_manage_model_profile, 0)
-        active_model_profile_bundle_layout.addWidget(self.input_active_model_profile, 0)
+        active_model_profile_bundle_layout.addWidget(self.input_active_model_profile, 1)
 
         for hint_label in (
             self.hint_sampling_fps_mode,

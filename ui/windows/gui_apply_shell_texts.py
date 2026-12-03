@@ -134,8 +134,11 @@ class ApplyShellTextsMixin:
         self.search_page.btn_clear.setText(t["clear"])
         filters = getattr(self.search_page, "btn_filters", None)
         if filters is not None:
-            filters.setText(t.get("search_filters_toggle", "高级参数"))
+            filters.setText(t.get("search_filters_toggle", "高级"))
             filters.setToolTip(t.get("search_filters_toggle_tip", ""))
+        panel = getattr(self.search_page, "search_panel", None)
+        if panel is not None and hasattr(panel, "apply_query_action_icons"):
+            panel.apply_query_action_icons(bool(getattr(self, "is_dark_mode", True)))
         panel = self.search_page.search_panel
         score_hint = t.get("search_min_score_hint", "")
         panel.score_label.setText(t.get("search_min_score_label", "最低相似度"))
@@ -184,7 +187,10 @@ class ApplyShellTextsMixin:
             self.search_page.img_label.set_clear_tip(t.get("image_query_clear", "移除图片"))
 
         self.search_page.lbl_status.setText(t["ready"])
-        self.library_page.lbl_status.setText(t["ready"])
+        library_status = self.library_page.lbl_status
+        idle_status = {str(t.get("ready") or "").strip(), "就绪", "Ready", ""}
+        if library_status.text().strip() in idle_status:
+            library_status.setText("")
         if not (
             getattr(self, "understanding_controller", None)
             and self.understanding_controller.is_running()

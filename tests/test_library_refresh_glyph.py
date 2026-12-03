@@ -65,6 +65,31 @@ class LibraryRefreshGlyphTests(unittest.TestCase):
         self.assertTrue(row.status_label.isHidden())
         row.deleteLater()
 
+    def test_library_status_line_is_a_caption(self):
+        from ui.widgets.image_gallery_page import ImageGalleryPage
+        from ui.widgets.library_page import LibraryPage
+
+        library = LibraryPage()
+        gallery = ImageGalleryPage()
+        self.assertEqual(library.lbl_status.objectName(), "LibraryStatusLine")
+        self.assertEqual(gallery.progress.status_label.objectName(), "LibraryStatusLine")
+        library.progress_status.set_status_text("就绪")
+        self.assertTrue(library.lbl_status.isHidden())
+        library.progress_status.set_status_text("Ready")
+        self.assertTrue(library.lbl_status.isHidden())
+        library.progress_status.set_status_text("索引更新失败", tone="warn")
+        self.assertEqual(library.lbl_status.property("tone"), "warn")
+        self.assertEqual(library.lbl_status.text(), "索引更新失败")
+        library.lbl_status.setText("正在同步")
+        self.assertEqual(str(library.lbl_status.property("tone") or ""), "")
+        gallery.set_status("已索引 3 张，失败 0 张")
+        self.assertEqual(gallery.progress.status_label.text(), "已索引 3 张，失败 0 张")
+        self.assertEqual(str(gallery.progress.status_label.property("tone") or ""), "")
+        gallery.set_status("请选择一个存在的文件夹。", tone="warn")
+        self.assertEqual(gallery.progress.status_label.property("tone"), "warn")
+        library.deleteLater()
+        gallery.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()

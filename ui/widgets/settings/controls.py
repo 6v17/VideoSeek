@@ -205,6 +205,9 @@ class _SettingsColumns(QWidget):
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(int(COMPONENT_SIZES["card_gap"]))
             layout.addStretch(1)
+        for column in (self.left_column, self.right_column):
+            column.setMinimumWidth(0)
+            column.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         root.addWidget(self.left_column, 1)
         root.addWidget(self.right_column, 1)
 

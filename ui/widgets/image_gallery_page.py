@@ -355,7 +355,7 @@ class ImageGalleryPage(QWidget):
         self.folder_tree.find_bar.install_shortcuts(self.table_card)
         page_body.addWidget(self.table_card, 1)
 
-        self.progress = VSProgressStatusRow()
+        self.progress = VSProgressStatusRow(line=True)
         self.progress.set_progress_visible(False)
         page_body.addWidget(self.progress)
 
@@ -401,15 +401,15 @@ class ImageGalleryPage(QWidget):
         self.folder_tree.refresh_from_entries(entries, library_paths=library_paths)
         self._sync_remove_enabled()
 
-    def set_status(self, text: str) -> None:
-        self.progress.set_status_text(text)
+    def set_status(self, text: str, *, tone: str = "") -> None:
+        self.progress.set_status_text(text, tone=tone)
 
-    def set_progress(self, value: int | None, text: str) -> None:
+    def set_progress(self, value: int | None, text: str, *, tone: str = "") -> None:
         visible = value is not None
         self.progress.set_progress_visible(visible)
         if visible:
             self.progress.set_progress_value(max(0, min(100, int(value))))
-        self.progress.set_status_text(text)
+        self.progress.set_status_text(text, tone=tone)
 
     def set_busy(self, busy: bool) -> None:
         self._busy = bool(busy)

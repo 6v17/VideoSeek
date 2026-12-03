@@ -181,7 +181,7 @@ class LibraryIndexingGuiMixin:
             or self.remove_library_worker_running()
         ):
             message = self.texts.get("index_already_running", "An indexing job is already running.")
-            self.library_page.lbl_status.setText(message)
+            self.library_page.progress_status.set_status_text(message, tone="warn")
             self.show_info_dialog(title, message, kind="warning")
             return
 
@@ -491,7 +491,8 @@ class LibraryIndexingGuiMixin:
                 )
             else:
                 status = self.texts.get("build_dialogue_index_failed", "Dialogue index failed")
-            self.library_page.lbl_status.setText(status)
+            attention = (not success and not stopped) or failed_count > 0
+            self.library_page.progress_status.set_status_text(status, tone="warn" if attention else "")
             # Per-video OCR failures used to finish "successfully" with only a status
             # line — packaged installs missing RapidOCR config.yaml looked like no UI reaction.
             if (not stopped) and failed_count > 0:
@@ -779,7 +780,15 @@ class LibraryIndexingGuiMixin:
                 )
         else:
             status_text = self.texts["index_failed"]
-        self.library_page.lbl_status.setText(status_text)
+        needs_attention = (not success) or bool(issue_count) or selection_matched_none
+        if success or stopped:
+            needs_attention = needs_attention or bool(leftover)
+        if success and not stopped and not has_search_assets:
+            needs_attention = True
+        self.library_page.progress_status.set_status_text(
+            status_text,
+            tone="warn" if needs_attention else "",
+        )
         self.refresh_fix_missing_vectors_button()
         self._refresh_search_session_hint()
         if hasattr(self, "_refresh_understanding_ui"):

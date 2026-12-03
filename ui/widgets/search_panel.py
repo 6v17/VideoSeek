@@ -73,6 +73,32 @@ class SearchPanel(VSCard, SearchPanelBuildMixin):
         self._sync_card_height()
         self._apply_filter_summary_visibility()
 
+    def apply_query_action_icons(self, is_dark: bool) -> None:
+        from ui.widgets.search_action_icons import search_icon, trash_icon
+        from ui.widgets.styles import theme_color_map
+
+        colors = theme_color_map(bool(is_dark))
+        self._query_icon_colors = colors
+        size = QSize(16, 16)
+        self.btn_search.setIcon(search_icon(color=colors["INVERSE_TEXT"], disabled=colors["MUTED"]))
+        self.btn_search.setIconSize(size)
+        self.btn_clear.setIcon(trash_icon(color=colors["HEADLINE"], disabled=colors["MUTED"]))
+        self.btn_clear.setIconSize(size)
+        self._sync_filter_icon()
+
+    def _sync_filter_icon(self, *_args) -> None:
+        colors = getattr(self, "_query_icon_colors", None)
+        if not colors:
+            return
+        from ui.widgets.search_action_icons import chevron_icon
+
+        opened = bool(self.btn_filters.isChecked())
+        color = colors["ACCENT"] if opened else colors["HEADLINE"]
+        self.btn_filters.setIcon(
+            chevron_icon(up=opened, color=color, disabled=colors["MUTED"])
+        )
+        self.btn_filters.setIconSize(QSize(16, 16))
+
     def set_score_thresholds(self, **scores: float) -> None:
         for kind, score in scores.items():
             if kind not in self._score_values:

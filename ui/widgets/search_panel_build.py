@@ -1,14 +1,15 @@
 """Build the search card: query boxes, mode controls, and the filter row."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
     QSizePolicy,
     QStackedWidget,
-    QTabWidget,
     QTextEdit,
     QToolButton,
     QVBoxLayout,
@@ -16,6 +17,78 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.button_roles import set_button_role
+
+
+class SearchModeSegment(QFrame):
+    """One track for the query modes. The selected piece is a segment, not its own button."""
+
+    currentChanged = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("SearchModeSegment")
+        self.setFixedHeight(32)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(2, 2, 2, 2)
+        row.setSpacing(0)
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        self._buttons: list[QPushButton] = []
+        self._index = -1
+        self._group.idClicked.connect(self._select)
+
+    def add_mode(self, text: str = "") -> None:
+        button = QPushButton(text, self)
+        set_button_role(button, "GhostButton", chrome="modeSegment")
+        button.setCheckable(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setFixedHeight(26)
+        index = len(self._buttons)
+        self._buttons.append(button)
+        self._group.addButton(button, index)
+        self.layout().addWidget(button)
+
+    def count(self) -> int:
+        return len(self._buttons)
+
+    def currentIndex(self) -> int:
+        return self._index if self._index >= 0 else 0
+
+    def setCurrentIndex(self, index: int) -> None:
+        self._select(int(index))
+
+    def setTabText(self, index: int, text: str) -> None:
+        button = self._button_at(index)
+        if button is not None:
+            button.setText(str(text or ""))
+
+    def tabText(self, index: int) -> str:
+        button = self._button_at(index)
+        return button.text() if button is not None else ""
+
+    def setTabToolTip(self, index: int, tip: str) -> None:
+        button = self._button_at(index)
+        if button is not None:
+            button.setToolTip(str(tip or ""))
+
+    def tabBar(self):
+        return None
+
+    def _button_at(self, index: int) -> QPushButton | None:
+        if 0 <= int(index) < len(self._buttons):
+            return self._buttons[int(index)]
+        return None
+
+    def _select(self, index: int) -> None:
+        button = self._button_at(index)
+        if button is None or index == self._index:
+            return
+        self._index = int(index)
+        if not button.isChecked():
+            button.setChecked(True)
+        self.currentChanged.emit(self._index)
 from ui.widgets.layout import COMPONENT_SIZES, compute_search_panel_width
 from ui.widgets.search_compose_form import SearchComposeFormWidget
 from ui.widgets.search_presets_bar import SearchPresetsBar
@@ -199,21 +272,9 @@ class SearchPanelBuildMixin:
         ):
             self.query_stack.addWidget(editor)
 
-        self.search_query_tabs = QTabWidget()
-        self.search_query_tabs.setObjectName("SearchQueryTabs")
-        self.search_query_tabs.setProperty("barOnly", True)
-        self.search_query_tabs.setDocumentMode(True)
-        self.search_query_tabs.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        tab_bar = self.search_query_tabs.tabBar()
-        tab_bar.setUsesScrollButtons(False)
-        tab_bar.setExpanding(False)
-        tab_bar.setDrawBase(False)
-        tab_bar.setFixedHeight(32)
+        self.search_query_tabs = SearchModeSegment()
         for _name in ("image", "text", "compose", "gallery", "dialogue", "tags"):
-            placeholder = QWidget()
-            placeholder.setMaximumHeight(0)
-            self.search_query_tabs.addTab(placeholder, "")
-        self.search_query_tabs.setFixedHeight(32)
+            self.search_query_tabs.add_mode("")
         self.search_query_tabs.currentChanged.connect(self.query_stack.setCurrentIndex)
         # Text is the landing tab. Image search stays one click away.
         self.search_query_tabs.setCurrentIndex(1)
@@ -348,10 +409,11 @@ class SearchPanelBuildMixin:
         self.btn_clear = QPushButton()
         set_button_role(self.btn_clear, "GhostButton")
         self.btn_clear.setFixedHeight(32)
-        self.btn_filters = QPushButton("高级参数")
+        self.btn_filters = QPushButton("高级")
         set_button_role(self.btn_filters, "GhostButton", chrome="filterToggle")
         self.btn_filters.setCheckable(True)
         self.btn_filters.setChecked(False)
+        self.btn_filters.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.btn_filters.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_filters.setFixedHeight(32)
         self.btn_filters.setToolTip("搜索范围、跳过时段、搜索模式，以及当前搜索的最低相关度")
@@ -364,6 +426,7 @@ class SearchPanelBuildMixin:
         options_row_layout.addStretch(1)
         self.filters_panel.hide()
         self.btn_filters.toggled.connect(self._on_filters_toggled)
+        self.btn_filters.toggled.connect(self._sync_filter_icon)
 
         tab_row = QHBoxLayout()
         tab_row.setContentsMargins(0, 0, 0, 0)

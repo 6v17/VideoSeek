@@ -15,6 +15,9 @@ class ThemeLanguageGuiMixin:
         self.theme_manager.apply(self.is_dark_mode)
         self.update()
         self._refresh_sidebar_icon_buttons()
+        panel = getattr(getattr(self, "search_page", None), "search_panel", None)
+        if panel is not None and hasattr(panel, "apply_query_action_icons"):
+            panel.apply_query_action_icons(bool(self.is_dark_mode))
         timeline = getattr(getattr(self, "understanding_page", None), "chunk_timeline", None)
         if timeline is not None:
             timeline.update()

@@ -1121,8 +1121,9 @@ class LibraryGuiMixin:
         )
 
     def _handle_library_register_error(self, message):
-        self.library_page.lbl_status.setText(
-            self.texts.get("library_load_failed", "Failed")
+        self.library_page.progress_status.set_status_text(
+            self.texts.get("library_load_failed", "Failed"),
+            tone="warn",
         )
 
     def _finish_library_register(self, success, payload):
@@ -1256,10 +1257,10 @@ class LibraryGuiMixin:
                     self.library_page.lbl_status.setText(self.texts.get("index_already_running", ""))
             elif result.get("reason") == "overlap":
                 message = self.texts["library_overlap"].format(path=result.get("conflict_path", ""))
-                self.library_page.lbl_status.setText(message)
+                self.library_page.progress_status.set_status_text(message, tone="warn")
                 self.show_info_dialog(self.texts["warning_title"], message, kind="warning")
             else:
-                self.library_page.lbl_status.setText(self.texts["library_exists"])
+                self.library_page.progress_status.set_status_text(self.texts["library_exists"], tone="warn")
                 self.show_info_dialog(self.texts["warning_title"], self.texts["library_exists"], kind="warning")
         except Exception as exc:
             self.show_error_dialog(self.texts["library_add_failed"], exc)
@@ -1397,8 +1398,9 @@ class LibraryGuiMixin:
                         note_swallowed(exc, "ui/windows/gui_library.py:974")
                         pass
             else:
-                self.library_page.lbl_status.setText(
-                    self.texts.get("remove_selected_videos_failed", "Failed to remove selected videos")
+                self.library_page.progress_status.set_status_text(
+                    self.texts.get("remove_selected_videos_failed", "Failed to remove selected videos"),
+                    tone="warn",
                 )
         finally:
             self._remove_selected_videos_running = False
@@ -1561,7 +1563,10 @@ class LibraryGuiMixin:
                 self.library_page.lbl_status.setText(status_text)
                 self.show_info_dialog(self.texts["success_title"], status_text, kind="success")
             else:
-                self.library_page.lbl_status.setText(self.texts["library_remove_failed"])
+                self.library_page.progress_status.set_status_text(
+                    self.texts["library_remove_failed"],
+                    tone="warn",
+                )
         finally:
             self._remove_library_running = False
             self._remove_library_mode = ""

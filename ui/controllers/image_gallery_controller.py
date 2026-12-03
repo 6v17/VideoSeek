@@ -73,7 +73,7 @@ class ImageGalleryController(QObject):
     def is_busy(self) -> bool:
         return self._is_running(self._sync_worker) or self._is_running(self._search_worker)
 
-    def refresh(self, *, status_text: str | None = None) -> None:
+    def refresh(self, *, status_text: str | None = None, tone: str | None = None) -> None:
         texts = self.parent_window.texts
         page = self.page
         try:
@@ -81,19 +81,25 @@ class ImageGalleryController(QObject):
         except Exception as exc:
             logger.warning("Image gallery status unavailable: %s", exc)
             page.show_libraries([], [])
-            page.set_status(texts.get("gallery_profile_unavailable", ""))
+            page.set_status(texts.get("gallery_profile_unavailable", ""), tone="warn")
             return
         page.show_libraries(
             self._library_entries(status, texts),
             [str(folder.get("path") or "") for folder in (status.get("folders") or []) if str(folder.get("path") or "")],
         )
+        failed_count = int(status.get("failed") or 0)
+        stale = bool(status.get("stale"))
         summary = texts.get("gallery_summary", "").format(
             indexed=int(status.get("indexed") or 0),
-            failed=int(status.get("failed") or 0),
+            failed=failed_count,
         )
-        if status.get("stale"):
+        if stale:
             summary = f"{summary} {texts.get('gallery_stale', '')}".strip()
-        page.set_status(status_text if status_text is not None else summary)
+        if status_text is None:
+            status_text = summary
+            if tone is None:
+                tone = "warn" if failed_count or stale else ""
+        page.set_status(status_text, tone=tone or "")
 
     def _result_grid(self):
         page = getattr(self.parent_window, "search_page", None)
@@ -124,9 +130,9 @@ class ImageGalleryController(QObject):
         except ValueError as exc:
             code = str(exc)
             if code == "folder_exists":
-                self.page.set_status(texts.get("gallery_folder_exists", ""))
+                self.page.set_status(texts.get("gallery_folder_exists", ""), tone="warn")
             else:
-                self.page.set_status(texts.get("gallery_folder_invalid", ""))
+                self.page.set_status(texts.get("gallery_folder_invalid", ""), tone="warn")
             return
         except Exception as exc:
             self.parent_window.show_error_dialog(texts.get("gallery_folder_invalid", ""), exc)
@@ -140,7 +146,7 @@ class ImageGalleryController(QObject):
         texts = self.parent_window.texts
         folders = self.page.selected_folders()
         if not folders:
-            self.page.set_status(texts.get("gallery_no_folder_selected", ""))
+            self.page.set_status(texts.get("gallery_no_folder_selected", ""), tone="warn")
             return
         if len(folders) == 1:
             message = texts.get("gallery_remove_confirm", "")
@@ -173,7 +179,7 @@ class ImageGalleryController(QObject):
             return
         folders = self.page.selected_folders()
         if not folders:
-            self.page.set_status(texts.get("gallery_refresh_need_selection", ""))
+            self.page.set_status(texts.get("gallery_refresh_need_selection", ""), tone="warn")
             return
         self.start_sync(embed=False, folders=folders)
 
@@ -351,13 +357,14 @@ class ImageGalleryController(QObject):
             done = texts.get(template, "").format(count=int(summary.get("found") or 0))
             self.refresh(status_text=done)
             return
+        failed = int(summary.get("failed") or 0)
         template = "gallery_sync_stopped" if summary.get("stopped") else "gallery_sync_done"
         done = texts.get(template, "").format(
             embedded=int(summary.get("embedded") or 0),
             deleted=int(summary.get("deleted") or 0),
-            failed=int(summary.get("failed") or 0),
+            failed=failed,
         )
-        self.refresh(status_text=done)
+        self.refresh(status_text=done, tone="warn" if failed else "")
 
     def _on_hits(self, generation: int, hits) -> None:
         if generation != self._search_generation:

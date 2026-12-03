@@ -56,20 +56,49 @@ class VSCard(QFrame):
         return self._layout
 
 
+_IDLE_STATUS = frozenset({"就绪", "Ready"})
+
+
 class _CollapsingStatusLabel(QLabel):
-    """Status chip that disappears when the text is blank, so an empty blue bar does not remain."""
+    """Status line that disappears when the text is blank."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._hold_tone = False
 
     def setText(self, text) -> None:  # noqa: N802
         value = "" if text is None else str(text)
+        if self.objectName() == "LibraryStatusLine" and value.strip() in _IDLE_STATUS:
+            value = ""
+        if not self._hold_tone and str(self.property("tone") or ""):
+            self.setProperty("tone", "")
+            from ui.widgets.styles import repolish_widget
+
+            repolish_widget(self)
         super().setText(value)
         self.setVisible(bool(value.strip()))
+
+    def show_line(self, text, tone: str = "") -> None:
+        """Show ``text``. ``tone="warn"`` colors the words; the row stays unfilled."""
+        next_tone = str(tone or "")
+        self._hold_tone = True
+        try:
+            if str(self.property("tone") or "") != next_tone:
+                self.setProperty("tone", next_tone)
+                from ui.widgets.styles import repolish_widget
+
+                repolish_widget(self)
+            self.setText(text)
+        finally:
+            self._hold_tone = False
 
 
 class VSProgressStatusRow(QWidget):
     """Horizontal progress bar + status label (library indexing, link build, etc.)."""
 
-    def __init__(self, parent=None, *, progress_text_visible: bool = True):
+    def __init__(self, parent=None, *, progress_text_visible: bool = True, line: bool = False):
         super().__init__(parent)
+        self._line = bool(line)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(12)
@@ -81,8 +110,9 @@ class VSProgressStatusRow(QWidget):
         self.progress_bar.setMinimumWidth(COMPONENT_SIZES["progress_bar_min_width"])
 
         self.status_label = _CollapsingStatusLabel()
-        self.status_label.setObjectName("StatusLabel")
+        self.status_label.setObjectName("LibraryStatusLine" if self._line else "StatusLabel")
         self.status_label.setWordWrap(True)
+        self.status_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.status_label.setText("")
 
         row.addWidget(self.progress_bar, 1)
@@ -98,7 +128,10 @@ class VSProgressStatusRow(QWidget):
     def set_progress_value(self, value: int) -> None:
         self.progress_bar.setValue(value)
 
-    def set_status_text(self, text: str) -> None:
+    def set_status_text(self, text: str, *, tone: str = "") -> None:
+        if self._line:
+            self.status_label.show_line(text, tone)
+            return
         self.status_label.setText(text)
 
 

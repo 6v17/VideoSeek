@@ -323,6 +323,21 @@ QCheckBox:disabled {
     line-height: 1.35em;
     min-height: 18px;
 }
+/* Library / gallery footer: one caption line. Warn is a text color, not a strip. */
+#LibraryStatusLine {
+    color: __MUTED__;
+    font-size: __FS_XS__;
+    font-weight: 600;
+    background: transparent;
+    border: none;
+    padding: 0;
+    min-height: 0;
+}
+#LibraryStatusLine[tone="warn"] {
+    color: __WARN__;
+    background: transparent;
+    border: none;
+}
 #AccentGhostButton[chrome="statusReturn"] {
     color: __ACCENT__;
     background: __ACCENT_SOFT__;
@@ -1612,10 +1627,32 @@ QSpinBox[settingField="true"]::up-button, QDoubleSpinBox[settingField="true"]::u
     border: none;
 }
 #LibraryModeSegment,
-#UnderstandingDialogueMode {
+#UnderstandingDialogueMode,
+#SearchModeSegment {
     background: __FIELD__;
     border: 1px solid __LINE__;
     border-radius: __RADIUS_MD__;
+}
+#SearchModeSegment #GhostButton[chrome="modeSegment"] {
+    background: transparent;
+    border: none;
+    border-radius: __RADIUS_SM__;
+    color: __MUTED__;
+    font-size: __FS_SM__;
+    font-weight: 600;
+    min-height: 26px;
+    padding: 0 __SPACE_3__;
+}
+#SearchModeSegment #GhostButton[chrome="modeSegment"]:hover:!checked {
+    background: __BUTTON_SOFT_HOVER__;
+    color: __HEADLINE__;
+    border: none;
+}
+#SearchModeSegment #GhostButton[chrome="modeSegment"]:checked {
+    background: __ACCENT_SOFT__;
+    color: __ACCENT__;
+    border: none;
+    font-weight: 700;
 }
 #GhostButton[chrome="modeSegment"] {
     background: transparent;

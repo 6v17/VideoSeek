@@ -156,7 +156,7 @@ class LibraryPage(QWidget):
         visual_layout.addWidget(self.table_card, 1)
         page_body.addWidget(self.visual_tab, 1)
 
-        self.progress_status = VSProgressStatusRow()
+        self.progress_status = VSProgressStatusRow(line=True)
         self.progress_bar = self.progress_status.progress_bar
         self.lbl_status = self.progress_status.status_label
         self.progress_host = QWidget()

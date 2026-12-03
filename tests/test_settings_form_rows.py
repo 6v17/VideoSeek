@@ -30,8 +30,13 @@ class SettingsFormRowTests(unittest.TestCase):
     def test_boolean_settings_are_switches_on_a_shared_edge(self):
         page = SettingsPage()
         page.configure_form_labels(get_texts("zh"))
-        page.resize(1400, 720)
+        page.resize(980, 720)
         page.show()
+        self.app.processEvents()
+        narrow = page.settings_columns
+        self.assertTrue(narrow.right_column.isVisible())
+        self.assertLessEqual(abs(narrow.left_column.width() - narrow.right_column.width()), 1)
+        page.resize(1400, 720)
         self.app.processEvents()
         switches = (
             page.input_lance_ann_enabled,

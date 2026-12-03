@@ -357,6 +357,31 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         for widget in (page, library, dialogue, gallery):
             widget.hide()
 
+    def test_query_actions_use_a_short_label_and_an_icon(self):
+        from src.app.i18n import get_texts
+
+        page = SearchPage()
+        texts = get_texts("zh")
+        page.btn_search.setText(texts["search"])
+        page.btn_clear.setText(texts["clear"])
+        page.btn_filters.setText(texts["search_filters_toggle"])
+        page.search_panel.apply_query_action_icons(True)
+        self.assertEqual(page.btn_search.text(), "搜索")
+        self.assertEqual(page.btn_clear.text(), "清空")
+        self.assertEqual(page.btn_filters.text(), "高级")
+        self.assertFalse(page.btn_search.icon().isNull())
+        self.assertFalse(page.btn_clear.icon().isNull())
+        self.assertFalse(page.btn_filters.icon().isNull())
+        self.assertEqual(page.btn_filters.layoutDirection(), Qt.LayoutDirection.RightToLeft)
+        closed = page.btn_filters.icon().pixmap(16, 16).toImage()
+        page.btn_filters.setChecked(True)
+        opened = page.btn_filters.icon().pixmap(16, 16).toImage()
+        self.assertNotEqual(closed, opened)
+        self.assertEqual(get_texts("en")["search"], "Search")
+        self.assertEqual(get_texts("en")["clear"], "Clear")
+        self.assertEqual(get_texts("en")["search_filters_toggle"], "Advanced")
+        page.hide()
+
     def test_nav_rules_keep_clone_with_understanding(self):
         bar = NavigationSidebar()
         clone = bar.register_nav_page("clone", "克隆", insert_after="understanding")
