@@ -75,6 +75,77 @@ class RoundedFrameTests(unittest.TestCase):
         style.polish(button)
         self.assertTrue(button.isFlat())
 
+    def test_combo_popup_selection_is_a_soft_row(self):
+        from PySide6.QtWidgets import QComboBox
+
+        from ui.widgets.rounded_windows import _ComboPopupDelegate
+
+        key = QStyleFactory.keys()[0] if QStyleFactory.keys() else "Fusion"
+        style = RoundedFrameStyle(key)
+        box = QComboBox()
+        box.addItems(["按帧", "按片段", "自动"])
+        box.resize(220, 32)
+        self.app.setProperty("videoseek_is_dark", True)
+        style.polish(box)
+        self.assertIsInstance(box.view().itemDelegate(), _ComboPopupDelegate)
+        previous = self.app.styleSheet()
+        try:
+            self.app.setStyleSheet(DARK_STYLE)
+            box.show()
+            box.showPopup()
+            self.app.processEvents()
+            image = box.view().grab().toImage()
+            self.assertGreater(image.width(), 40)
+            self.assertGreater(image.height(), 40)
+            color = image.pixelColor(image.width() // 2, 16)
+            accent = QColor("#60a5fa")
+            distance = abs(color.red() - accent.red()) + abs(color.green() - accent.green()) + abs(color.blue() - accent.blue())
+            self.assertGreater(distance, 80, color.name())
+        finally:
+            box.hidePopup()
+            box.hide()
+            box.deleteLater()
+            self.app.setStyleSheet(previous)
+
+    def test_combo_corner_blends_instead_of_a_black_stair(self):
+        from PySide6.QtWidgets import QComboBox
+
+        from ui.widgets.rounded_windows import RoundedFrameStyle
+        from ui.widgets.styles import LIGHT_STYLE
+
+        key = QStyleFactory.keys()[0] if QStyleFactory.keys() else "Fusion"
+        style = RoundedFrameStyle(key)
+        host = QWidget()
+        host.setObjectName("ContentArea")
+        host.resize(220, 80)
+        host.setAutoFillBackground(True)
+        palette = host.palette()
+        palette.setColor(QPalette.ColorRole.Window, QColor("#ff00ff"))
+        host.setPalette(palette)
+        box = QComboBox(host)
+        box.addItems(["全部视频", "片段检索"])
+        box.setFixedSize(160, 34)
+        box.move(24, 20)
+        previous = self.app.styleSheet()
+        try:
+            self.app.setStyleSheet(LIGHT_STYLE)
+            style.polish(box)
+            host.show()
+            self.app.processEvents()
+            self.assertTrue(box.mask().isEmpty())
+            image = host.grab().toImage()
+            corner = image.pixelColor(24, 20)
+            field = image.pixelColor(24 + 40, 20 + 16)
+            # Square face: the corner is painted, not a transparent curve or a black stair.
+            self.assertEqual(corner.alpha(), 255, corner.name())
+            self.assertGreater(int(corner.red()) + int(corner.green()) + int(corner.blue()), 80, corner.name())
+            self.assertGreater(field.green(), 180, field.name())
+            self.assertLess(abs(int(field.red()) - int(field.blue())), 40, field.name())
+        finally:
+            host.hide()
+            host.deleteLater()
+            self.app.setStyleSheet(previous)
+
     def test_rounded_region_excludes_the_corner_pixel(self):
         region = rounded_region(QRect(0, 0, 80, 40), 8)
         self.assertFalse(region.contains(QPoint(0, 0)))

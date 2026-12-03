@@ -382,6 +382,45 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         self.assertEqual(get_texts("en")["search_filters_toggle"], "Advanced")
         page.hide()
 
+    def test_filter_dropdowns_fit_their_label(self):
+        from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
+
+        from ui.widgets.styles import LIGHT_STYLE
+
+        page = SearchPage()
+        page.search_mode.addItem("片段检索", "chunk")
+        page.search_mode.addItem("帧级检索", "frame")
+        page.search_mode.setCurrentIndex(0)
+        page.text_search_enhance.addItem("关闭", False)
+        page.text_search_enhance.addItem("开启", True)
+        page.search_scope_select.set_display_text("全部视频")
+        page.btn_skip_edges.set_display_text("不过滤")
+        previous = self.app.styleSheet()
+        self.app.setStyleSheet(LIGHT_STYLE)
+        self.app.processEvents()
+        try:
+            page.search_panel.relayout_inline_fields()
+            self.app.processEvents()
+            for combo, text in (
+                (page.search_mode, "片段检索"),
+                (page.text_search_enhance, "关闭"),
+                (page.search_scope_select, "全部视频"),
+                (page.btn_skip_edges, "不过滤"),
+            ):
+                option = QStyleOptionComboBox()
+                combo.initStyleOption(option)
+                field = combo.style().subControlRect(
+                    QStyle.ComplexControl.CC_ComboBox,
+                    option,
+                    QStyle.SubControl.SC_ComboBoxEditField,
+                    combo,
+                )
+                needed = combo.fontMetrics().horizontalAdvance(text)
+                self.assertGreaterEqual(field.width() - 12, needed, f"{text} in {field.width()}px")
+        finally:
+            page.hide()
+            self.app.setStyleSheet(previous)
+
     def test_nav_rules_keep_clone_with_understanding(self):
         bar = NavigationSidebar()
         clone = bar.register_nav_page("clone", "克隆", insert_after="understanding")

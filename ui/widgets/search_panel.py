@@ -309,12 +309,12 @@ class SearchPanel(VSCard, SearchPanelBuildMixin):
 
         field_gap = int(getattr(self, "_field_gap", 4))
         group_gap = int(getattr(self, "_group_gap", 8))
-        scope_w = self._fit_combo_width(self.search_scope_select, floor=56, cap=120)
-        skip_w = self._fit_combo_width(getattr(self, "btn_skip_edges", None), floor=56, cap=120)
-        mode_w = self._fit_combo_width(self.search_mode, floor=56, cap=120)
-        image_mode_w = self._fit_combo_width(self.image_search_mode, floor=56, cap=120)
-        dialogue_mode_w = self._fit_combo_width(self.dialogue_search_mode, floor=56, cap=120)
-        enhance_w = self._fit_combo_width(self.text_search_enhance, floor=48, cap=84)
+        scope_w = self._fit_combo_width(self.search_scope_select, floor=72, cap=180)
+        skip_w = self._fit_combo_width(getattr(self, "btn_skip_edges", None), floor=72, cap=160)
+        mode_w = self._fit_combo_width(self.search_mode, floor=72, cap=180)
+        image_mode_w = self._fit_combo_width(self.image_search_mode, floor=72, cap=180)
+        dialogue_mode_w = self._fit_combo_width(self.dialogue_search_mode, floor=72, cap=180)
+        enhance_w = self._fit_combo_width(self.text_search_enhance, floor=64, cap=120)
 
         def _cluster_width(label, control_width) -> int:
             return int(label_widths.get(label, 0)) + field_gap + int(control_width)
@@ -378,8 +378,8 @@ class SearchPanel(VSCard, SearchPanelBuildMixin):
             longest = max(longest, int(fm.horizontalAdvance(combo.itemText(index))))
         if longest <= 0:
             longest = int(fm.horizontalAdvance(combo.currentText() or ""))
-        # Horizontal padding only. These combos have no drop-down arrow.
-        width = max(int(floor), min(int(cap), longest + 20))
+        # Left pad, the chevron, and the gap Qt keeps beside the arrow.
+        width = max(int(floor), min(int(cap), longest + 56))
         combo.setFixedWidth(width)
         return width
 

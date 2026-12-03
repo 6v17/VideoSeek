@@ -1198,6 +1198,32 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
     selection-background-color: __ACCENT__;
     selection-color: __INVERSE_TEXT__;
 }
+QComboBox {
+    min-height: __H_FIELD__;
+    padding: 0 6px 0 10px;
+    border-radius: 0;
+    color: __HEADLINE__;
+}
+QComboBox:hover {
+    border-color: __LINE_STRONG__;
+}
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    width: 16px;
+    border: none;
+    background: transparent;
+}
+QComboBox::down-arrow {
+    image: url("__CHEVRON_ICON__");
+    width: 12px;
+    height: 12px;
+}
+QComboBox::down-arrow:on {
+    image: url("__CHEVRON_ICON_UP__");
+    width: 12px;
+    height: 12px;
+}
 /* Text editors: never pair pale ACCENT_SOFT with system white HighlightedText. */
 QPlainTextEdit, QTextEdit {
     selection-background-color: __ACCENT__;
@@ -1219,19 +1245,9 @@ QTextEdit#SearchInput:focus, QPlainTextEdit#SearchInput:focus {
     background: __FIELD__;
     color: __HEADLINE__;
     border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
-    padding: __SPACE_1__ __SPACE_2__;
-    min-height: 22px;
-}
-#SearchModeSelect::drop-down {
-    width: 0px;
-    border: none;
-    background: transparent;
-}
-#SearchModeSelect::down-arrow {
-    image: none;
-    width: 0px;
-    height: 0px;
+    border-radius: 0;
+    padding: 0 6px 0 10px;
+    min-height: __H_FIELD__;
 }
 /* Understanding / service forms share the settings field height. Search-toolbar
    combos stay on the shorter #SearchModeSelect rule above. */
@@ -1239,6 +1255,9 @@ QTextEdit#SearchInput:focus, QPlainTextEdit#SearchInput:focus {
 QLineEdit#SearchInput[formField="true"] {
     min-height: __H_FIELD__;
     padding: 0 __SPACE_3__;
+}
+#SearchModeSelect[formField="true"] {
+    padding-right: 6px;
 }
 #SearchableIdCombo[formField="true"] #SearchableIdComboFace {
     min-height: __H_FIELD__;
@@ -1346,7 +1365,7 @@ QLineEdit#SearchInput[formField="true"] {
     background: __FIELD__;
     color: __HEADLINE__;
     border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
+    border-radius: 0;
     min-height: 28px;
 }
 #SearchableIdComboFace:hover {
@@ -1363,16 +1382,17 @@ QLineEdit#SearchInput[formField="true"] {
 #SearchableIdComboArrow {
     background: transparent;
     border: none;
-    color: __MUTED__;
-    font-size: __FS_XS__;
-    font-weight: 700;
-    min-width: 14px;
-    padding: 0 __SPACE_1__ 0 0;
+    image: url("__CHEVRON_ICON__");
+    min-width: 12px;
+    max-width: 12px;
+    min-height: 12px;
+    max-height: 12px;
+    padding: 0;
 }
 #SearchableIdComboPopup {
     background: __PANEL__;
     border: 1px solid __LINE__;
-    border-radius: __RADIUS_LG__;
+    border-radius: 0;
 }
 #SearchableIdComboFilter {
     background: __FIELD__;
@@ -1385,7 +1405,7 @@ QLineEdit#SearchInput[formField="true"] {
     background: __PANEL__;
     color: __HEADLINE__;
     border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
+    border-radius: 0;
     outline: 0;
 }
 #SearchableIdComboView::item {
@@ -1403,9 +1423,24 @@ QComboBox QAbstractItemView {
     background: __PANEL__;
     color: __HEADLINE__;
     border: 1px solid __LINE__;
+    border-radius: 0;
+    padding: __SPACE_1__;
+    outline: 0;
     selection-background-color: __ACCENT_SOFT__;
     selection-color: __HEADLINE__;
-    outline: 0;
+}
+QComboBox QAbstractItemView::item {
+    min-height: 28px;
+    padding: __SPACE_1__ __SPACE_3__;
+    border-radius: 0;
+}
+QComboBox QAbstractItemView::item:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    color: __HEADLINE__;
+}
+QComboBox QAbstractItemView::item:selected {
+    background: __ACCENT_SOFT__;
+    color: __HEADLINE__;
 }
 QLabel[settingLabel="true"] {
     color: __MUTED__;
@@ -1452,15 +1487,20 @@ QSpinBox[settingField="true"]:focus, QDoubleSpinBox[settingField="true"]:focus, 
     border-color: __ACCENT__;
     background: __PANEL__;
 }
+QComboBox[settingField="true"] {
+    padding-right: 6px;
+    border-radius: 0;
+}
 QComboBox[settingField="true"]::drop-down {
     border: none;
-    width: 24px;
+    width: 16px;
+    background: transparent;
 }
 QComboBox[settingField="true"] QAbstractItemView {
     background: __PANEL__;
     color: __HEADLINE__;
     border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
+    border-radius: 0;
     padding: __SPACE_1__;
     outline: 0;
     selection-background-color: __ACCENT_SOFT__;
@@ -1469,7 +1509,7 @@ QComboBox[settingField="true"] QAbstractItemView {
 QComboBox[settingField="true"] QAbstractItemView::item {
     min-height: 28px;
     padding: __SPACE_1__ __SPACE_2__;
-    border-radius: __RADIUS_SM__;
+    border-radius: 0;
 }
 QComboBox[settingField="true"] QAbstractItemView::item:hover {
     background: __BUTTON_SOFT_HOVER__;
@@ -2398,7 +2438,7 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     background: __PANEL__;
     color: __HEADLINE__;
     border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
+    border-radius: 0;
     padding: 0 __SPACE_2__;
     min-height: 28px;
     max-height: 28px;
@@ -3896,6 +3936,27 @@ def _replace_tokens(style: str, tokens: dict) -> str:
     return style
 
 
+def _chevron_qss_url(color: str, *, up: bool) -> str:
+    """Stroke chevron for combo arrows. Baked per theme color so QSS can tint it."""
+    import os
+    from pathlib import Path
+
+    folder = Path(os.environ.get("TEMP") or ".") / "videoseek-qss"
+    folder.mkdir(parents=True, exist_ok=True)
+    safe = "".join(ch for ch in str(color or "") if ch.isalnum()) or "muted"
+    name = f"chevron-{'up' if up else 'down'}-{safe}.svg"
+    path = folder / name
+    body = "M6.5 14.5 12 9 17.5 14.5" if up else "M6.5 9.5 12 15 17.5 9.5"
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        f'stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        f'<path d="{body}"/></svg>'
+    )
+    if not path.exists() or path.read_text(encoding="utf-8") != svg:
+        path.write_text(svg, encoding="utf-8")
+    return _qss_url(str(path))
+
+
 def build_style(colors, font_scale: float = 1.0):
     from src.infra.paths import get_resource_path
 
@@ -3909,6 +3970,9 @@ def build_style(colors, font_scale: float = 1.0):
     partial_icon = _qss_url(get_resource_path("resources/icons/check_partial.png"))
     style = style.replace("__CHECK_ICON__", check_icon)
     style = style.replace("__CHECK_PARTIAL_ICON__", partial_icon)
+    muted = str(colors.get("MUTED") or "#a3a3a3")
+    style = style.replace("__CHEVRON_ICON__", _chevron_qss_url(muted, up=False))
+    style = style.replace("__CHEVRON_ICON_UP__", _chevron_qss_url(muted, up=True))
     return style
 
 

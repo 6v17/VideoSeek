@@ -105,7 +105,7 @@ class SearchableIdCombo(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # Combo-like face: text left, chevron right (match QComboBox#SearchModeSelect).
+        # Same face as the other menus: text on the left, a stroke chevron on the right.
         self._face = QFrame(self)
         self._face.setObjectName("SearchableIdComboFace")
         self._face.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -123,7 +123,7 @@ class SearchableIdCombo(QWidget):
         self._text.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
-        self._arrow = QLabel("▾", self._face)
+        self._arrow = QLabel("", self._face)
         self._arrow.setObjectName("SearchableIdComboArrow")
         self._arrow.setAlignment(
             Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter
