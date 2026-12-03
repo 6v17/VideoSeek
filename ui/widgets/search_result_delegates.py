@@ -103,15 +103,37 @@ def paint_member_wash(painter: QPainter, rect: QRect, *, selected: bool, palette
 
 
 def group_badge_chip_rect(cell: QRect, badge: str, metrics) -> QRect:
-    """Count chip on the trailing edge, vertically centered with the filename."""
+    """Count chip on the thumbnail's top-right, inside the preview frame."""
     label = str(badge or "")
     text_w = metrics.horizontalAdvance(label)
-    chip_h = max(18, min(metrics.height() + 6, max(18, cell.height() - 8)))
+    margin = 6
+    inset = 4
+    box = cell.adjusted(margin, margin, -margin, -margin)
+    chip_h = 20
     chip_w = max(chip_h, text_w + 12)
-    chip_w = min(chip_w, max(chip_h, cell.width() - 24))
-    x = cell.right() - 8 - chip_w + 1
-    y = cell.top() + max(0, (cell.height() - chip_h) // 2)
+    chip_w = min(chip_w, max(chip_h, box.width() - inset * 2))
+    x = box.right() - inset - chip_w + 1
+    y = box.top() + inset
     return QRect(x, y, max(1, chip_w), max(1, chip_h))
+
+
+def paint_group_badge(painter: QPainter, chip: QRect, badge: str, metrics) -> None:
+    """Accent count pill. Drawn over the thumbnail so the filename keeps the full cell."""
+    colors = _theme_colors()
+    accent = QColor(str(colors.get("ACCENT") or "#0078d4"))
+    fill = QColor(str(colors.get("ACCENT_SOFT") or "#e8f3fc"))
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setPen(QPen(accent, 1))
+    painter.setBrush(fill)
+    painter.drawRoundedRect(chip, 4, 4)
+    painter.setPen(accent)
+    painter.drawText(
+        chip,
+        int(Qt.AlignmentFlag.AlignCenter),
+        metrics.elidedText(badge, Qt.TextElideMode.ElideRight, max(1, chip.width() - 8)),
+    )
+    painter.restore()
 
 
 class SearchResultPlainDelegate(QStyledItemDelegate):
@@ -140,6 +162,8 @@ class SearchResultPlainDelegate(QStyledItemDelegate):
 
 class SearchResultThumbDelegate(QStyledItemDelegate):
     """Paint preview frames; loading placeholder when no pixmap yet."""
+
+    group_toggle_requested = Signal(int)
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
         self.initStyleOption(option, index)
@@ -178,7 +202,28 @@ class SearchResultThumbDelegate(QStyledItemDelegate):
             text = str(index.data(Qt.ItemDataRole.DisplayRole) or "—")
             painter.setPen(QColor(str(colors.get("MUTED") or "#a3a3a3")))
             painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), text)
+        if isinstance(meta, dict) and meta.get("show_badge") and meta.get("badge"):
+            badge = str(meta.get("badge") or "")
+            chip = group_badge_chip_rect(option.rect, badge, option.fontMetrics)
+            paint_group_badge(painter, chip, badge, option.fontMetrics)
         painter.restore()
+
+    def editorEvent(self, event, model, option, index) -> bool:  # noqa: N802
+        del model
+        meta = index.data(GroupMetaRole) or {}
+        if not isinstance(meta, dict) or not meta.get("show_badge"):
+            return False
+        if event.type() not in {QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick}:
+            return False
+        if event.button() != Qt.MouseButton.LeftButton:
+            return False
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        chip = group_badge_chip_rect(option.rect, str(meta.get("badge") or ""), option.fontMetrics)
+        if not chip.contains(pos):
+            return False
+        if event.type() == QEvent.Type.MouseButtonRelease:
+            self.group_toggle_requested.emit(int(meta.get("group_id", -1)))
+        return True
 
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
         del index
@@ -188,16 +233,11 @@ class SearchResultThumbDelegate(QStyledItemDelegate):
 class SearchResultVideoDelegate(QStyledItemDelegate):
     """Plain text by default; rich HTML for dialogue/tag highlight rows."""
 
-    group_toggle_requested = Signal(int)
-
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
         meta = index.data(GroupMetaRole) or {}
         mark_row_hover(option, index)
         if isinstance(meta, dict) and meta.get("member"):
             self._paint_member_name(painter, option, index)
-            return
-        if isinstance(meta, dict) and meta.get("show_badge") and meta.get("badge"):
-            self._paint_grouped_name(painter, option, index, str(meta.get("badge") or ""))
             return
         html = index.data(VideoHtmlRole)
         if not html:
@@ -235,62 +275,6 @@ class SearchResultVideoDelegate(QStyledItemDelegate):
             option.fontMetrics.elidedText(name, Qt.TextElideMode.ElideMiddle, max(1, option.rect.width() - 20)),
         )
         painter.restore()
-
-    def _paint_grouped_name(self, painter: QPainter, option, index, badge: str) -> None:
-        self.initStyleOption(option, index)
-        mark_row_hover(option, index)
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        if selected:
-            painter.fillRect(option.rect, option.palette.highlight())
-        else:
-            paint_row_hover(painter, option, index)
-        name = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
-        metrics = option.fontMetrics
-        chip = group_badge_chip_rect(option.rect, badge, metrics)
-        name_left = option.rect.left() + 8
-        name_rect = QRect(name_left, option.rect.top(), max(1, chip.left() - 8 - name_left), option.rect.height())
-        painter.setPen(option.palette.highlightedText().color() if selected else option.palette.text().color())
-        painter.drawText(
-            name_rect,
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap),
-            name,
-        )
-        accent = option.palette.highlightedText().color() if selected else _accent_color()
-        fill = QColor(accent)
-        fill.setAlpha(36 if selected else 255)
-        if not selected:
-            soft = QColor(str(_theme_colors().get("ACCENT_SOFT") or "#e8f3fc"))
-            fill = soft
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(fill)
-        painter.drawRoundedRect(chip, 4, 4)
-        painter.setPen(accent)
-        painter.drawText(
-            chip,
-            int(Qt.AlignmentFlag.AlignCenter),
-            metrics.elidedText(badge, Qt.TextElideMode.ElideRight, max(1, chip.width() - 8)),
-        )
-        painter.restore()
-
-    def editorEvent(self, event, model, option, index) -> bool:  # noqa: N802
-        del model
-        meta = index.data(GroupMetaRole) or {}
-        if not isinstance(meta, dict) or not meta.get("show_badge"):
-            return False
-        if event.type() not in {QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick}:
-            return False
-        if event.button() != Qt.MouseButton.LeftButton:
-            return False
-        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-        badge = str(meta.get("badge") or "")
-        chip = group_badge_chip_rect(option.rect, badge, option.fontMetrics)
-        if not chip.contains(pos):
-            return False
-        if event.type() == QEvent.Type.MouseButtonRelease:
-            self.group_toggle_requested.emit(int(meta.get("group_id", -1)))
-        return True
 
 
 class SearchResultActionsDelegate(QStyledItemDelegate):

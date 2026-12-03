@@ -54,17 +54,18 @@ def _hits(n: int = 50):
 
 
 class SearchResultTableModelTests(unittest.TestCase):
-    def test_group_badge_sits_beside_the_centered_name(self):
+    def test_group_badge_sits_on_the_thumbnail_corner(self):
         from PySide6.QtGui import QFont, QFontMetrics
 
         from ui.widgets.search_result_delegates import group_badge_chip_rect
 
-        cell = QRect(0, 0, 280, 128)
-        chip = group_badge_chip_rect(cell, "2", QFontMetrics(QFont()))
-        self.assertGreater(chip.center().x(), cell.center().x())
-        self.assertLess(abs(chip.center().y() - cell.center().y()), 4)
-        self.assertGreaterEqual(chip.left(), cell.left() + 24)
-        self.assertLessEqual(chip.right(), cell.right() - 8)
+        cell = QRect(0, 0, 220, 128)
+        chip = group_badge_chip_rect(cell, "12", QFontMetrics(QFont()))
+        frame = cell.adjusted(6, 6, -6, -6)
+        self.assertGreater(chip.center().x(), frame.center().x())
+        self.assertLessEqual(chip.top(), frame.top() + 6)
+        self.assertGreaterEqual(chip.left(), frame.left())
+        self.assertLessEqual(chip.right(), frame.right() - 3)
     def test_preview_action_rows_follow_width(self):
         from ui.widgets.result_grid import preview_action_metrics
 

@@ -157,7 +157,7 @@ class ResultTable(QTableView):
         self.setItemDelegateForColumn(int(LocalSearchCol.PREVIEW), self._thumb_delegate)
         self.setItemDelegateForColumn(int(LocalSearchCol.VIDEO), self._video_delegate)
         self.setItemDelegateForColumn(int(LocalSearchCol.ACTIONS), self._actions_delegate)
-        self._video_delegate.group_toggle_requested.connect(self.group_toggle_requested)
+        self._thumb_delegate.group_toggle_requested.connect(self.group_toggle_requested)
         self._plain_delegate = SearchResultPlainDelegate(self)
         self.setItemDelegate(self._plain_delegate)
         self.setMouseTracking(True)
@@ -371,7 +371,7 @@ class ResultTable(QTableView):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
         index = self.indexAt(pos)
         hand = False
-        if index.isValid() and index.column() == int(LocalSearchCol.VIDEO):
+        if index.isValid() and index.column() == int(LocalSearchCol.PREVIEW):
             meta = index.data(GroupMetaRole) or {}
             if isinstance(meta, dict) and meta.get("show_badge") and meta.get("badge"):
                 chip = group_badge_chip_rect(self.visualRect(index), str(meta.get("badge") or ""), self.fontMetrics())
