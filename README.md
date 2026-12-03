@@ -42,7 +42,7 @@ By default, indexing stays on your machine (ONNX · Lance · FFmpeg) and **media
 
 1. Download from **[lv17.top](https://www.lv17.top/)** or [Releases](https://github.com/6v17/VideoSeek/releases)  
 2. On first launch, **import runtime assets** when prompted (models, FFmpeg; OCR pack if you need subtitles)  
-3. Sidebar **Local Library** → add a folder → select videos → **Sync selected**  
+3. Sidebar **Library** → add a folder → select videos → **Sync selected**  
 4. **Search** → query → preview → export  
 
 ## Quick start (from source)

@@ -119,16 +119,22 @@ class NavigationSidebar(QWidget):
         self.btn_page_gallery = self._build_nav_button("Gallery")
         self.btn_page_understanding = self._build_nav_button("Evidence")
         self.btn_page_settings = self._build_nav_button("Settings")
+        self._nav_rule_tasks = self._build_nav_rule()
+        self._nav_rule_settings = self._build_nav_rule()
         for page_id, button in (
             ("search", self.btn_page_search),
             ("library", self.btn_page_library),
             ("dialogue", self.btn_page_dialogue),
             ("gallery", self.btn_page_gallery),
-            ("understanding", self.btn_page_understanding),
-            ("settings", self.btn_page_settings),
         ):
             self._nav_buttons[page_id] = button
             self._nav_list_layout.addWidget(button)
+        self._nav_list_layout.addWidget(self._nav_rule_tasks)
+        self._nav_buttons["understanding"] = self.btn_page_understanding
+        self._nav_list_layout.addWidget(self.btn_page_understanding)
+        self._nav_list_layout.addWidget(self._nav_rule_settings)
+        self._nav_buttons["settings"] = self.btn_page_settings
+        self._nav_list_layout.addWidget(self.btn_page_settings)
         layout.addWidget(self._nav_list)
         self.runtime_hint = QLabel("")
         self.runtime_hint.setObjectName("StatusLabel")
@@ -259,6 +265,13 @@ class NavigationSidebar(QWidget):
             label = button.toolTip() or button.text() or " "
             action = menu.addAction(label)
             action.triggered.connect(lambda _checked=False, target=button: target.click())
+
+    def _build_nav_rule(self) -> QFrame:
+        rule = QFrame(self._nav_list)
+        rule.setObjectName("NavRule")
+        rule.setFrameShape(QFrame.Shape.HLine)
+        rule.setFrameShadow(QFrame.Shadow.Plain)
+        return rule
 
     def _build_nav_button(self, text, checked=False):
         button = QPushButton(text)

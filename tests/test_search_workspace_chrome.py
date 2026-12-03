@@ -357,6 +357,41 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         for widget in (page, library, dialogue, gallery):
             widget.hide()
 
+    def test_nav_rules_keep_clone_with_understanding(self):
+        bar = NavigationSidebar()
+        clone = bar.register_nav_page("clone", "克隆", insert_after="understanding")
+        names = []
+        layout = bar._nav_list_layout
+        for index in range(layout.count()):
+            widget = layout.itemAt(index).widget()
+            if widget is None:
+                continue
+            if widget is clone:
+                names.append("clone")
+                continue
+            if widget.objectName() == "NavRule":
+                names.append("rule")
+                continue
+            for page_id, button in bar._nav_buttons.items():
+                if button is widget:
+                    names.append(page_id)
+                    break
+        self.assertEqual(
+            names,
+            [
+                "search",
+                "library",
+                "dialogue",
+                "gallery",
+                "rule",
+                "understanding",
+                "clone",
+                "rule",
+                "settings",
+            ],
+        )
+        bar.hide()
+
     def test_sidebar_drops_hero_when_the_column_is_short(self):
         bar = NavigationSidebar()
         bar.resize(248, 900)

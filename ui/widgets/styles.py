@@ -16,6 +16,7 @@ QMenu {
     border: 1px solid __LINE__;
     border-radius: __RADIUS_LG__;
     padding: __SPACE_1__;
+    outline: none;
 }
 QMenu::item {
     padding: __SPACE_2__ __SPACE_5__ __SPACE_2__ __SPACE_3__;
@@ -542,9 +543,13 @@ QPlainTextEdit#UnderstandingOutput:focus {
 QPushButton {
     border-radius: __RADIUS_MD__;
     border: 1px solid __LINE__;
+    outline: none;
     padding: __SPACE_2__ __SPACE_3__;
     background: __BUTTON_SOFT__;
     color: __HEADLINE__;
+}
+QToolButton {
+    outline: none;
 }
 QPushButton:hover {
     background: __BUTTON_SOFT_HOVER__;
@@ -1172,6 +1177,7 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
     background: __FIELD__;
     border: 1px solid __LINE__;
     border-radius: __RADIUS_MD__;
+    outline: none;
     padding: __SPACE_2__ __SPACE_3__;
     color: __TEXT__;
     selection-background-color: __ACCENT__;
@@ -3544,6 +3550,7 @@ QToolTip {
     /* Width/wrapping handled by ui.widgets.tooltip_utils (QSS max-width clips CJK). */
     padding: __SPACE_2__ __SPACE_2__;
     border-radius: __RADIUS_MD__;
+    outline: none;
 }
 """
 
@@ -3670,6 +3677,14 @@ QScrollArea#PageScroll > QWidget > QWidget {
     padding: 0 14px;
     color: __ACCENT__;
 }
+#NavSidebar #NavRule {
+    color: __LINE__;
+    background: __LINE__;
+    border: none;
+    max-height: 1px;
+    min-height: 1px;
+    margin: __SPACE_1__ __SPACE_4__;
+}
 /* Settings rows: no divider. Short rows stay 56px; a second line of controls may grow. */
 #SettingsPage #SettingRowContainer {
     border: none;
@@ -3791,7 +3806,9 @@ _RADIUS_TOKENS = {
     "RADIUS_SM": "4px",
     "RADIUS_MD": "8px",
     "RADIUS_LG": "12px",
-    "RADIUS_PILL": "999px",
+    # Qt drops every radius on a box when 2 * r is taller or wider than that box,
+    # so 999px snapped pills, badges, and chips back to a square border.
+    "RADIUS_PILL": "10px",
 }
 _SPACE_TOKENS = {
     "SPACE_1": "4px",

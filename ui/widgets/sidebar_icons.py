@@ -112,6 +112,10 @@ _NAV_MARKS = {
         '<path d="m6.5 16 3.8-3.6 2.2 2 1.7-1.5 3.3 3.1"/>'
     ),
     "understanding": '<path d="M6 6h9.5A2.5 2.5 0 0 1 18 8.5V19H8.5A2.5 2.5 0 0 0 6 21z"/><path d="M6 6v15"/>',
+    "clone": (
+        '<rect x="8" y="9" width="12.4" height="10" rx="1.6"/>'
+        '<rect x="3.6" y="4.6" width="12.4" height="10" rx="1.6"/>'
+    ),
     "settings": (
         '<path d="M4 8h9M17 8h3M4 12h3M11 12h9M4 16h7M15 16h5"/>'
         '<circle cx="15" cy="8" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="13" cy="16" r="1.7"/>'

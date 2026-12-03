@@ -127,11 +127,19 @@ class PluginRegistryTests(unittest.TestCase):
     def test_get_texts_merges_overlay(self):
         from src.app.i18n import get_texts
 
-        get_registry().register_i18n({"nav_clone": "视频克隆"}, {"nav_clone": "Video Clone"})
+        get_registry().register_i18n(
+            {"nav_clone": "视频克隆", "plugin_marker": "插件"},
+            {"nav_clone": "Video Clone", "plugin_marker": "Plugin"},
+        )
         zh = get_texts("zh")
         en = get_texts("en")
-        self.assertEqual(zh.get("nav_clone"), "视频克隆")
-        self.assertEqual(en.get("nav_clone"), "Video Clone")
+        self.assertEqual(zh.get("plugin_marker"), "插件")
+        self.assertEqual(en.get("plugin_marker"), "Plugin")
+        self.assertEqual(zh.get("nav_clone"), "克隆")
+        self.assertEqual(en.get("nav_clone"), "Clone")
+        self.assertEqual(en.get("nav_library"), "Library")
+        self.assertEqual(en.get("nav_understanding"), "Understanding")
+        self.assertEqual(zh.get("nav_understanding"), "视频理解")
 
 
 if __name__ == "__main__":

@@ -46,11 +46,13 @@ if __name__ == "__main__":
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_DontCreateNativeWidgetSiblings, True)
     app = QApplication(sys.argv)
     from ui.dialogs.error_hook import install_uncaught_exception_hook
+    from ui.widgets.rounded_windows import install_rounded_frames
     from ui.widgets.tooltip_utils import install_wrapped_tooltips
 
     install_uncaught_exception_hook()
 
     install_wrapped_tooltips()
+    install_rounded_frames(app)
 
     if try_activate_existing_instance():
         logger.info("Another instance is running; activating existing window")

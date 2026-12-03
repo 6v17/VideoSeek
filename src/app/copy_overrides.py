@@ -1,5 +1,7 @@
 COPY_OVERRIDES = {
     "zh": {
+        # Runs after the clone plugin overlay, so the sidebar stays this short label.
+        "nav_clone": "克隆",
         "app_subtitle": "本地视频语义检索与片段预览",
         "hero_title": "用文字或截图，在素材库里找镜头",
         "hero_body": "建库、搜索、理解分区进行；索引与预览都在本机，数据不上云。",
@@ -37,6 +39,8 @@ COPY_OVERRIDES = {
         "generic_detail": "详细信息：{detail}",
     },
     "en": {
+        # Runs after the clone plugin overlay, so the sidebar stays this short label.
+        "nav_clone": "Clone",
         "app_subtitle": "Semantic search and clip preview for local libraries",
         "hero_title": "Find shots with text prompts or screenshots",
         "hero_body": "Libraries, search, and notes live in separate workspaces—indexed and previewed on your machine.",
