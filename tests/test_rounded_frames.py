@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QStyleFactory,
     QStyleHintReturnMask,
     QStyleOption,
-    QToolTip,
     QWidget,
 )
 
