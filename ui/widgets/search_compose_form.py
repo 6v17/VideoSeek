@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from src.services.query_text_service import prepare_text_query
 from src.services.search_preset_storage import resolve_preset_ref_paths
 from ui.widgets.layout import COMPONENT_SIZES
+from ui.widgets.rounded_windows import RoundedPopupFrame
 from ui.widgets.styles import repolish_widget
 
 
@@ -170,7 +171,9 @@ class SearchComposeFormWidget(QWidget):
             self.btn_open_images.setMinimumWidth(72)
             self.btn_open_images.clicked.connect(self._toggle_image_popup)
             root.addWidget(self.btn_open_images, 0)
-            self._image_popup = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+            self._image_popup = RoundedPopupFrame(
+                self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
+            )
             self._image_popup.setObjectName("ComposeImagePopup")
             self._image_popup.hide()
             popup_layout = QVBoxLayout(self._image_popup)

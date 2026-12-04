@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.button_roles import name_line_edit_clear_button, set_button_role
+from ui.widgets.rounded_windows import RoundedPopupFrame
 from ui.widgets.styles import repolish_widget
 
 
@@ -516,7 +517,7 @@ class TagSearchForm(QWidget):
             popup.hide()
             popup.deleteLater()
             self.suggest_popup = None
-        popup = QFrame(
+        popup = RoundedPopupFrame(
             host,
             Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
@@ -527,7 +528,7 @@ class TagSearchForm(QWidget):
         popup.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         popup.hide()
         layout = QVBoxLayout(popup)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(8, 8, 8, 8)
         self.suggest_list.setParent(popup)
         self.suggest_list.show()
         layout.addWidget(self.suggest_list)
@@ -545,11 +546,12 @@ class TagSearchForm(QWidget):
         list_h = rows * self._SUGGEST_ROW_PX + 4
         width = max(240, int(self.field.width()))
         origin = self.field.mapToGlobal(QPoint(0, self.field.height() + 2))
-        size_changed = popup.size() != QSize(width, list_h)
+        outer_h = list_h + 16
+        size_changed = popup.size() != QSize(width, outer_h)
         pos_changed = popup.pos() != origin
         if size_changed:
             self.suggest_list.setFixedHeight(list_h)
-            popup.setFixedSize(width, list_h)
+            popup.setFixedSize(width, outer_h)
         if pos_changed:
             popup.move(origin)
         if popup.isVisible():

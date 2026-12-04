@@ -1,37 +1,27 @@
-"""Keep rounded chrome from showing the square edge underneath.
+"""Keep combo fields from showing a square edge under the fill.
 
-Qt ignores a radius that is larger than the widget, and Windows still clips
-tooltips and frameless popups to a rectangle. The square edge then sits
-outside the curve as a leftover line.
+Frameless popups and tooltips stay rectangles. A rounded mask turns the
+corner into a stair.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette, QRegion
+from PySide6.QtCore import QRect, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette, QPen, QRegion
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QFrame,
     QProxyStyle,
     QPushButton,
     QStyle,
     QStyledItemDelegate,
     QStyleFactory,
-    QStyleHintReturnMask,
     QStyleOptionViewItem,
     QToolButton,
-    QWidget,
 )
 
-# Match RADIUS_MD / RADIUS_LG in ui.widgets.styles.
-_TOOLTIP_RADIUS = 8
-_POPUP_RADIUS = {
-    "SettingDetailPopup": 8,
-    "TagSuggestPopup": 8,
-    "ComposeImagePopup": 8,
-    "ImageQueryPreview": 8,
-}
-
+# Match RADIUS_MD in ui.widgets.styles.
 
 def rounded_region(rect: QRect, radius: int) -> QRegion:
     path = QPainterPath()
@@ -92,17 +82,14 @@ def _combo_colors() -> dict:
 
 
 class RoundedFrameStyle(QProxyStyle):
-    """Clip tooltips to the rounded border, and drop the native square button frame."""
+    """Drop the native square button frame. Leave tooltips as a plain rectangle."""
 
     def __init__(self, key: str):
         super().__init__(key)
 
     def styleHint(self, hint, option=None, widget=None, returnData=None):  # noqa: N802
-        if hint == QStyle.StyleHint.SH_ToolTip_Mask and isinstance(returnData, QStyleHintReturnMask):
-            rect = option.rect if option is not None else QRect()
-            if rect.width() >= _TOOLTIP_RADIUS * 2 and rect.height() >= _TOOLTIP_RADIUS * 2:
-                returnData.region = rounded_region(rect, _TOOLTIP_RADIUS)
-                return 1
+        if hint == QStyle.StyleHint.SH_ToolTip_Mask:
+            return 0
         return super().styleHint(hint, option, widget, returnData)
 
     def polish(self, widget):  # noqa: N802
@@ -137,39 +124,24 @@ class RoundedFrameStyle(QProxyStyle):
                 )
 
 
-def _clip_rounded(widget: QWidget, radius: int, *, translucent: bool) -> None:
-    """Drop the square pixels outside the curve. Windows keeps those as a hard edge."""
-    rect = widget.rect()
-    if rect.width() < radius * 2 or rect.height() < radius * 2:
-        return
-    key = f"{int(rect.width())}x{int(rect.height())}x{int(radius)}"
-    if widget.property("_vs_round_key") == key or widget.property("_vs_rounding"):
-        return
-    widget.setProperty("_vs_rounding", True)
-    try:
-        if translucent:
-            widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-            widget.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint, True)
-        widget.setMask(rounded_region(rect, radius))
-        widget.setProperty("_vs_round_key", key)
-    finally:
-        widget.setProperty("_vs_rounding", False)
+class RoundedPopupFrame(QFrame):
+    """Frameless popup filled as a rectangle. An integer mask cannot round a corner."""
 
+    def __init__(self, parent=None, flags=Qt.WindowType.Widget):
+        super().__init__(parent, flags)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint, True)
 
-class _RoundedPopupClip(QObject):
-    def eventFilter(self, watched, event):  # noqa: N802
-        if isinstance(watched, QWidget):
-            kind = event.type()
-            name = str(watched.objectName() or "")
-            if kind in (QEvent.Type.Show, QEvent.Type.Resize):
-                radius = _POPUP_RADIUS.get(name)
-                if radius and watched.isWindow():
-                    _clip_rounded(watched, radius, translucent=True)
-        return False
+    def paintEvent(self, event):  # noqa: N802
+        del event
+        colors = _combo_colors()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(QPen(QColor(colors["LINE"]), 1))
+        painter.setBrush(QColor(colors["PANEL"]))
+        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        painter.end()
 
 
 def install_rounded_frames(app: QApplication) -> None:
     app.setStyle(RoundedFrameStyle(_base_style_key()))
-    clip = _RoundedPopupClip(app)
-    app.installEventFilter(clip)
-    app._videoseek_rounded_clip = clip  # type: ignore[attr-defined]

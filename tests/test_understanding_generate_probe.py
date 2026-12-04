@@ -99,6 +99,38 @@ class UnderstandingGenerateProbeTests(unittest.TestCase):
         host.test_understanding_asr_connection.assert_called_once()
         host.test_understanding_vlm_connection.assert_not_called()
 
+    def test_service_nav_starts_level_with_the_form(self):
+        panel = UnderstandingServicesPanel()
+        layout = panel.nav.parentWidget().layout()
+        item = layout.itemAt(layout.indexOf(panel.nav))
+        self.assertEqual(item.alignment(), Qt.AlignmentFlag.AlignTop)
+        self.assertFalse(panel.vlm_form.hint_vlm_body.isVisible())
+        self.assertFalse(panel.llm_form.hint_llm_body.isVisible())
+        self.assertFalse(panel.asr_form.hint_asr_body.isVisible())
+        self.assertFalse(panel.vlm_form.hint_vlm_preset_summary.isVisible())
+        panel.deleteLater()
+
+    def test_dialogue_step_buttons_carry_icons(self):
+        from ui.widgets.understanding_action_icons import apply_understanding_dialogue_icons
+        from ui.widgets.understanding_page import UnderstandingEvidencePage
+
+        page = UnderstandingEvidencePage()
+        apply_understanding_dialogue_icons(page, is_dark=True)
+        for name in (
+            "btn_extract_asr",
+            "btn_reload_dialogue_from_library",
+            "btn_cluster_speakers",
+            "btn_rename_speakers",
+            "btn_reset_speakers",
+            "btn_delete_selected_dialogue",
+            "btn_export_dialogue_json",
+            "btn_dialogue_mode_ocr",
+            "btn_dialogue_mode_asr",
+        ):
+            button = getattr(page, name)
+            self.assertFalse(button.icon().isNull(), name)
+        page.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -149,7 +149,7 @@ class SettingDetailPopup(QFrame):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setPen(QPen(QColor(colors["LINE"]), 1))
         painter.setBrush(QColor(colors["PANEL"]))
-        painter.drawRoundedRect(self.rect().adjusted(1, 1, -2, -2), 8, 8)
+        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
         painter.end()
 
     def show_for_label(self, label, title, text):

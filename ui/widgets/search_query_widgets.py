@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.button_roles import set_button_role
+from ui.widgets.rounded_windows import RoundedPopupFrame
 from ui.widgets.styles import repolish_widget
 
 class _ElidedHint(QLabel):
@@ -259,7 +260,7 @@ class ImageQueryThumb(QFrame):
         if preview is not None:
             preview.hide()
             preview.deleteLater()
-        preview = QFrame(
+        preview = RoundedPopupFrame(
             host,
             Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
@@ -269,7 +270,7 @@ class ImageQueryThumb(QFrame):
         preview.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         layout = QVBoxLayout(preview)
-        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setContentsMargins(8, 8, 8, 8)
         label = QLabel(preview)
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(label)

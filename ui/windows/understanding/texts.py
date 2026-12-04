@@ -19,15 +19,19 @@ class UnderstandingTextsMixin:
             if getattr(self.understanding_page, "_include_motion_steps", False)
             else "understanding_page_desc"
         )
-        self.understanding_page.header.subtitle.setText(t.get(desc_key, ""))
-        self.understanding_page.header.subtitle.setVisible(bool(t.get(desc_key, "")))
+        self.understanding_page.header.title.setToolTip(t.get(desc_key, ""))
+        self.understanding_page.header.subtitle.clear()
+        self.understanding_page.header.subtitle.setVisible(False)
         self.understanding_page.workspace_title.setText(t["understanding_workspace_title"])
         if hasattr(self.understanding_page, "apply_wizard_texts"):
             self.understanding_page.apply_wizard_texts(t)
         if hasattr(self.understanding_page, "select_hint"):
-            self.understanding_page.select_hint.setText(
-                t.get("understanding_step_select_hint_motion", t.get("understanding_step_select_hint", ""))
+            select_tip = t.get(
+                "understanding_step_select_hint_motion",
+                t.get("understanding_step_select_hint", ""),
             )
+            self.understanding_page.select_hint.setText(select_tip)
+            self.understanding_page.workspace_title.setToolTip(select_tip)
         if hasattr(self.understanding_page, "generate_title"):
             self.understanding_page.generate_title.setText(
                 t.get("understanding_step_generate_title_motion", "3. Visual understanding")
@@ -37,17 +41,22 @@ class UnderstandingTextsMixin:
                 t.get("understanding_step_export_title_motion", "4. Edit plan")
             )
         if hasattr(self.understanding_page, "export_hint"):
-            self.understanding_page.export_hint.setText(
-                t.get("understanding_step_export_hint_motion", t.get("understanding_step_export_hint", ""))
+            export_tip = t.get(
+                "understanding_step_export_hint_motion",
+                t.get("understanding_step_export_hint", ""),
             )
+            self.understanding_page.export_hint.setText(export_tip)
+            if hasattr(self.understanding_page, "export_title"):
+                self.understanding_page.export_title.setToolTip(export_tip)
         if hasattr(self.understanding_page, "dialogue_title"):
             self.understanding_page.dialogue_title.setText(
                 t.get("understanding_step_dialogue_title_motion", "2. Extract lines")
             )
         if hasattr(self.understanding_page, "dialogue_hint"):
-            self.understanding_page.dialogue_hint.setText(
-                t.get("understanding_step_dialogue_hint", "")
-            )
+            dialogue_tip = t.get("understanding_step_dialogue_hint", "")
+            self.understanding_page.dialogue_hint.setText(dialogue_tip)
+            if hasattr(self.understanding_page, "dialogue_title"):
+                self.understanding_page.dialogue_title.setToolTip(dialogue_tip)
         if hasattr(self.understanding_page, "btn_open_subtitle_library"):
             self.understanding_page.btn_open_subtitle_library.setText(
                 t.get("understanding_step_dialogue_open", "Extract subtitles")
@@ -137,9 +146,10 @@ class UnderstandingTextsMixin:
                 t.get("understanding_recap_prompt_label", "Recap prompts")
             )
         if hasattr(self.understanding_page, "recap_prompt_hint"):
-            self.understanding_page.recap_prompt_hint.setText(
-                t.get("understanding_recap_prompt_hint", "")
-            )
+            recap_prompt_tip = t.get("understanding_recap_prompt_hint", "")
+            self.understanding_page.recap_prompt_hint.setText(recap_prompt_tip)
+            if hasattr(self.understanding_page, "recap_prompt_label"):
+                self.understanding_page.recap_prompt_label.setToolTip(recap_prompt_tip)
         if hasattr(self.understanding_page, "btn_reset_recap_prompt"):
             self.understanding_page.btn_reset_recap_prompt.setText(
                 t.get("understanding_recap_prompt_reset", "Restore")
@@ -167,9 +177,10 @@ class UnderstandingTextsMixin:
                 t.get("understanding_recap_review_title", "Recap review")
             )
         if hasattr(self.understanding_page, "recap_review_hint"):
-            self.understanding_page.recap_review_hint.setText(
-                t.get("understanding_recap_review_hint", "")
-            )
+            review_tip = t.get("understanding_recap_review_hint", "")
+            self.understanding_page.recap_review_hint.setText(review_tip)
+            if hasattr(self.understanding_page, "recap_review_title"):
+                self.understanding_page.recap_review_title.setToolTip(review_tip)
         stretch_tip = t.get("understanding_stretch_handle_tip", "Drag to resize height")
         for attr in (
             "_dialogue_table_stretch",
@@ -245,7 +256,10 @@ class UnderstandingTextsMixin:
         if hasattr(self.understanding_page, "mode_label"):
             self.understanding_page.mode_label.setText(t.get("understanding_mode_label", "Mode"))
         if hasattr(self.understanding_page, "mode_hint"):
-            self.understanding_page.mode_hint.setText(t.get("understanding_mode_hint", ""))
+            mode_tip = t.get("understanding_mode_hint", "")
+            self.understanding_page.mode_hint.setText(mode_tip)
+            if hasattr(self.understanding_page, "mode_label"):
+                self.understanding_page.mode_label.setToolTip(mode_tip)
         if hasattr(self.understanding_page, "input_understanding_mode"):
             current_mode = self.understanding_page.input_understanding_mode.currentData()
             self._populate_understanding_mode_options(current_mode or "tags")
@@ -256,9 +270,13 @@ class UnderstandingTextsMixin:
                 t.get("understanding_vlm_prompt_label", t.get("understanding_use_custom_prompts", "Vision prompts"))
             )
         if hasattr(self.understanding_page, "vlm_prompt_hint"):
-            self.understanding_page.vlm_prompt_hint.setText(
-                t.get("understanding_vlm_prompt_hint", t.get("understanding_custom_prompts_hint", ""))
+            prompt_tip = t.get(
+                "understanding_vlm_prompt_hint",
+                t.get("understanding_custom_prompts_hint", ""),
             )
+            self.understanding_page.vlm_prompt_hint.setText(prompt_tip)
+            if hasattr(self.understanding_page, "vlm_prompt_label"):
+                self.understanding_page.vlm_prompt_label.setToolTip(prompt_tip)
         if hasattr(self.understanding_page, "btn_reset_custom_prompts"):
             self.understanding_page.btn_reset_custom_prompts.setText(
                 t.get(
@@ -289,6 +307,7 @@ class UnderstandingTextsMixin:
         self.understanding_page.scope_label.setText(t["understanding_scope_label"])
         self.understanding_page.video_label.setText(t["understanding_video_label"])
         self.understanding_page.timeline_label.setText(t["understanding_timeline_label"])
+        self.understanding_page.timeline_label.setToolTip(t["understanding_timeline_hint"])
         self.understanding_page.timeline_hint.setText(t["understanding_timeline_hint"])
         self.understanding_page.chunk_preview_label.setText(
             t.get("understanding_chunk_preview_title", "This segment")
@@ -353,6 +372,12 @@ class UnderstandingTextsMixin:
         self.understanding_page.btn_stop.setText(t["stop"])
         if hasattr(self.understanding_page, "btn_stop_asr"):
             self.understanding_page.btn_stop_asr.setText(t["stop"])
+        from ui.widgets.understanding_action_icons import apply_understanding_dialogue_icons
+
+        apply_understanding_dialogue_icons(
+            self.understanding_page,
+            is_dark=bool(getattr(self, "is_dark_mode", True)),
+        )
         self._sync_understanding_mode_ui(
             reload_dialogue=self._is_current_page("understanding")
         )

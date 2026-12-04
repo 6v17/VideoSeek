@@ -159,12 +159,13 @@ class UnderstandingSettingsMixin:
                     )
                 )
             if hasattr(page, "generate_hint"):
-                page.generate_hint.setText(
-                    self.texts.get(
-                        "understanding_step_generate_hint_motion",
-                        "Run visual understanding before the edit plan when you can.",
-                    )
+                generate_tip = self.texts.get(
+                    "understanding_step_generate_hint_motion",
+                    "Run visual understanding before the edit plan when you can.",
                 )
+                page.generate_hint.setText(generate_tip)
+                if hasattr(page, "generate_title"):
+                    page.generate_title.setToolTip(generate_tip)
             if hasattr(page, "select_hint"):
                 page.select_hint.setText(
                     self.texts.get("understanding_step_select_hint_motion", page.select_hint.text())
@@ -188,9 +189,10 @@ class UnderstandingSettingsMixin:
                     self.texts.get("understanding_step_export_title_motion", "4. Edit plan")
                 )
             if hasattr(page, "export_hint"):
-                page.export_hint.setText(
-                    self.texts.get("understanding_step_export_hint_motion", "")
-                )
+                export_tip = self.texts.get("understanding_step_export_hint_motion", "")
+                page.export_hint.setText(export_tip)
+                if hasattr(page, "export_title"):
+                    page.export_title.setToolTip(export_tip)
         else:
             page.btn_generate_evidence.setText(
                 self.texts.get("understanding_generate_tags_button", "Generate tags")
@@ -209,12 +211,13 @@ class UnderstandingSettingsMixin:
                     )
                 )
             if hasattr(page, "generate_hint"):
-                page.generate_hint.setText(
-                    self.texts.get(
-                        "understanding_step_generate_hint_tags",
-                        "Tag each segment of the current video.",
-                    )
+                generate_tip = self.texts.get(
+                    "understanding_step_generate_hint_tags",
+                    "Tag each segment of the current video.",
                 )
+                page.generate_hint.setText(generate_tip)
+                if hasattr(page, "generate_title"):
+                    page.generate_title.setToolTip(generate_tip)
             if hasattr(page, "select_hint"):
                 page.select_hint.setText(
                     self.texts.get("understanding_step_select_hint", page.select_hint.text())
@@ -235,9 +238,10 @@ class UnderstandingSettingsMixin:
                     self.texts.get("understanding_step_export_title", "Recap")
                 )
             if hasattr(page, "export_hint"):
-                page.export_hint.setText(
-                    self.texts.get("understanding_step_export_hint", "")
-                )
+                export_tip = self.texts.get("understanding_step_export_hint", "")
+                page.export_hint.setText(export_tip)
+                if hasattr(page, "export_title"):
+                    page.export_title.setToolTip(export_tip)
 
         page.btn_generate_batch.setToolTip(
             self.texts.get(
@@ -457,11 +461,7 @@ class UnderstandingSettingsMixin:
         page.label_remote_vlm_model.setVisible(True)
         page.input_remote_vlm_model.setVisible(True)
 
-        if is_custom:
-            page.hint_vlm_preset_summary.hide()
-            return
-
-        if preset_defaults.get("base_url"):
+        if preset_defaults.get("base_url") and not is_custom:
             page.input_remote_vlm_base_url.setText(str(preset_defaults.get("base_url") or ""))
         current = str(page.input_remote_vlm_model.text() or "").strip()
         model = current or str(preset_defaults.get("model", "") or "").strip()
@@ -469,21 +469,25 @@ class UnderstandingSettingsMixin:
             page.input_remote_vlm_model.setText(model)
         preset_label = self._vlm_provider_preset_label(preset_id)
         endpoint = str(preset_defaults.get("base_url", "") or page.input_remote_vlm_base_url.text() or "").strip()
-        if model:
-            if is_cloud:
-                summary = self.texts.get(
-                    "understanding_vlm_preset_model_summary_cloud",
-                    "Preset {preset}: {model} via {base_url}. Enter an API Key; change the model id if your account list differs.",
-                ).format(preset=preset_label, model=model, base_url=endpoint or "—")
-            else:
-                summary = self.texts.get(
-                    "understanding_vlm_preset_model_summary_local",
-                    "Preset {preset}: {model} via {base_url}. Load a compatible vision model in your local server.",
-                ).format(preset=preset_label, model=model, base_url=endpoint or "—")
-            page.hint_vlm_preset_summary.setText(summary)
-            page.hint_vlm_preset_summary.show()
-        else:
-            page.hint_vlm_preset_summary.hide()
+        summary = ""
+        if model and not is_custom:
+            key = (
+                "understanding_vlm_preset_model_summary_cloud"
+                if is_cloud
+                else "understanding_vlm_preset_model_summary_local"
+            )
+            fallback = (
+                "Preset {preset}: {model} via {base_url}. Enter an API Key; change the model id if your account list differs."
+                if is_cloud
+                else "Preset {preset}: {model} via {base_url}. Load a compatible vision model in your local server."
+            )
+            summary = self.texts.get(key, fallback).format(
+                preset=preset_label, model=model, base_url=endpoint or "—"
+            )
+        tip = summary or self.texts.get("understanding_vlm_provider_preset_hint", "")
+        page.input_vlm_provider_preset.setToolTip(tip)
+        page.label_vlm_provider_preset.setToolTip(tip)
+        page.hint_vlm_preset_summary.hide()
 
     def _remember_vlm_ui_selection(self, page):
         if page is None:
@@ -1141,19 +1145,28 @@ class UnderstandingSettingsMixin:
                 use_cache=not probe_remote,
             )
         remote_line = self._remote_vlm_status_line(status)
+        test_hint = self.texts.get(
+            "understanding_settings_remote_vlm_test_hint",
+            "Description service: click Test connection to verify.",
+        )
+        if remote_line == test_hint:
+            remote_line = ""
 
         if status.get("understanding_ready"):
             ready = self.texts.get(
                 "understanding_settings_ready",
                 "Description service is ready.",
             )
-            lines = [line for line in (ready, remote_line) if line]
-            hint.setText("\n".join(lines))
+            hint.setToolTip(ready)
+            hint.setText(remote_line)
+            hint.setVisible(bool(remote_line))
             return
         missing = ", ".join(status.get("missing_components") or [])
         profile_error = str(status.get("profile_error", "") or "").strip()
         detail = profile_error or missing or self.texts.get("understanding_not_ready", "Not ready")
         base = self.texts.get("understanding_settings_not_ready", "Missing: {missing}").format(missing=detail)
         lines = [line for line in (base, remote_line) if line]
+        hint.setToolTip("")
         hint.setText("\n".join(lines))
+        hint.setVisible(bool(lines))
 

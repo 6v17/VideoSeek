@@ -19,13 +19,17 @@ class ThemeLanguageGuiMixin:
         if panel is not None and hasattr(panel, "apply_query_action_icons"):
             panel.apply_query_action_icons(bool(self.is_dark_mode))
         from ui.widgets.library_action_icons import apply_library_toolbar_icons
+        from ui.widgets.understanding_action_icons import apply_understanding_dialogue_icons
 
         dark = bool(self.is_dark_mode)
         for name in ("library_page", "dialogue_page", "gallery_page"):
             page = getattr(self, name, None)
             if page is not None:
                 apply_library_toolbar_icons(page, is_dark=dark)
-        timeline = getattr(getattr(self, "understanding_page", None), "chunk_timeline", None)
+        understanding = getattr(self, "understanding_page", None)
+        if understanding is not None:
+            apply_understanding_dialogue_icons(understanding, is_dark=dark)
+        timeline = getattr(understanding, "chunk_timeline", None) if understanding is not None else None
         if timeline is not None:
             timeline.update()
 

@@ -123,18 +123,20 @@ class UnderstandingDialogueMixin:
                 "Edits here do not change the subtitle library.",
             )
             if origin == "library" and cues:
-                page.dialogue_status.setText(
-                    self.texts.get(
-                        "understanding_dialogue_from_library",
-                        "Copied {count} cues from the subtitle library ({source}). Edits here stay on this page.",
-                    ).format(count=len(cues), source=source)
-                )
+                detail = self.texts.get(
+                    "understanding_dialogue_from_library",
+                    "Copied {count} cues from the subtitle library ({source}). Edits here stay on this page.",
+                ).format(count=len(cues), source=source)
+                short = self.texts.get(
+                    "understanding_dialogue_from_library_short",
+                    "{count}",
+                ).format(count=len(cues), source=source)
             elif cues:
                 from src.services.recap_service import recap_speaker_stats
 
                 unnamed = int(recap_speaker_stats(cues).get("unnamed") or 0)
                 if unnamed > 0:
-                    page.dialogue_status.setText(
+                    detail = (
                         self.texts.get(
                             "understanding_step_dialogue_unnamed",
                             "{count} cues ({source}); {unnamed} still unnamed.",
@@ -142,8 +144,12 @@ class UnderstandingDialogueMixin:
                         + " "
                         + local_note
                     )
+                    short = self.texts.get(
+                        "understanding_step_dialogue_unnamed_short",
+                        "{count}",
+                    ).format(count=len(cues), source=source, unnamed=unnamed)
                 else:
-                    page.dialogue_status.setText(
+                    detail = (
                         self.texts.get(
                             "understanding_step_dialogue_ready",
                             "Showing {count} cues from this video ({source}). Double-click to play that speech span; Edit to rename.",
@@ -151,13 +157,18 @@ class UnderstandingDialogueMixin:
                         + " "
                         + local_note
                     )
+                    short = self.texts.get(
+                        "understanding_step_dialogue_ready_short",
+                        "{count}",
+                    ).format(count=len(cues), source=source)
             else:
-                page.dialogue_status.setText(
-                    self.texts.get(
-                        "understanding_step_dialogue_empty",
-                        "No speech dialogue for this video yet. Extract speech here.",
-                    )
+                detail = self.texts.get(
+                    "understanding_step_dialogue_empty",
+                    "No speech dialogue for this video yet. Extract speech here.",
                 )
+                short = self.texts.get("understanding_step_dialogue_empty_short", "No dialogue")
+            page.dialogue_status.setText(short)
+            page.dialogue_status.setToolTip(detail)
             self._sync_asr_extract_button()
 
     def _populate_understanding_dialogue_table(self, cues: list) -> None:

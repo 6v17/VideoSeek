@@ -114,29 +114,26 @@ class UnderstandingLlmGuiMixin:
         form.input_remote_llm_base_url.setVisible(is_custom)
         form.label_remote_llm_model.setVisible(True)
         form.input_remote_llm_model.setVisible(True)
-        if is_custom:
-            form.hint_llm_preset_summary.hide()
-            return
-        if preset_defaults.get("base_url"):
+        if preset_defaults.get("base_url") and not is_custom:
             form.input_remote_llm_base_url.setText(str(preset_defaults.get("base_url") or ""))
         current = str(form.input_remote_llm_model.text() or "").strip()
         model = current or str(preset_defaults.get("model", "") or "").strip()
-        if model and not current:
+        if model and not current and not is_custom:
             form.input_remote_llm_model.setText(model)
-        if model:
-            form.hint_llm_preset_summary.setText(
-                self.texts.get(
-                    "understanding_llm_preset_model_hint",
-                    "Preset {preset}: {model} via {base_url}. Change the id if your account list differs (text model, not vision).",
-                ).format(
-                    preset=self._llm_provider_preset_label(preset_id),
-                    model=model,
-                    base_url=str(preset_defaults.get("base_url", "") or form.input_remote_llm_base_url.text() or "—"),
-                )
+        summary = ""
+        if model and not is_custom:
+            summary = self.texts.get(
+                "understanding_llm_preset_model_hint",
+                "Preset {preset}: {model} via {base_url}. Change the id if your account list differs (text model, not vision).",
+            ).format(
+                preset=self._llm_provider_preset_label(preset_id),
+                model=model,
+                base_url=str(preset_defaults.get("base_url", "") or form.input_remote_llm_base_url.text() or "—"),
             )
-            form.hint_llm_preset_summary.show()
-        else:
-            form.hint_llm_preset_summary.hide()
+        tip = summary or self.texts.get("understanding_llm_model_hint", "")
+        form.input_llm_provider_preset.setToolTip(tip)
+        form.label_llm_provider_preset.setToolTip(tip)
+        form.hint_llm_preset_summary.hide()
 
     def _remember_llm_ui_selection(self, form):
         if form is None:
@@ -847,13 +844,17 @@ class UnderstandingLlmGuiMixin:
         if not show:
             tree.clear()
             if hasattr(page, "recap_review_detail"):
-                page.recap_review_detail.setText("")
+                page.recap_review_detail.clear()
+                page.recap_review_detail.hide()
             if hasattr(page, "recap_review_status"):
                 page.recap_review_status.setText(
                     self.texts.get(
                         "understanding_recap_review_empty",
-                        "No shot list yet. Run Match shots or one-click recap first.",
+                        "No shot list",
                     )
+                )
+                page.recap_review_status.setToolTip(
+                    self.texts.get("understanding_recap_review_hint", "")
                 )
             self._sync_recap_review_rewrite_button()
             return
@@ -974,7 +975,7 @@ class UnderstandingLlmGuiMixin:
         page.recap_review_status.setText(
             self.texts.get(
                 "understanding_recap_review_ready",
-                "{units} units · {shots} shots · short cover {short}. Double-click to preview.",
+                "{units} · {shots} shots",
             ).format(
                 units=len(units),
                 shots=len(clips),
@@ -984,7 +985,12 @@ class UnderstandingLlmGuiMixin:
                 short=sum(1 for unit in units if float(unit.get("shortfall_sec") or 0.0) > 0.35),
             )
         )
-        page.recap_review_detail.setText(
+        page.recap_review_status.setToolTip(
+            self.texts.get("understanding_recap_review_hint", "")
+        )
+        page.recap_review_detail.clear()
+        page.recap_review_detail.hide()
+        page.recap_review_title.setToolTip(
             self.texts.get(
                 "understanding_recap_review_detail_empty",
                 "Select a narration unit or child shot.",
@@ -2098,6 +2104,7 @@ class UnderstandingLlmGuiMixin:
         # Keep detail height stable so page scroll does not jump.
         page.recap_review_detail.setTextFormat(Qt.TextFormat.RichText)
         page.recap_review_detail.setText(detail.replace("\n", "<br/>"))
+        page.recap_review_detail.show()
 
     def _on_recap_review_item_double_clicked(self, item, column: int) -> None:
         _ = column

@@ -75,7 +75,7 @@ class UnderstandingServicesPanel(QWidget):
         self.pages.addWidget(self.llm_form)
         self.pages.addWidget(self.asr_form)
 
-        split_layout.addWidget(self.nav, 0, Qt.AlignmentFlag.AlignVCenter)
+        split_layout.addWidget(self.nav, 0, Qt.AlignmentFlag.AlignTop)
         split_layout.addWidget(self.pages, 1)
         root.addWidget(split, 1)
 
@@ -131,7 +131,7 @@ class UnderstandingServicesPanel(QWidget):
         self._fit_nav_height()
 
     def _fit_nav_height(self) -> None:
-        """Keep the three service names as a short list, centered beside the form."""
+        """Keep the three service names as a short list, flush with the form."""
         height = self.nav.frameWidth() * 2
         for row in range(self.nav.count()):
             height += max(28, self.nav.sizeHintForRow(row))
@@ -149,6 +149,11 @@ class UnderstandingServicesPanel(QWidget):
         self.btn_test_vlm_connection.setVisible(True)
         self.btn_save_config.setVisible(True)
         self._sync_test_button_copy(nav_id)
+        bodies = {
+            _NAV_LLM: self.llm_form.hint_llm_body.text(),
+            _NAV_ASR: self.asr_form.hint_asr_body.text(),
+        }
+        self.title.setToolTip(bodies.get(str(nav_id or _NAV_VLM), self.vlm_form.hint_vlm_body.text()))
 
     def _sync_test_button_copy(self, nav_id: str | None = None) -> None:
         """Label/tooltip match the active service tab (VLM / LLM / ASR)."""
@@ -201,6 +206,7 @@ class UnderstandingServicesPanel(QWidget):
                 "Vision model for frame captions. Prefer a VL model id from GET /v1/models.",
             )
         )
+        vlm.hint_vlm_body.hide()
         form = self.llm_form
         form.hint_llm_body.setText(
             texts.get(
@@ -208,6 +214,7 @@ class UnderstandingServicesPanel(QWidget):
                 "Text model for recap scripts. Keep this separate from the vision model.",
             )
         )
+        form.hint_llm_body.hide()
         form.label_llm_provider_mode.setText(texts.get("understanding_llm_provider_mode", "Provider"))
         form.label_llm_provider_preset.setText(texts.get("understanding_llm_provider_preset", "Preset"))
         form.label_remote_llm_api_key.setText(texts.get("setting_remote_vlm_api_key", "API Key"))
@@ -227,6 +234,7 @@ class UnderstandingServicesPanel(QWidget):
                 "Speech model for videos without burned-in subtitles. OpenAI-compatible /v1/audio/transcriptions.",
             )
         )
+        asr.hint_asr_body.hide()
         asr.label_asr_provider_mode.setText(texts.get("understanding_asr_provider_mode", "Provider"))
         asr.label_asr_provider_preset.setText(texts.get("understanding_asr_provider_preset", "Preset"))
         asr.label_remote_asr_api_key.setText(texts.get("setting_remote_vlm_api_key", "API Key"))

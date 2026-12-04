@@ -56,5 +56,6 @@ def set_status_hint(label: QLabel | None, text: str, *, state: str = "neutral") 
     if label is None:
         return
     label.setText(str(text or ""))
+    label.setVisible(bool(str(text or "").strip()))
     label.setProperty("state", str(state or "neutral"))
     repolish_widget(label)

@@ -7,7 +7,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QRect
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QApplication,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QStyleFactory,
     QStyleHintReturnMask,
     QStyleOption,
+    QToolTip,
     QWidget,
 )
 
@@ -57,16 +58,14 @@ class RoundedFrameTests(unittest.TestCase):
             host.deleteLater()
             self.app.setStyleSheet(previous)
 
-    def test_tooltip_mask_drops_the_square_corner(self):
+    def test_tooltip_stays_a_rectangle(self):
         key = QStyleFactory.keys()[0] if QStyleFactory.keys() else "Fusion"
         style = RoundedFrameStyle(key)
         option = QStyleOption()
         option.rect = QRect(0, 0, 80, 40)
         data = QStyleHintReturnMask()
         value = style.styleHint(QStyle.StyleHint.SH_ToolTip_Mask, option, None, data)
-        self.assertEqual(value, 1)
-        self.assertFalse(data.region.contains(QPoint(0, 0)))
-        self.assertTrue(data.region.contains(QPoint(40, 20)))
+        self.assertEqual(value, 0)
 
     def test_polish_drops_the_native_button_frame(self):
         key = QStyleFactory.keys()[0] if QStyleFactory.keys() else "Fusion"
@@ -146,6 +145,25 @@ class RoundedFrameTests(unittest.TestCase):
             host.hide()
             host.deleteLater()
             self.app.setStyleSheet(previous)
+
+    def test_painted_popup_is_a_solid_rectangle(self):
+        from ui.widgets.rounded_windows import RoundedPopupFrame
+
+        self.app.setProperty("videoseek_is_dark", True)
+        popup = RoundedPopupFrame(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+        popup.resize(96, 56)
+        popup.show()
+        try:
+            self.app.processEvents()
+            self.assertTrue(popup.mask().isEmpty())
+            image = popup.grab().toImage()
+            corner = image.pixelColor(0, 0)
+            center = image.pixelColor(48, 28)
+            self.assertEqual(corner.alpha(), 255, corner.name())
+            self.assertGreater(center.alpha(), 200, center.name())
+        finally:
+            popup.hide()
+            popup.deleteLater()
 
     def test_rounded_region_excludes_the_corner_pixel(self):
         region = rounded_region(QRect(0, 0, 80, 40), 8)

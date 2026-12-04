@@ -111,29 +111,26 @@ class UnderstandingAsrGuiMixin:
         form.input_remote_asr_base_url.setVisible(is_custom)
         form.label_remote_asr_model.setVisible(True)
         form.input_remote_asr_model.setVisible(True)
-        if is_custom:
-            form.hint_asr_preset_summary.hide()
-            return
-        if preset_defaults.get("base_url"):
+        if preset_defaults.get("base_url") and not is_custom:
             form.input_remote_asr_base_url.setText(str(preset_defaults.get("base_url") or ""))
         current = str(form.input_remote_asr_model.text() or "").strip()
         model = current or str(preset_defaults.get("model", "") or "").strip()
-        if model and not current:
+        if model and not current and not is_custom:
             form.input_remote_asr_model.setText(model)
-        if model:
-            form.hint_asr_preset_summary.setText(
-                self.texts.get(
-                    "understanding_asr_preset_model_hint",
-                    "Preset {preset}: {model} via {base_url}. Change the id if your account list differs.",
-                ).format(
-                    preset=self._asr_provider_preset_label(preset_id),
-                    model=model,
-                    base_url=str(preset_defaults.get("base_url", "") or form.input_remote_asr_base_url.text() or "—"),
-                )
+        summary = ""
+        if model and not is_custom:
+            summary = self.texts.get(
+                "understanding_asr_preset_model_hint",
+                "Preset {preset}: {model} via {base_url}. Change the id if your account list differs.",
+            ).format(
+                preset=self._asr_provider_preset_label(preset_id),
+                model=model,
+                base_url=str(preset_defaults.get("base_url", "") or form.input_remote_asr_base_url.text() or "—"),
             )
-            form.hint_asr_preset_summary.show()
-        else:
-            form.hint_asr_preset_summary.hide()
+        tip = summary or self.texts.get("understanding_asr_model_hint", "")
+        form.input_asr_provider_preset.setToolTip(tip)
+        form.label_asr_provider_preset.setToolTip(tip)
+        form.hint_asr_preset_summary.hide()
 
     def _remember_asr_ui_selection(self, form):
         if form is None:

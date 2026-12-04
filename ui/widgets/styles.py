@@ -1271,9 +1271,8 @@ QLineEdit#SearchInput[formField="true"] {
     outline: 0;
 }
 #TagSuggestPopup {
-    background: __PANEL__;
-    border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
+    background: transparent;
+    border: none;
 }
 #TagSearchForm {
     background: transparent;
@@ -1294,9 +1293,8 @@ QLineEdit#SearchInput[formField="true"] {
     selection-background-color: __ACCENT_SOFT__;
 }
 #ComposeImagePopup {
-    background: __PANEL__;
-    border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
+    background: transparent;
+    border: none;
 }
 #TagChipScroll {
     background: transparent;
@@ -2066,9 +2064,8 @@ QTableView#LibraryGroupedLibTree::item:selected:!active {
     padding: 0;
 }
 #ImageQueryPreview {
-    background: __PANEL__;
-    border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
+    background: transparent;
+    border: none;
 }
 #ImageQueryPreview QLabel {
     background: transparent;
@@ -3283,9 +3280,8 @@ ClickableLabel[detailActive="true"] {
     color: __MUTED__;
 }
 #SettingDetailPopup {
-    background: __PANEL__;
-    border: 1px solid __LINE__;
-    border-radius: __RADIUS_MD__;
+    background: transparent;
+    border: none;
 }
 #SettingDetailPopupTitle {
     color: __HEADLINE__;
@@ -3626,7 +3622,7 @@ QDialog {
 QToolTip {
     /* Width/wrapping handled by ui.widgets.tooltip_utils (QSS max-width clips CJK). */
     padding: __SPACE_2__ __SPACE_2__;
-    border-radius: __RADIUS_MD__;
+    border-radius: 0;
     outline: none;
 }
 """
