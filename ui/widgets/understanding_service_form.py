@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QLabel, QSpinBox, QWidget
+from PySide6.QtWidgets import QLabel, QWidget
 
+from ui.widgets.no_wheel import NoWheelSpinBox
 from ui.widgets.understanding_form_common import (
     add_choice,
     add_text_line,
@@ -47,7 +48,7 @@ class UnderstandingServiceForm(QWidget):
         )
 
         self.label_caption_concurrency = field_label()
-        self.input_caption_concurrency = QSpinBox()
+        self.input_caption_concurrency = NoWheelSpinBox()
         self.input_caption_concurrency.setObjectName("SearchModeSelect")
         self.input_caption_concurrency.setMinimum(1)
         self.input_caption_concurrency.setMaximum(4)

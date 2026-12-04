@@ -1525,10 +1525,47 @@ QComboBox[settingField="true"] QAbstractItemView::item {
 QComboBox[settingField="true"] QAbstractItemView::item:hover {
     background: __BUTTON_SOFT_HOVER__;
 }
-QSpinBox[settingField="true"]::up-button, QDoubleSpinBox[settingField="true"]::up-button, QSpinBox[settingField="true"]::down-button, QDoubleSpinBox[settingField="true"]::down-button {
-    border: none;
-    width: 20px;
+QAbstractSpinBox[stepper="true"] {
+    padding-left: 0;
+    padding-right: 0;
+}
+QAbstractSpinBox[stepper="true"] QLineEdit {
     background: transparent;
+    border: none;
+    padding: 0;
+    selection-background-color: __ACCENT__;
+    selection-color: __INVERSE_TEXT__;
+}
+QAbstractSpinBox[stepper="true"][focused="true"] {
+    border-color: __ACCENT__;
+    background: __PANEL__;
+}
+#NumberStepButton {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    color: __MUTED__;
+    padding: 0;
+    margin: 0;
+    font-size: __FS_MD__;
+    font-weight: 600;
+    min-width: 0;
+    max-width: 16777215;
+    min-height: 0;
+    max-height: 16777215;
+}
+#NumberStepButton:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    color: __HEADLINE__;
+}
+#NumberStepButton:pressed {
+    background: __BUTTON_SOFT_PRESSED__;
+    color: __HEADLINE__;
+    padding: 0;
+}
+#NumberStepButton:disabled {
+    background: transparent;
+    color: __LINE__;
 }
 #SettingRowContainer {
     background: transparent;
