@@ -164,15 +164,13 @@ class SettingsFormMixin:
     def _build_setting_row(self, field):
         row = QWidget()
         row.setObjectName("SettingRow")
-        layout = QVBoxLayout(row)
-        layout.setContentsMargins(0, 6, 0, 6)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        field_row = QHBoxLayout()
-        field_row.setContentsMargins(0, 0, 0, 0)
-        field_row.setSpacing(0)
         expanding = field.sizePolicy().horizontalPolicy() == QSizePolicy.Expanding
-        field_row.addWidget(field, 1 if expanding else 0, Qt.AlignLeft | Qt.AlignVCenter)
-        if not expanding:
-            field_row.addStretch(1)
-        layout.addLayout(field_row)
+        if expanding:
+            layout.addWidget(field, 1, Qt.AlignVCenter)
+        else:
+            layout.addStretch(1)
+            layout.addWidget(field, 0, Qt.AlignRight | Qt.AlignVCenter)
         return row

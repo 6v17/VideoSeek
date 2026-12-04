@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ui.widgets.components import NoWheelComboBox, NoWheelDoubleSpinBox, NoWheelSpinBox
 from ui.widgets.flow_layout import FlowLayout
-from ui.widgets.library_video_tree import LibraryGroupedVideoTree, LibraryIconButton
+from ui.widgets.library_video_tree import LibraryGroupedVideoTree, LibraryIconButton, toolbar_divider
 from ui.widgets.scaffold import PageScaffold, VSCard
 
 
@@ -113,10 +113,7 @@ class DialogueLibraryPage(QWidget):
 
         dialogue_toolbar.addWidget(self.btn_add_lib)
         dialogue_toolbar.addWidget(self.btn_remove_lib)
-        action_divider = QFrame()
-        action_divider.setObjectName("ToolbarDivider")
-        action_divider.setFrameShape(QFrame.Shape.NoFrame)
-        dialogue_toolbar.addWidget(action_divider)
+        dialogue_toolbar.addWidget(toolbar_divider())
         dialogue_toolbar.addWidget(self.btn_build_dialogue_index)
         dialogue_toolbar.addWidget(self.btn_reembed_dialogue)
         dialogue_toolbar.addWidget(self.btn_clear_dialogue)

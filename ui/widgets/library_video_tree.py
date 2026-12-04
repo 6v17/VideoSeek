@@ -42,6 +42,14 @@ from ui.widgets.list_find_bar import (
     reveal_grouped_find_hit,
 )
 
+
+def toolbar_divider() -> QFrame:
+    """Hairline between library toolbar groups. Width comes from the stylesheet."""
+    divider = QFrame()
+    divider.setObjectName("ToolbarDivider")
+    divider.setFrameShape(QFrame.Shape.NoFrame)
+    return divider
+
 _COUNT_COL_MIN = 36
 _STATUS_COL_MIN = 88
 # Badge chrome: horizontal padding (8+8) plus the 1px border, so a 5-digit count is not clipped.

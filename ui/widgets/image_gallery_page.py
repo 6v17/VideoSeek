@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from ui.widgets.button_roles import set_button_role
 from ui.widgets.flow_layout import FlowLayout
 from ui.widgets.library_action_icons import apply_library_toolbar_icons
-from ui.widgets.library_video_tree import LibraryGroupedVideoTree, LibraryIconButton
+from ui.widgets.library_video_tree import LibraryGroupedVideoTree, LibraryIconButton, toolbar_divider
 from ui.widgets.list_find_bar import list_find_text_kwargs
 from ui.widgets.scaffold import PageScaffold, VSCard, VSProgressStatusRow
 
@@ -342,10 +342,7 @@ class ImageGalleryPage(QWidget):
         self.folder_tree.set_row_icon(_image_file_icon(self))
         toolbar.addWidget(self.btn_add_folder)
         toolbar.addWidget(self.btn_remove_folder)
-        action_divider = QFrame()
-        action_divider.setObjectName("ToolbarDivider")
-        action_divider.setFrameShape(QFrame.Shape.NoFrame)
-        toolbar.addWidget(action_divider)
+        toolbar.addWidget(toolbar_divider())
         toolbar.addWidget(self.btn_sync)
         toolbar.addWidget(self.btn_refresh)
         toolbar.addWidget(self.folder_tree.find_bar)

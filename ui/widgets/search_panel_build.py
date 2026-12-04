@@ -104,6 +104,32 @@ from ui.widgets.tag_search_form import TagSearchForm, _StripHint
 class SearchPanelBuildMixin:
     """Creates the query inputs and lays the filter row into the card."""
 
+    def _option_cluster(
+        self,
+        *widgets,
+        width: int | None = None,
+        object_name: str = "",
+        group_gap_at: int | None = None,
+        stretch: bool = True,
+    ) -> QWidget:
+        """Label-and-control strip used by every search filter cluster."""
+        cluster = QWidget()
+        if object_name:
+            cluster.setObjectName(object_name)
+        row = QHBoxLayout(cluster)
+        row.setContentsMargins(0, 2, 0, 2)
+        row.setSpacing(self._sp_field_gap)
+        for index, widget in enumerate(widgets):
+            if group_gap_at is not None and index == group_gap_at:
+                row.addSpacing(self._sp_group_gap)
+            row.addWidget(widget, 0)
+        if stretch:
+            row.addStretch(1)
+        if width is not None:
+            self._configure_field_group(cluster, width=width)
+        cluster.setFixedHeight(self._sp_options_row_height)
+        return cluster
+
     def _init_search_query_inputs(self):
         self.img_label = ImageQueryThumb()
         self.lbl_image_path = _ElidedPathLabel()
@@ -179,16 +205,6 @@ class SearchPanelBuildMixin:
         self.text_search_enhance.setFixedHeight(self._sp_options_combo_height)
         self.text_search_enhance.setSizePolicy(self._sp_combo_policy)
 
-        self.text_granularity_cluster = QWidget()
-        text_granularity_row = QHBoxLayout(self.text_granularity_cluster)
-        text_granularity_row.setContentsMargins(0, 2, 0, 2)
-        text_granularity_row.setSpacing(self._sp_field_gap)
-        text_granularity_row.addWidget(self.search_mode_label, 0)
-        text_granularity_row.addWidget(self.search_mode, 0)
-        text_granularity_row.addSpacing(self._sp_group_gap)
-        text_granularity_row.addWidget(self.text_search_enhance_label, 0)
-        text_granularity_row.addWidget(self.text_search_enhance, 0)
-        text_granularity_row.addStretch(1)
         text_options_width = (
             self._sp_field_label_width
             + self._sp_field_gap
@@ -200,8 +216,14 @@ class SearchPanelBuildMixin:
         )
         self._text_options_width_with_enhance = text_options_width
         self._text_options_width_mode_only = self._sp_mode_cluster_width
-        self._configure_field_group(self.text_granularity_cluster, width=text_options_width)
-        self.text_granularity_cluster.setFixedHeight(self._sp_options_row_height)
+        self.text_granularity_cluster = self._option_cluster(
+            self.search_mode_label,
+            self.search_mode,
+            self.text_search_enhance_label,
+            self.text_search_enhance,
+            width=text_options_width,
+            group_gap_at=2,
+        )
         self.search_granularity_cluster = self.text_granularity_cluster
 
         self.image_search_mode_label = QLabel()
@@ -212,18 +234,11 @@ class SearchPanelBuildMixin:
         self.image_search_mode.setFixedWidth(self._sp_mode_combo_width)
         self.image_search_mode.setFixedHeight(self._sp_options_combo_height)
         self.image_search_mode.setSizePolicy(self._sp_combo_policy)
-        self.image_search_mode_cluster = QWidget()
-        image_mode_row = QHBoxLayout(self.image_search_mode_cluster)
-        image_mode_row.setContentsMargins(0, 2, 0, 2)
-        image_mode_row.setSpacing(self._sp_field_gap)
-        image_mode_row.addWidget(self.image_search_mode_label, 0)
-        image_mode_row.addWidget(self.image_search_mode, 0)
-        image_mode_row.addStretch(1)
-        self._configure_field_group(
-            self.image_search_mode_cluster,
+        self.image_search_mode_cluster = self._option_cluster(
+            self.image_search_mode_label,
+            self.image_search_mode,
             width=self._sp_mode_cluster_width,
         )
-        self.image_search_mode_cluster.setFixedHeight(self._sp_options_row_height)
 
         self.search_mode_options_stack = QStackedWidget()
         self.search_mode_options_stack.setObjectName("SearchModeOptionsStack")
@@ -239,15 +254,11 @@ class SearchPanelBuildMixin:
         self.dialogue_search_mode.setFixedWidth(self._sp_mode_combo_width)
         self.dialogue_search_mode.setFixedHeight(self._sp_options_combo_height)
         self.dialogue_search_mode.setSizePolicy(self._sp_combo_policy)
-        self.dialogue_search_mode_cluster = QWidget()
-        dialogue_mode_row = QHBoxLayout(self.dialogue_search_mode_cluster)
-        dialogue_mode_row.setContentsMargins(0, 2, 0, 2)
-        dialogue_mode_row.setSpacing(self._sp_field_gap)
-        dialogue_mode_row.addWidget(self.dialogue_search_mode_label, 0)
-        dialogue_mode_row.addWidget(self.dialogue_search_mode, 0)
-        dialogue_mode_row.addStretch(1)
-        self._configure_field_group(self.dialogue_search_mode_cluster, width=self._sp_mode_cluster_width)
-        self.dialogue_search_mode_cluster.setFixedHeight(self._sp_options_row_height)
+        self.dialogue_search_mode_cluster = self._option_cluster(
+            self.dialogue_search_mode_label,
+            self.dialogue_search_mode,
+            width=self._sp_mode_cluster_width,
+        )
 
         self.search_mode_options_stack.addWidget(self.text_granularity_cluster)
         self.search_mode_options_stack.addWidget(self.image_search_mode_cluster)
@@ -288,15 +299,11 @@ class SearchPanelBuildMixin:
         self.search_scope_select.setFixedWidth(self._sp_scope_select_width)
         self.search_scope_select.setFixedHeight(self._sp_options_combo_height)
         self.search_scope_select.setSizePolicy(self._sp_combo_policy)
-        self.search_scope_cluster = QWidget()
-        scope_row = QHBoxLayout(self.search_scope_cluster)
-        scope_row.setContentsMargins(0, 2, 0, 2)
-        scope_row.setSpacing(self._sp_field_gap)
-        scope_row.addWidget(self.search_scope_label, 0)
-        scope_row.addWidget(self.search_scope_select, 0)
-        scope_row.addStretch(1)
-        self._configure_field_group(self.search_scope_cluster, width=self._sp_group1_width)
-        self.search_scope_cluster.setFixedHeight(self._sp_options_row_height)
+        self.search_scope_cluster = self._option_cluster(
+            self.search_scope_label,
+            self.search_scope_select,
+            width=self._sp_group1_width,
+        )
 
         self.skip_edges_label = QLabel()
         self.skip_edges_label.setObjectName("InlineFieldLabel")
@@ -305,15 +312,11 @@ class SearchPanelBuildMixin:
         self.btn_skip_edges.setFixedWidth(self._sp_scope_select_width)
         self.btn_skip_edges.setFixedHeight(self._sp_options_combo_height)
         self.btn_skip_edges.setSizePolicy(self._sp_combo_policy)
-        self.skip_edges_cluster = QWidget()
-        skip_edges_row = QHBoxLayout(self.skip_edges_cluster)
-        skip_edges_row.setContentsMargins(0, 2, 0, 2)
-        skip_edges_row.setSpacing(self._sp_field_gap)
-        skip_edges_row.addWidget(self.skip_edges_label, 0)
-        skip_edges_row.addWidget(self.btn_skip_edges, 0)
-        skip_edges_row.addStretch(1)
-        self._configure_field_group(self.skip_edges_cluster, width=self._sp_group1_width)
-        self.skip_edges_cluster.setFixedHeight(self._sp_options_row_height)
+        self.skip_edges_cluster = self._option_cluster(
+            self.skip_edges_label,
+            self.btn_skip_edges,
+            width=self._sp_group1_width,
+        )
 
         self.options_block = self.search_scope_cluster
         self.options_title = self.search_scope_label
@@ -359,16 +362,12 @@ class SearchPanelBuildMixin:
         self.score_value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.score_value.setFixedWidth(40)
         self.score_input.valueChanged.connect(self._remember_score)
-        self.score_cluster = QWidget()
-        self.score_cluster.setObjectName("SearchScoreCluster")
-        score_row = QHBoxLayout(self.score_cluster)
-        score_row.setContentsMargins(0, 2, 0, 2)
-        score_row.setSpacing(self._sp_field_gap)
-        score_row.addWidget(self.score_label, 0)
-        score_row.addWidget(self.score_input, 0)
-        score_row.addWidget(self.score_value, 0)
-        score_row.addStretch(1)
-        self.score_cluster.setFixedHeight(self._sp_options_row_height)
+        self.score_cluster = self._option_cluster(
+            self.score_label,
+            self.score_input,
+            self.score_value,
+            object_name="SearchScoreCluster",
+        )
 
         self.result_grouping_label = QLabel()
         self.result_grouping_label.setObjectName("InlineFieldLabel")
@@ -377,14 +376,12 @@ class SearchPanelBuildMixin:
         self.result_grouping.setObjectName("SearchGroupingSelect")
         self.result_grouping.setFixedWidth(96)
         self.result_grouping.setFixedHeight(self._sp_options_combo_height)
-        self.result_grouping_cluster = QWidget()
-        self.result_grouping_cluster.setObjectName("SearchGroupingCluster")
-        grouping_row = QHBoxLayout(self.result_grouping_cluster)
-        grouping_row.setContentsMargins(0, 2, 0, 2)
-        grouping_row.setSpacing(self._sp_field_gap)
-        grouping_row.addWidget(self.result_grouping_label, 0)
-        grouping_row.addWidget(self.result_grouping, 0)
-        self.result_grouping_cluster.setFixedHeight(self._sp_options_row_height)
+        self.result_grouping_cluster = self._option_cluster(
+            self.result_grouping_label,
+            self.result_grouping,
+            object_name="SearchGroupingCluster",
+            stretch=False,
+        )
 
         options_row_layout.addWidget(self.score_cluster, 0)
         options_row_layout.addWidget(self.result_grouping_cluster, 0)

@@ -26,13 +26,14 @@ from ui.widgets.layout import COMPONENT_SIZES
 from ui.widgets.scaffold import PageScaffold, VSCard
 from ui.widgets.settings.controls import (
     ElidedPathEdit,
-    ModelProfileDisclosure,
+    SettingValueRow,
     ToggleSwitch,
     _FIELD_WIDTH,
     _SettingsColumns,
     _SettingsStatusLabel,
     _ViewportWidthScrollArea,
     _compact_action_button,
+    setting_action_group,
 )
 
 
@@ -242,19 +243,13 @@ class SettingsBuildMixin:
         set_button_role(self.btn_copy_agent_api_url, "AccentGhostButton")
         set_button_role(self.btn_copy_agent_starter, "SuccessGhostButton")
         set_button_role(self.btn_copy_mcp_config, "AccentGhostButton")
-        self.share_agent_panel = QWidget()
-        self.share_agent_panel.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        agent_panel_layout = QHBoxLayout(self.share_agent_panel)
-        agent_panel_layout.setContentsMargins(0, 0, 0, 0)
-        agent_panel_layout.setSpacing(8)
-        agent_panel_layout.addWidget(self.btn_copy_agent_api_url)
-        agent_panel_layout.addWidget(self.btn_copy_agent_starter)
-        agent_panel_layout.addWidget(self.btn_copy_mcp_config)
-        self.share_server_panel = QWidget()
-        self.share_server_panel.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        server_panel_layout = QHBoxLayout(self.share_server_panel)
-        server_panel_layout.setContentsMargins(0, 0, 0, 0)
-        server_panel_layout.setSpacing(8)
+        self.share_agent_panel = setting_action_group(
+            self.btn_copy_agent_api_url,
+            self.btn_copy_agent_starter,
+            self.btn_copy_mcp_config,
+        )
+        self.share_server_panel = setting_action_group()
+        server_panel_layout = self.share_server_panel.layout()
         self.input_team_share_url = QLineEdit()
         self.input_team_share_url.setReadOnly(True)
         self.input_team_share_url.setPlaceholderText("http://192.168.1.5:8765")
@@ -269,11 +264,8 @@ class SettingsBuildMixin:
         _compact_action_button(self.btn_copy_team_share_url)
         server_panel_layout.addWidget(self.btn_copy_team_share_url, 0)
         server_panel_layout.addWidget(self.input_team_share_url, 0)
-        self.share_client_panel = QWidget()
-        self.share_client_panel.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        client_panel_layout = QHBoxLayout(self.share_client_panel)
-        client_panel_layout.setContentsMargins(0, 0, 0, 0)
-        client_panel_layout.setSpacing(8)
+        self.share_client_panel = setting_action_group()
+        client_panel_layout = self.share_client_panel.layout()
         self.lbl_team_client_url = QLabel()
         self.lbl_team_client_url.setObjectName("StatusHint")
         self.lbl_team_client_url.setWordWrap(False)
@@ -287,34 +279,18 @@ class SettingsBuildMixin:
         _compact_action_button(self.btn_edit_team_client_url)
         client_panel_layout.addWidget(self.lbl_team_client_url, 0)
         client_panel_layout.addWidget(self.btn_edit_team_client_url, 0)
-        self.share_mode_actions = QWidget()
-        self.share_mode_actions.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        share_mode_actions_layout = QHBoxLayout(self.share_mode_actions)
-        share_mode_actions_layout.setContentsMargins(0, 0, 0, 0)
-        share_mode_actions_layout.setSpacing(8)
-        share_mode_actions_layout.addWidget(self.share_agent_panel)
-        share_mode_actions_layout.addWidget(self.share_server_panel)
-        share_mode_actions_layout.addWidget(self.share_client_panel)
-        self.share_mode_actions.hide()
-        self.btn_share_mode_actions = ModelProfileDisclosure()
-        self.btn_share_mode_actions.clicked.connect(self._toggle_share_mode_actions)
-        self.btn_share_mode_actions.hide()
-        self.input_team_bundle = QWidget()
-        self.input_team_bundle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        team_bundle_layout = QHBoxLayout(self.input_team_bundle)
-        team_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        team_bundle_layout.setSpacing(8)
-        team_field = QWidget()
-        team_field.setFixedWidth(_FIELD_WIDTH)
-        team_field.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        team_field_layout = QHBoxLayout(team_field)
-        team_field_layout.setContentsMargins(0, 0, 0, 0)
-        team_field_layout.setSpacing(8)
-        team_field_layout.addWidget(self.btn_share_mode_actions, 0, Qt.AlignmentFlag.AlignVCenter)
-        team_field_layout.addWidget(self.input_team_mode, 1)
-        team_bundle_layout.addStretch(1)
-        team_bundle_layout.addWidget(self.share_mode_actions, 0, Qt.AlignmentFlag.AlignVCenter)
-        team_bundle_layout.addWidget(team_field, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.share_mode_actions = setting_action_group(
+            self.share_agent_panel,
+            self.share_server_panel,
+            self.share_client_panel,
+        )
+        self.input_team_bundle = SettingValueRow(
+            self.input_team_mode,
+            actions=self.share_mode_actions,
+            disclosure=True,
+        )
+        self.btn_share_mode_actions = self.input_team_bundle.disclosure
+        self.input_team_bundle.set_disclosure_visible(False)
         self.mobile_bridge_row = QWidget()
         mobile_bridge_layout = QHBoxLayout(self.mobile_bridge_row)
         mobile_bridge_layout.setContentsMargins(0, 0, 0, 0)
@@ -515,11 +491,7 @@ class SettingsBuildMixin:
         self._configure_setting_input(self.input_close_window_action, width=md)
         self._configure_setting_input(self.input_agent_api_enabled, width=md)
         self._configure_setting_input(self.input_team_mode, width=md)
-        self.input_team_mode.setMinimumWidth(0)
-        self.input_team_mode.setMaximumWidth(16777215)
-        self.input_team_mode.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
+        self.input_team_bundle.relax_field()
         self._configure_setting_input(self.input_export_video_silent, width=md)
         self._configure_setting_input(self.input_active_model_profile, width=md)
         self._configure_setting_input(self.input_cloud_vl_enabled, width=md)
@@ -563,83 +535,37 @@ class SettingsBuildMixin:
         self.hint_pc_migrate.setObjectName("StatusHint")
         self.hint_pc_migrate.setWordWrap(True)
 
-        self.input_data_root_bundle = QWidget()
-        self.input_data_root_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
-        input_data_root_bundle_layout = QHBoxLayout(self.input_data_root_bundle)
-        input_data_root_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        input_data_root_bundle_layout.setSpacing(8)
-        input_data_root_bundle_layout.addStretch(1)
-        input_data_root_bundle_layout.addWidget(self.input_data_root, 0)
+        self.input_data_root_bundle = SettingValueRow(self.input_data_root)
         self.btn_browse_data_root.hide()
         self.btn_browse_data_root.setParent(self)
         self.input_data_root.attach_browse(self.btn_browse_data_root.click)
 
-        self.input_ffmpeg_path_bundle = QWidget()
-        self.input_ffmpeg_path_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
-        input_ffmpeg_path_bundle_layout = QHBoxLayout(self.input_ffmpeg_path_bundle)
-        input_ffmpeg_path_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        input_ffmpeg_path_bundle_layout.setSpacing(8)
-        input_ffmpeg_path_bundle_layout.addStretch(1)
-        input_ffmpeg_path_bundle_layout.addWidget(self.input_ffmpeg_path, 0)
+        self.input_ffmpeg_path_bundle = SettingValueRow(self.input_ffmpeg_path)
         self.btn_browse_ffmpeg_path.hide()
         self.btn_browse_ffmpeg_path.setParent(self)
         self.input_ffmpeg_path.attach_browse(self.btn_browse_ffmpeg_path.click)
 
-        self.input_model_dir_bundle = QWidget()
-        self.input_model_dir_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
-        input_model_dir_bundle_layout = QHBoxLayout(self.input_model_dir_bundle)
-        input_model_dir_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        input_model_dir_bundle_layout.setSpacing(8)
-        input_model_dir_bundle_layout.addStretch(1)
-        input_model_dir_bundle_layout.addWidget(self.input_model_dir, 0)
+        self.input_model_dir_bundle = SettingValueRow(self.input_model_dir)
         self.btn_browse_model_dir.hide()
         self.btn_browse_model_dir.setParent(self)
         self.input_model_dir.attach_browse(self.btn_browse_model_dir.click)
 
         self.btn_migrate_model_dir.setFixedWidth(_FIELD_WIDTH)
-        self.input_model_migrate_bundle = QWidget()
-        self.input_model_migrate_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
-        model_migrate_bundle_layout = QHBoxLayout(self.input_model_migrate_bundle)
-        model_migrate_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        model_migrate_bundle_layout.setSpacing(8)
-        model_migrate_bundle_layout.addStretch(1)
-        model_migrate_bundle_layout.addWidget(self.btn_migrate_model_dir, 0)
+        self.input_model_migrate_bundle = SettingValueRow(self.btn_migrate_model_dir)
 
-        self.input_legacy_migration_bundle = QWidget()
-        self.input_legacy_migration_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
-        legacy_migration_bundle_layout = QHBoxLayout(self.input_legacy_migration_bundle)
-        legacy_migration_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        legacy_migration_bundle_layout.setSpacing(8)
-        legacy_migration_bundle_layout.addStretch(1)
         self.lbl_legacy_migration_status.setFixedWidth(_FIELD_WIDTH)
         self.btn_migrate_legacy_index.setFixedWidth(_FIELD_WIDTH)
         self.btn_migrate_legacy_index.hide()
-        legacy_migration_bundle_layout.addWidget(self.lbl_legacy_migration_status, 0)
-        legacy_migration_bundle_layout.addWidget(self.btn_migrate_legacy_index, 0)
-
-        self.input_pc_migrate_bundle = QWidget()
-        self.input_pc_migrate_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        self.input_legacy_migration_bundle = SettingValueRow(
+            self.lbl_legacy_migration_status,
+            self.btn_migrate_legacy_index,
         )
-        pc_migrate_bundle_layout = QHBoxLayout(self.input_pc_migrate_bundle)
-        pc_migrate_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        pc_migrate_bundle_layout.setSpacing(8)
+
         self.btn_open_pc_migrate = QPushButton()
         self.btn_open_pc_migrate.setObjectName("AccentGhostButton")
         self.btn_open_pc_migrate.setFixedWidth(_FIELD_WIDTH)
         self.btn_open_pc_migrate.setCursor(Qt.CursorShape.PointingHandCursor)
-        pc_migrate_bundle_layout.addStretch(1)
-        pc_migrate_bundle_layout.addWidget(self.btn_open_pc_migrate, 0)
+        self.input_pc_migrate_bundle = SettingValueRow(self.btn_open_pc_migrate)
         self.pc_migrate_dialog = self._make_settings_dialog("PcMigrateDialog")
         pc_migrate_dialog_layout = QVBoxLayout(self.pc_migrate_dialog)
         pc_migrate_dialog_layout.setContentsMargins(16, 16, 16, 16)
@@ -652,50 +578,20 @@ class SettingsBuildMixin:
         self.btn_export_pc_migrate.clicked.connect(self.pc_migrate_dialog.hide)
         self.btn_import_pc_migrate.clicked.connect(self.pc_migrate_dialog.hide)
 
-        self.input_active_model_profile_bundle = QWidget()
-        self.input_active_model_profile_bundle.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
-        active_model_profile_bundle_layout = QHBoxLayout(self.input_active_model_profile_bundle)
-        active_model_profile_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        active_model_profile_bundle_layout.setSpacing(8)
-        self.input_active_model_profile.setMinimumWidth(0)
-        self.input_active_model_profile.setMaximumWidth(16777215)
-        self.input_active_model_profile.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
-        self.btn_manage_model_profile = ModelProfileDisclosure()
         set_button_role(self.btn_rediscover_models, "GhostButton")
         set_button_role(self.btn_download_runtime_resources, "GhostButton")
         set_button_role(self.btn_remove_model_profile, "DangerGhostButton")
-        self.model_profile_actions = QWidget()
-        self.model_profile_actions.setSizePolicy(
-            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
-        )
-        model_profile_actions_layout = QHBoxLayout(self.model_profile_actions)
-        model_profile_actions_layout.setContentsMargins(0, 0, 0, 0)
-        model_profile_actions_layout.setSpacing(8)
-        for action_button in (
+        self.model_profile_actions = setting_action_group(
             self.btn_rediscover_models,
             self.btn_download_runtime_resources,
             self.btn_remove_model_profile,
-        ):
-            model_profile_actions_layout.addWidget(action_button)
-        self.model_profile_actions.hide()
-        self.btn_manage_model_profile.clicked.connect(self._toggle_model_profile_actions)
-        model_field = QWidget()
-        model_field.setFixedWidth(_FIELD_WIDTH)
-        model_field.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        model_field_layout = QHBoxLayout(model_field)
-        model_field_layout.setContentsMargins(0, 0, 0, 0)
-        model_field_layout.setSpacing(8)
-        model_field_layout.addWidget(self.btn_manage_model_profile, 0, Qt.AlignmentFlag.AlignVCenter)
-        model_field_layout.addWidget(self.input_active_model_profile, 1)
-        active_model_profile_bundle_layout.addStretch(1)
-        active_model_profile_bundle_layout.addWidget(
-            self.model_profile_actions, 0, Qt.AlignmentFlag.AlignVCenter
         )
-        active_model_profile_bundle_layout.addWidget(model_field, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.input_active_model_profile_bundle = SettingValueRow(
+            self.input_active_model_profile,
+            actions=self.model_profile_actions,
+            disclosure=True,
+        )
+        self.btn_manage_model_profile = self.input_active_model_profile_bundle.disclosure
 
         for hint_label in (
             self.hint_sampling_fps_mode,
@@ -718,13 +614,8 @@ class SettingsBuildMixin:
         self.btn_open_sampling.setObjectName("AccentGhostButton")
         self.btn_open_sampling.setFixedWidth(_FIELD_WIDTH)
         self.btn_open_sampling.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.input_sampling_bundle = QWidget()
+        self.input_sampling_bundle = SettingValueRow(self.btn_open_sampling)
         self.input_sampling_bundle.setObjectName("SamplingBundle")
-        self.input_sampling_bundle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        sampling_bundle_layout = QHBoxLayout(self.input_sampling_bundle)
-        sampling_bundle_layout.setContentsMargins(0, 0, 0, 0)
-        sampling_bundle_layout.addStretch(1)
-        sampling_bundle_layout.addWidget(self.btn_open_sampling, 0)
 
     def _settings_card(self):
         return VSCard(margins=(0, 0, 0, 0), spacing=0)

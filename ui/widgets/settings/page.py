@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QGridLayout,
-    QHBoxLayout,
     QSizePolicy,
     QWidget,
 )
@@ -97,20 +96,6 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         if isinstance(layout, QGridLayout):
             layout.setColumnMinimumWidth(0, 180)
         return row_container
-
-    def _build_setting_row(self, field):
-        row = QWidget()
-        row.setObjectName("SettingRow")
-        layout = QHBoxLayout(row)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        expanding = field.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
-        if expanding:
-            layout.addWidget(field, 1, Qt.AlignmentFlag.AlignVCenter)
-        else:
-            layout.addStretch(1)
-            layout.addWidget(field, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        return row
 
     def _handle_sampling_mode_changed(self, *_args):
         self._update_sampling_mode_visibility()
@@ -267,9 +252,7 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self.share_agent_panel.setVisible(mode == "agent")
         self.share_server_panel.setVisible(mode == "server")
         self.share_client_panel.setVisible(mode == "client")
-        self.btn_share_mode_actions.setVisible(mode != "off")
-        if mode == "off":
-            self._hide_share_mode_actions()
+        self.input_team_bundle.set_disclosure_visible(mode != "off")
 
     def _toggle_share_mode_actions(self) -> None:
         self._set_share_mode_actions_expanded(not self.share_mode_actions.isVisible())
@@ -281,9 +264,7 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self._set_share_mode_actions_expanded(False)
 
     def _set_share_mode_actions_expanded(self, expanded: bool) -> None:
-        expanded = bool(expanded)
-        self.share_mode_actions.setVisible(expanded)
-        self.btn_share_mode_actions.set_expanded(expanded)
+        self.input_team_bundle.set_expanded(expanded)
 
     def _toggle_model_profile_actions(self) -> None:
         self._set_model_profile_actions_expanded(not self.model_profile_actions.isVisible())
@@ -295,7 +276,5 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self._set_model_profile_actions_expanded(False)
 
     def _set_model_profile_actions_expanded(self, expanded: bool) -> None:
-        expanded = bool(expanded)
-        self.model_profile_actions.setVisible(expanded)
-        self.btn_manage_model_profile.set_expanded(expanded)
+        self.input_active_model_profile_bundle.set_expanded(expanded)
 

@@ -246,11 +246,92 @@ class _SettingsColumns(QWidget):
             layout.insertWidget(layout.count() - 1, card)
 
 
+class SettingValueRow(QWidget):
+    """One settings value line, right edge aligned with the other fields.
+
+    Extra widgets sit on that same right edge. Pass ``actions`` plus
+    ``disclosure=True`` when those widgets open from the circle chevron:
+    actions on the left, chevron and field inside the fixed field width.
+    """
+
+    def __init__(self, *fields, actions: QWidget | None = None, disclosure: bool = False, parent=None):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.fields = list(fields)
+        self.actions = actions
+        self.disclosure: ModelProfileDisclosure | None = None
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        layout.addStretch(1)
+        if actions is not None:
+            actions.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            layout.addWidget(actions, 0, Qt.AlignmentFlag.AlignVCenter)
+            actions.hide()
+        if disclosure:
+            field = fields[0]
+            self.disclosure = ModelProfileDisclosure(self)
+            self.disclosure.clicked.connect(self.toggle)
+            box = QWidget()
+            box.setFixedWidth(_FIELD_WIDTH)
+            box.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            box_layout = QHBoxLayout(box)
+            box_layout.setContentsMargins(0, 0, 0, 0)
+            box_layout.setSpacing(8)
+            box_layout.addWidget(self.disclosure, 0, Qt.AlignmentFlag.AlignVCenter)
+            self.relax_field()
+            box_layout.addWidget(field, 1)
+            layout.addWidget(box, 0, Qt.AlignmentFlag.AlignVCenter)
+        else:
+            for field in fields:
+                layout.addWidget(field, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def relax_field(self) -> None:
+        """Let the field fill the fixed box after a later setFixedWidth."""
+        if self.disclosure is None or not self.fields:
+            return
+        field = self.fields[0]
+        field.setMinimumWidth(0)
+        field.setMaximumWidth(16777215)
+        field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def toggle(self) -> None:
+        self.set_expanded(self.actions is None or not self.actions.isVisible())
+
+    def set_expanded(self, expanded: bool) -> None:
+        if self.actions is None:
+            return
+        expanded = bool(expanded)
+        self.actions.setVisible(expanded)
+        if self.disclosure is not None:
+            self.disclosure.set_expanded(expanded)
+
+    def set_disclosure_visible(self, visible: bool) -> None:
+        if self.disclosure is None:
+            return
+        self.disclosure.setVisible(bool(visible))
+        if not visible:
+            self.set_expanded(False)
+
+
+def setting_action_group(*widgets: QWidget) -> QWidget:
+    """Buttons or panels that sit in a SettingValueRow's action slot."""
+    group = QWidget()
+    group.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+    layout = QHBoxLayout(group)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(8)
+    for widget in widgets:
+        layout.addWidget(widget)
+    return group
+
+
 class ModelProfileDisclosure(QToolButton):
     """Same circle chevron the result list paints. It only toggles; it is not a combo arrow."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("SettingDisclosure")
         self.setAutoRaise(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)

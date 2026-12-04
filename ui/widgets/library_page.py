@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ui.widgets.flow_layout import FlowLayout
-from ui.widgets.library_video_tree import LibraryGroupedVideoTree, LibraryIconButton
+from ui.widgets.library_video_tree import LibraryGroupedVideoTree, LibraryIconButton, toolbar_divider
 from ui.widgets.scaffold import PageScaffold, VSCard, VSProgressStatusRow
 from ui.widgets.styles import repolish_widget
 
@@ -58,12 +58,6 @@ class LibraryPage(QWidget):
         self.header = self.scaffold.header
         self.scaffold.hide_title_card()
         page_body = self.scaffold.content_layout
-
-        def _toolbar_divider():
-            divider = QFrame()
-            divider.setObjectName("ToolbarDivider")
-            divider.setFrameShape(QFrame.Shape.NoFrame)
-            return divider
 
         self.btn_add_lib = QPushButton()
         self.btn_add_lib.setObjectName("SuccessGhostButton")
@@ -133,10 +127,10 @@ class LibraryPage(QWidget):
 
         toolbar.addWidget(self.btn_add_lib)
         toolbar.addWidget(self.btn_remove_lib)
-        toolbar.addWidget(_toolbar_divider())
+        toolbar.addWidget(toolbar_divider())
         toolbar.addWidget(self.btn_sync_db)
         toolbar.addWidget(self.btn_refresh_visual_library)
-        self.visual_repair_divider = _toolbar_divider()
+        self.visual_repair_divider = toolbar_divider()
         self.visual_repair_divider.setVisible(False)
         toolbar.addWidget(self.visual_repair_divider)
         toolbar.addWidget(self.btn_index_issues)

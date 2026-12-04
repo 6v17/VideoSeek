@@ -157,7 +157,7 @@ def _command_bar(object_name: str = "UnderstandingCommandBar") -> tuple[QWidget,
 def _add_step_header(
     layout: QVBoxLayout,
     title: QLabel,
-    hint: QLabel,
+    hint: QLabel | None,
     trailing: QWidget | None = None,
 ) -> None:
     row = QHBoxLayout()
@@ -168,7 +168,8 @@ def _add_step_header(
     if trailing is not None:
         row.addWidget(trailing, 0, Qt.AlignmentFlag.AlignVCenter)
     layout.addLayout(row)
-    layout.addWidget(hint)
+    if hint is not None:
+        layout.addWidget(hint)
 
 
 class _UnderstandingSection(QWidget):
@@ -672,18 +673,15 @@ class UnderstandingEvidencePage(QWidget):
         layout.addWidget(self.services_panel, 1)
 
     def _build_generate_step(self, layout: QVBoxLayout) -> None:
-        prompt_row = QHBoxLayout()
-        prompt_row.setContentsMargins(0, 0, 0, 0)
-        prompt_row.setSpacing(8)
-        self.vlm_prompt_label = QLabel()
-        self.vlm_prompt_label.setObjectName("InlineFieldLabel")
+        self.vlm_prompt_label = _field_label()
         self.btn_reset_custom_prompts = _action_button("GhostButton")
-        prompt_row.addWidget(self.vlm_prompt_label, 0, Qt.AlignmentFlag.AlignVCenter)
-        prompt_row.addStretch(1)
-        prompt_row.addWidget(self.btn_reset_custom_prompts, 0)
-        layout.addLayout(prompt_row)
         self.vlm_prompt_hint = _step_hint()
-        layout.addWidget(self.vlm_prompt_hint)
+        _add_step_header(
+            layout,
+            self.vlm_prompt_label,
+            self.vlm_prompt_hint,
+            self.btn_reset_custom_prompts,
+        )
 
         self.vlm_prompt_tabs = QTabWidget()
         self.vlm_prompt_tabs.setObjectName("RecapPromptTabs")
@@ -756,16 +754,9 @@ class UnderstandingEvidencePage(QWidget):
         preview_col = QVBoxLayout(self.chunk_preview_wrap)
         preview_col.setContentsMargins(0, 0, 0, 0)
         preview_col.setSpacing(6)
-        preview_header = QHBoxLayout()
-        preview_header.setContentsMargins(0, 0, 0, 0)
-        preview_header.setSpacing(8)
-        self.chunk_preview_label = QLabel()
-        self.chunk_preview_label.setObjectName("InlineFieldLabel")
+        self.chunk_preview_label = _field_label()
         self.btn_chunk_preview_close = _action_button("GhostButton")
-        preview_header.addWidget(self.chunk_preview_label, 0)
-        preview_header.addStretch(1)
-        preview_header.addWidget(self.btn_chunk_preview_close, 0)
-        preview_col.addLayout(preview_header)
+        _add_step_header(preview_col, self.chunk_preview_label, None, self.btn_chunk_preview_close)
         self.chunk_preview_host = QWidget()
         self.chunk_preview_host.setObjectName("UnderstandingChunkPreviewHost")
         self.chunk_preview_host.setMinimumHeight(420)
@@ -901,18 +892,15 @@ class UnderstandingEvidencePage(QWidget):
         self._dialogue_table_stretch = None
 
     def _build_export_step(self, layout: QVBoxLayout) -> None:
-        prompt_row = QHBoxLayout()
-        prompt_row.setContentsMargins(0, 0, 0, 0)
-        prompt_row.setSpacing(8)
-        self.recap_prompt_label = QLabel()
-        self.recap_prompt_label.setObjectName("InlineFieldLabel")
+        self.recap_prompt_label = _field_label()
         self.btn_reset_recap_prompt = _action_button("GhostButton")
-        prompt_row.addWidget(self.recap_prompt_label, 0, Qt.AlignmentFlag.AlignVCenter)
-        prompt_row.addStretch(1)
-        prompt_row.addWidget(self.btn_reset_recap_prompt, 0)
-        layout.addLayout(prompt_row)
         self.recap_prompt_hint = _step_hint()
-        layout.addWidget(self.recap_prompt_hint)
+        _add_step_header(
+            layout,
+            self.recap_prompt_label,
+            self.recap_prompt_hint,
+            self.btn_reset_recap_prompt,
+        )
 
         self.recap_prompt_tabs = QTabWidget()
         self.recap_prompt_tabs.setObjectName("RecapPromptTabs")
