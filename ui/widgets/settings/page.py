@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -24,7 +24,9 @@ from ui.widgets.settings.controls import (
     _FIELD_WIDTH,
 )
 
-from ui.widgets.styles import repolish_widget
+from ui.widgets.search_action_icons import pencil_icon
+from ui.widgets.setting_fields import setting_popup_is_dark
+from ui.widgets.styles import repolish_widget, theme_color_map
 
 
 class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBuildMixin):
@@ -247,6 +249,41 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
             text = f"{self.input_fps.value():g} FPS"
         self.btn_open_sampling.setText(text)
         self.btn_open_sampling.setToolTip(text)
+
+    def apply_share_edit_icon(self, *, is_dark: bool | None = None) -> None:
+        button = getattr(self, "btn_edit_team_client_url", None)
+        if button is None:
+            return
+        if is_dark is None:
+            is_dark = setting_popup_is_dark(self)
+        colors = theme_color_map(bool(is_dark))
+        side = int(COMPONENT_SIZES["text_button_height"])
+        button.setFixedSize(side, side)
+        button.setIcon(pencil_icon(color=str(colors["ACCENT"]), disabled=str(colors["MUTED"])))
+        button.setIconSize(QSize(16, 16))
+
+    def set_share_mode_actions(self, mode: str) -> None:
+        mode = str(mode or "off")
+        self.share_agent_panel.setVisible(mode == "agent")
+        self.share_server_panel.setVisible(mode == "server")
+        self.share_client_panel.setVisible(mode == "client")
+        self.btn_share_mode_actions.setVisible(mode != "off")
+        if mode == "off":
+            self._hide_share_mode_actions()
+
+    def _toggle_share_mode_actions(self) -> None:
+        self._set_share_mode_actions_expanded(not self.share_mode_actions.isVisible())
+
+    def _show_share_mode_actions(self) -> None:
+        self._set_share_mode_actions_expanded(True)
+
+    def _hide_share_mode_actions(self) -> None:
+        self._set_share_mode_actions_expanded(False)
+
+    def _set_share_mode_actions_expanded(self, expanded: bool) -> None:
+        expanded = bool(expanded)
+        self.share_mode_actions.setVisible(expanded)
+        self.btn_share_mode_actions.set_expanded(expanded)
 
     def _toggle_model_profile_actions(self) -> None:
         self._set_model_profile_actions_expanded(not self.model_profile_actions.isVisible())

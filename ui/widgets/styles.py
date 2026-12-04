@@ -1015,6 +1015,16 @@ QPushButton::menu-indicator {
     background: __ACCENT_SOFT_HOVER__;
     border-color: __ACCENT__;
 }
+#AccentGhostButton[chrome="icon"] {
+    min-width: __H_BUTTON__;
+    max-width: __H_BUTTON__;
+    min-height: __H_BUTTON__;
+    max-height: __H_BUTTON__;
+    padding: 0;
+}
+#AccentGhostButton[chrome="icon"]:pressed {
+    padding: 0;
+}
 #AccentGhostButton:disabled {
     background: __FIELD__;
     border-color: __LINE__;

@@ -264,3 +264,99 @@ class SettingsFormRowTests(unittest.TestCase):
             page.hide()
             page.deleteLater()
             self.app.setStyleSheet(previous)
+
+    def test_share_mode_actions_stay_on_the_combo_row(self):
+        previous = self.app.styleSheet()
+        self.app.setStyleSheet(LIGHT_STYLE)
+        page = SettingsPage()
+        page.configure_form_labels(get_texts("zh"))
+        page.resize(1400, 800)
+        page.show()
+        try:
+            self.app.processEvents()
+
+            def right_edge(widget):
+                origin = widget.mapTo(page, widget.rect().topLeft())
+                return origin.x() + widget.width()
+
+            self.assertFalse(hasattr(page, "team_share_dialog"))
+            self.assertFalse(hasattr(page, "btn_open_team_share"))
+            page.set_share_mode_actions("off")
+            self.assertFalse(page.btn_share_mode_actions.isVisible())
+            self.assertFalse(page.share_mode_actions.isVisible())
+            page.set_share_mode_actions("agent")
+            self.assertTrue(page.btn_share_mode_actions.isVisible())
+            self.assertFalse(page.share_mode_actions.isVisible())
+            self.assertEqual(page.btn_copy_agent_api_url.text(), "地址")
+            self.assertEqual(page.btn_copy_agent_starter.text(), "说明")
+            self.assertEqual(page.btn_copy_mcp_config.text(), "MCP")
+            self.assertEqual(page.btn_copy_agent_api_url.toolTip(), "复制接口地址")
+            self.assertEqual(page.btn_edit_team_client_url.text(), "")
+            self.assertFalse(page.btn_edit_team_client_url.icon().isNull())
+            self.assertEqual(page.btn_edit_team_client_url.toolTip(), "编辑服务地址")
+            self.assertEqual(
+                page.btn_edit_team_client_url.width(),
+                page.btn_edit_team_client_url.height(),
+            )
+            self.assertGreaterEqual(
+                page.btn_edit_team_client_url.height(),
+                int(COMPONENT_SIZES["text_button_height"]),
+            )
+            page._show_share_mode_actions()
+            self.app.processEvents()
+            self.assertTrue(page.share_agent_panel.isVisible())
+            self.assertFalse(page.share_server_panel.isVisible())
+            self.assertIs(page.btn_copy_mcp_config.parentWidget(), page.share_agent_panel)
+            combo_top = page.input_team_mode.mapTo(page, QPoint(0, 0)).y()
+            combo_bottom = combo_top + page.input_team_mode.height()
+            action_mid = page.btn_copy_agent_api_url.mapTo(
+                page, QPoint(0, page.btn_copy_agent_api_url.height() // 2)
+            ).y()
+            self.assertEqual(
+                page.btn_copy_agent_api_url.width(),
+                page.btn_copy_agent_api_url.sizeHint().width(),
+            )
+            self.assertGreaterEqual(
+                page.btn_copy_agent_api_url.height(),
+                int(COMPONENT_SIZES["text_button_height"]),
+            )
+            self.assertGreater(action_mid, combo_top)
+            self.assertLess(action_mid, combo_bottom)
+            self.assertEqual(page.btn_share_mode_actions.width(), 32)
+            self.assertLessEqual(
+                abs(right_edge(page.input_team_mode) - right_edge(page.input_close_window_action)),
+                1,
+            )
+            mcp_right = page.btn_copy_mcp_config.mapTo(
+                page, page.btn_copy_mcp_config.rect().topLeft()
+            ).x() + page.btn_copy_mcp_config.width()
+            disclosure_left = page.btn_share_mode_actions.mapTo(
+                page, page.btn_share_mode_actions.rect().topLeft()
+            ).x()
+            gap_before = disclosure_left - mcp_right
+            bar = page.scroll.verticalScrollBar()
+            bar.setValue(min(80, bar.maximum()))
+            self.app.processEvents()
+            mcp_after = page.btn_copy_mcp_config.mapTo(
+                page, page.btn_copy_mcp_config.rect().topLeft()
+            ).x() + page.btn_copy_mcp_config.width()
+            disclosure_after = page.btn_share_mode_actions.mapTo(
+                page, page.btn_share_mode_actions.rect().topLeft()
+            ).x()
+            self.assertEqual(disclosure_after - mcp_after, gap_before)
+            page.btn_share_mode_actions.click()
+            self.assertFalse(page.share_mode_actions.isVisible())
+            page.set_share_mode_actions("server")
+            page._show_share_mode_actions()
+            self.app.processEvents()
+            self.assertTrue(page.share_server_panel.isVisible())
+            self.assertFalse(page.share_agent_panel.isVisible())
+            self.assertIs(page.input_team_share_url.parentWidget(), page.share_server_panel)
+            self.assertLessEqual(
+                abs(right_edge(page.input_team_mode) - right_edge(page.input_close_window_action)),
+                1,
+            )
+        finally:
+            page.hide()
+            page.deleteLater()
+            self.app.setStyleSheet(previous)

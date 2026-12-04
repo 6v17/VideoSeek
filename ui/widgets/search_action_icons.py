@@ -13,6 +13,10 @@ _TRASH = (
 )
 _CHEVRON_DOWN = '<path d="M6.5 9.5 12 15 17.5 9.5"/>'
 _CHEVRON_UP = '<path d="M6.5 14.5 12 9 17.5 14.5"/>'
+_PENCIL = (
+    '<path d="M13.4 5.4 18.6 10.6"/>'
+    '<path d="M15.1 3.7a1.6 1.6 0 0 1 2.3 0l2.9 2.9a1.6 1.6 0 0 1 0 2.3L8.1 21.1 3.2 20.6 2.7 15.7Z"/>'
+)
 
 
 def _pixmap(body: str, color: str, size: int) -> QPixmap:
@@ -47,3 +51,7 @@ def trash_icon(*, color: str, disabled: str, size: int = 16) -> QIcon:
 
 def chevron_icon(*, up: bool, color: str, disabled: str, size: int = 16) -> QIcon:
     return _icon(_CHEVRON_UP if up else _CHEVRON_DOWN, color=color, disabled=disabled, size=size)
+
+
+def pencil_icon(*, color: str, disabled: str, size: int = 16) -> QIcon:
+    return _icon(_PENCIL, color=color, disabled=disabled, size=size)

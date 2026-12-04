@@ -1,6 +1,6 @@
 """Team share mode: server, client, and the switch between them."""
 
-from PySide6.QtCore import QEventLoop
+from PySide6.QtCore import QEventLoop, Qt
 from PySide6.QtWidgets import QApplication
 
 from src.app.config import DEFAULT_CONFIG, load_config, save_config
@@ -60,17 +60,12 @@ class SettingsTeamMixin:
         return f"http://{detect_lan_ip()}:{media_port}"
 
     def update_share_mode_chrome(self, mode: str | None = None, *, pending: bool = False):
-        """Show mode-specific controls under the share-mode combo."""
+        """Show the current mode's actions on the share-mode row."""
         if not hasattr(self, "settings_page"):
             return
         page = self.settings_page
         mode = str(mode or page.input_team_mode.currentData() or "off")
-        page.share_agent_row.setVisible(mode == "agent")
-        page.share_client_panel.setVisible(mode == "client")
-        page.btn_open_team_share.setVisible(mode == "server")
-        page.share_server_panel.setVisible(mode == "server")
-        if mode != "server" and page.team_share_dialog.isVisible():
-            page.team_share_dialog.hide()
+        page.set_share_mode_actions(mode)
 
         if mode == "server":
             api_url = self.preview_server_api_url()
@@ -85,19 +80,23 @@ class SettingsTeamMixin:
         elif mode == "client":
             url = str(page.input_team_server_url.text() or "").strip()
             if url:
-                page.lbl_team_client_url.setText(
-                    self.texts.get(
-                        "setting_team_client_url_display",
-                        "服务机：{url}",
-                    ).format(url=url)
-                )
+                shown = self.texts.get(
+                    "setting_team_client_url_display",
+                    "服务机：{url}",
+                ).format(url=url)
             else:
-                page.lbl_team_client_url.setText(
-                    self.texts.get(
-                        "setting_team_client_url_empty",
-                        "尚未填写服务机地址",
-                    )
+                shown = self.texts.get(
+                    "setting_team_client_url_empty",
+                    "尚未填写服务机地址",
                 )
+            page.lbl_team_client_url.setToolTip(shown)
+            page.lbl_team_client_url.setText(
+                page.lbl_team_client_url.fontMetrics().elidedText(
+                    shown,
+                    Qt.TextElideMode.ElideMiddle,
+                    180,
+                )
+            )
         elif mode == "agent":
             running = hasattr(self, "agent_api_controller") and self.agent_api_controller.is_running()
             page.btn_copy_agent_api_url.setEnabled(bool(running and not pending))

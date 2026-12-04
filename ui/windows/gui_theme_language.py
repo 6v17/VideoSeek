@@ -26,6 +26,9 @@ class ThemeLanguageGuiMixin:
             page = getattr(self, name, None)
             if page is not None:
                 apply_library_toolbar_icons(page, is_dark=dark)
+        settings = getattr(self, "settings_page", None)
+        if settings is not None and hasattr(settings, "apply_share_edit_icon"):
+            settings.apply_share_edit_icon(is_dark=dark)
         understanding = getattr(self, "understanding_page", None)
         if understanding is not None:
             apply_understanding_dialogue_icons(understanding, is_dark=dark)
