@@ -102,8 +102,7 @@ class PresetImageChip(QWidget):
     def _on_selection_changed(self):
         selected = self.checkbox.isChecked()
         self.thumb_wrap.setProperty("selected", selected)
-        self.style().unpolish(self.thumb_wrap)
-        self.style().polish(self.thumb_wrap)
+        repolish_widget(self.thumb_wrap)
         self.thumb_wrap.update()
         self.selection_changed.emit()
 

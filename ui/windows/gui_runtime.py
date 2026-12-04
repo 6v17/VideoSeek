@@ -23,16 +23,11 @@ def _repolish_runtime_banner(banner) -> None:
     """Dynamic bannerTone only restyles after unpolish/polish, including the mark."""
     from PySide6.QtWidgets import QLabel, QPushButton
 
-    style = banner.style()
-    if style is not None:
-        style.unpolish(banner)
-        style.polish(banner)
+    from ui.widgets.styles import repolish_widget
+
+    repolish_widget(banner)
     for child in list(banner.findChildren(QLabel)) + list(banner.findChildren(QPushButton)):
-        child_style = child.style()
-        if child_style is None:
-            continue
-        child_style.unpolish(child)
-        child_style.polish(child)
+        repolish_widget(child)
 
 
 class RuntimeGuiMixin:

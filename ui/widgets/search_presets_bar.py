@@ -6,6 +6,8 @@ from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QWidget
 
+from ui.widgets.styles import repolish_widget
+
 _TRACK_HEIGHT = 32
 _CHIP_HEIGHT = 26
 
@@ -124,10 +126,8 @@ class SearchPresetsBar(QWidget):
     def _sync_track_hover(self) -> None:
         self.setProperty("trackHover", self._track_hover)
         self.scroll.setProperty("trackHover", self._track_hover)
-        self.style().unpolish(self)
-        self.style().polish(self)
-        self.style().unpolish(self.scroll)
-        self.style().polish(self.scroll)
+        repolish_widget(self)
+        repolish_widget(self.scroll)
         self.update()
 
     def enterEvent(self, event):  # noqa: N802

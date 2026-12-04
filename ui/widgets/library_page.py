@@ -61,10 +61,8 @@ class LibraryPage(QWidget):
 
         def _toolbar_divider():
             divider = QFrame()
-            divider.setFrameShape(QFrame.VLine)
-            divider.setFrameShadow(QFrame.Plain)
             divider.setObjectName("ToolbarDivider")
-            divider.setFixedSize(1, 22)
+            divider.setFrameShape(QFrame.Shape.NoFrame)
             return divider
 
         self.btn_add_lib = QPushButton()

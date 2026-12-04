@@ -29,6 +29,7 @@ from ui.playback.preview_keyboard import (
     resolve_seek_base_ms,
 )
 from ui.widgets.layout import COMPONENT_SIZES
+from ui.widgets.styles import repolish_widget
 from ui.widgets.typography import tabular_qfont
 
 logger = get_logger("expanded_preview_chrome")
@@ -255,8 +256,7 @@ class ExpandedPreviewChrome(QWidget):
                 seen.add(token)
                 if scratch.objectName() != role:
                     scratch.setObjectName(role)
-                    scratch.style().unpolish(scratch)
-                    scratch.style().polish(scratch)
+                    repolish_widget(scratch)
                 scratch.setFont(button.font())
                 scratch.setText(text)
                 hint = scratch.sizeHint()

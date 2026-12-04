@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from src.services.search_scope import normalize_scope_path
 from ui.widgets.library_video_tree import expanded_library_list_height
+from ui.widgets.styles import repolish_widget
 from ui.widgets.list_find_bar import (
     ListFindBar,
     ListFindHit,
@@ -380,10 +381,7 @@ class VideoScopeTreeWidget(QWidget):
             if str(card.property("focused") or "") == want:
                 continue
             card.setProperty("focused", want)
-            style = card.style()
-            if style is not None:
-                style.unpolish(card)
-                style.polish(card)
+            repolish_widget(card)
             card.update()
 
     def _rebuild_find_hits(self, *, reveal: bool, reset_index: bool = False) -> None:
@@ -593,10 +591,7 @@ class VideoScopeTreeWidget(QWidget):
         card = block.card
         if card is not None:
             card.setProperty("expanded", "true" if block.expanded else "false")
-            style = card.style()
-            if style is not None:
-                style.unpolish(card)
-                style.polish(card)
+            repolish_widget(card)
         if block.collapse is not None:
             block.collapse.setArrowType(
                 Qt.ArrowType.DownArrow if block.expanded else Qt.ArrowType.RightArrow

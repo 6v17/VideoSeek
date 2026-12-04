@@ -6,6 +6,7 @@ Search copy lives on `ui.windows.search.SearchGuiMixin.apply_search_texts`.
 from src.app.config import get_app_version
 from src.app.plugins import get_registry
 from ui.widgets.button_roles import set_button_role
+from ui.widgets.styles import repolish_widget
 
 
 class ApplyShellTextsMixin:
@@ -44,13 +45,11 @@ class ApplyShellTextsMixin:
             set_button_role(self.sidebar.btn_notice, "AccentGhostButton", chrome="update")
         else:
             set_button_role(self.sidebar.btn_notice, "GhostButton", chrome="sidebarFooter")
-        self.sidebar.btn_notice.style().unpolish(self.sidebar.btn_notice)
-        self.sidebar.btn_notice.style().polish(self.sidebar.btn_notice)
+        repolish_widget(self.sidebar.btn_notice)
         self.sidebar.btn_notice.update()
         self.sidebar.btn_about.setText(t["about_short"])
         set_button_role(self.sidebar.btn_about, "GhostButton", chrome="sidebarFooter")
-        self.sidebar.btn_about.style().unpolish(self.sidebar.btn_about)
-        self.sidebar.btn_about.style().polish(self.sidebar.btn_about)
+        repolish_widget(self.sidebar.btn_about)
         self.sidebar.btn_about.update()
         self.sidebar.btn_language.setText(t["language_toggle"])
         self._refresh_sidebar_icon_buttons(t)

@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from ui.widgets.button_roles import set_button_role
 from ui.widgets.layout import COMPONENT_SIZES
+from ui.widgets.styles import repolish_widget
 from ui.widgets.list_find_bar import (
     ListFindBar,
     ListFindHit,
@@ -970,10 +971,7 @@ class LibraryGroupedVideoTree(QWidget):
         if lib_path and not os.path.isdir(lib_path) and not remote:
             self._set_status_label_text(label, self._offline_status_text or "Path missing")
             label.setProperty("libSync", "offline")
-            style = label.style()
-            if style is not None:
-                style.unpolish(label)
-                style.polish(label)
+            repolish_widget(label)
             return
         total = len(block.entries)
         ready = sum(1 for ent in block.entries if self._entry_is_ready(ent))
@@ -985,10 +983,7 @@ class LibraryGroupedVideoTree(QWidget):
             except Exception:
                 self._set_status_label_text(label, self._shared_status_template or "Shared library")
             label.setProperty("libSync", "shared")
-            style = label.style()
-            if style is not None:
-                style.unpolish(label)
-                style.polish(label)
+            repolish_widget(label)
             return
         template = self._status_template or "{ready}/{total}"
         try:
@@ -996,10 +991,7 @@ class LibraryGroupedVideoTree(QWidget):
         except Exception:
             self._set_status_label_text(label, f"{ready}/{total}")
         label.setProperty("libSync", "needs_fix" if needs_fix else "")
-        style = label.style()
-        if style is not None:
-            style.unpolish(label)
-            style.polish(label)
+        repolish_widget(label)
 
     def collect_checked_entries(self) -> list[dict]:
         out: list[dict] = []
@@ -1126,10 +1118,7 @@ class LibraryGroupedVideoTree(QWidget):
             if str(card.property("focused") or "") == want:
                 continue
             card.setProperty("focused", want)
-            style = card.style()
-            if style is not None:
-                style.unpolish(card)
-                style.polish(card)
+            repolish_widget(card)
             card.update()
 
     def _rebuild_find_hits(self, *, reveal: bool, reset_index: bool = False) -> None:
@@ -1384,10 +1373,7 @@ class LibraryGroupedVideoTree(QWidget):
         card = block.card
         if card is not None:
             card.setProperty("expanded", "true" if block.expanded else "false")
-            style = card.style()
-            if style is not None:
-                style.unpolish(card)
-                style.polish(card)
+            repolish_widget(card)
         if block.collapse is not None:
             block.collapse.setArrowType(
                 Qt.ArrowType.DownArrow if block.expanded else Qt.ArrowType.RightArrow

@@ -7,6 +7,7 @@ import os
 
 from ui.controllers.agent_api_controller import AgentApiController
 from ui.controllers.team_mode_controller import TeamModeController
+from ui.widgets.styles import repolish_widget
 
 from src.app.config import (
     DEFAULT_CONFIG,
@@ -281,9 +282,7 @@ class SettingsActionsMixin:
         # so a clean form does not demote Save back to a ghost button.
         if btn.objectName() != "PrimaryButton":
             btn.setObjectName("PrimaryButton")
-            style = btn.style()
-            style.unpolish(btn)
-            style.polish(btn)
+            repolish_widget(btn)
             btn.update()
 
     def _populate_model_profile_options(self, config):

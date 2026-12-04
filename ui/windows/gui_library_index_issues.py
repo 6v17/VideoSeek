@@ -15,6 +15,7 @@ from src.storage.asset_store import load_model_metadata
 from src.storage.lance_store import format_byte_size
 from src.utils import open_folder_in_explorer, open_in_explorer
 from ui.dialogs import ResourceTableDialog
+from ui.widgets.styles import repolish_widget
 from ui.workers import LocalVectorDetailsWorker
 
 
@@ -268,8 +269,7 @@ class LibraryIndexIssuesMixin:
         button.setVisible(show)
         button.setEnabled(show)
         button.setObjectName("WarningButton" if show else "GhostButton")
-        button.style().unpolish(button)
-        button.style().polish(button)
+        repolish_widget(button)
         button.update()
         self._sync_visual_repair_divider()
 
@@ -299,10 +299,7 @@ class LibraryIndexIssuesMixin:
         button.setVisible(has_content)
         button.setEnabled(has_content and not force_disabled)
         button.setObjectName("WarningButton" if has_content else "GhostButton")
-        style = button.style()
-        if style is not None:
-            style.unpolish(button)
-            style.polish(button)
+        repolish_widget(button)
         button.update()
         self._sync_visual_repair_divider()
 
@@ -381,10 +378,7 @@ class LibraryIndexIssuesMixin:
 
     def _apply_fix_missing_vectors_button_chrome(self, button, *, actionable: bool) -> None:
         button.setObjectName("WarningButton" if actionable else "GhostButton")
-        style = button.style()
-        if style is not None:
-            style.unpolish(button)
-            style.polish(button)
+        repolish_widget(button)
         button.update()
         self._sync_visual_repair_divider()
 

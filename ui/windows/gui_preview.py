@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from src.app.logging_utils import get_logger
 from ui.controllers.preview_controller import PreviewController
+from ui.widgets.styles import repolish_widget
 from ui.playback.preview_dialog import PreviewDialog
 
 logger = get_logger("gui_preview")
@@ -1178,9 +1179,7 @@ class PreviewActionsMixin:
         if button.objectName() == object_name:
             return
         button.setObjectName(object_name)
-        style = button.style()
-        style.unpolish(button)
-        style.polish(button)
+        repolish_widget(button)
         button.update()
 
     def _bind_preview_controller(self):

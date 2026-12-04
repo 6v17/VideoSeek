@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.button_roles import name_line_edit_clear_button
+from ui.widgets.styles import repolish_widget
 
 
 @dataclass(frozen=True)
@@ -81,14 +82,9 @@ def collect_grouped_find_hits(blocks: Sequence[Any], query: str) -> list[ListFin
 
 
 def _repolish(widget: QWidget | None) -> None:
-    if widget is None:
-        return
-    style = widget.style()
-    if style is None:
-        return
-    style.unpolish(widget)
-    style.polish(widget)
-    widget.update()
+    repolish_widget(widget)
+    if widget is not None:
+        widget.update()
 
 
 def clear_find_hit_highlights(blocks: Sequence[Any]) -> None:

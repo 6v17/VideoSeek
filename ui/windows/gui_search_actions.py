@@ -10,6 +10,7 @@ from src.web.display_qr import build_qr_pixmap
 from ui.controllers.mobile_bridge_controller import MobileBridgeController
 from ui.controllers.search_controller import SearchController
 from ui.dialogs import MobileBridgeDialog, SkipEdgesDialog
+from ui.widgets.styles import repolish_widget
 
 
 class SearchActionsGuiMixin:
@@ -628,16 +629,14 @@ class SearchActionsGuiMixin:
         toggle.setChecked(is_running)
         toggle.blockSignals(False)
         toggle.setProperty("bridgeState", "on" if is_running else "off")
-        toggle.style().unpolish(toggle)
-        toggle.style().polish(toggle)
+        repolish_widget(toggle)
         toggle.update()
         toggle.setText(self._mobile_bridge_toggle_text(is_running))
         toggle.setToolTip(
             self.texts["mobile_bridge_stop"] if is_running else self.texts["mobile_bridge_start"]
         )
         qr.setEnabled(is_running)
-        qr.style().unpolish(qr)
-        qr.style().polish(qr)
+        repolish_widget(qr)
         qr.update()
 
     def _mobile_bridge_toggle_text(self, is_running, texts=None):

@@ -1065,9 +1065,12 @@ QPushButton::menu-indicator {
 #ToolbarDivider {
     color: __LINE__;
     background: __LINE__;
+    border: none;
     min-width: 1px;
     max-width: 1px;
-    margin: __SPACE_2__ __SPACE_1__;
+    min-height: __H_BUTTON__;
+    max-height: __H_BUTTON__;
+    margin: 0 __SPACE_1__;
 }
 #GhostButton[chrome="nav"] {
     text-align: left;

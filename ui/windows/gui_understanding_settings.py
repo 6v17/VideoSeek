@@ -17,6 +17,7 @@ from src.services.understanding_resource_service import (
     normalize_remote_vlm_provider_mode,
     set_remote_vlm_api_key_for_preset,
 )
+from ui.widgets.styles import repolish_widget
 from ui.workers import RemoteVlmConnectionTestWorker
 
 
@@ -273,16 +274,12 @@ class UnderstandingSettingsMixin:
             sync_top_bar()
         if page.btn_generate_evidence.objectName() != "PrimaryButton":
             page.btn_generate_evidence.setObjectName("PrimaryButton")
-            style = page.btn_generate_evidence.style()
-            style.unpolish(page.btn_generate_evidence)
-            style.polish(page.btn_generate_evidence)
+            repolish_widget(page.btn_generate_evidence)
             page.btn_generate_evidence.update()
         if getattr(page, "btn_generate_batch", None) is not None:
             if page.btn_generate_batch.objectName() != "AccentGhostButton":
                 page.btn_generate_batch.setObjectName("AccentGhostButton")
-                style = page.btn_generate_batch.style()
-                style.unpolish(page.btn_generate_batch)
-                style.polish(page.btn_generate_batch)
+                repolish_widget(page.btn_generate_batch)
                 page.btn_generate_batch.update()
         if getattr(page, "btn_project_tags", None) is not None:
             page.btn_project_tags.setVisible(not is_motion)
@@ -297,9 +294,7 @@ class UnderstandingSettingsMixin:
             )
             if page.btn_project_tags.objectName() != "SuccessGhostButton":
                 page.btn_project_tags.setObjectName("SuccessGhostButton")
-                style = page.btn_project_tags.style()
-                style.unpolish(page.btn_project_tags)
-                style.polish(page.btn_project_tags)
+                repolish_widget(page.btn_project_tags)
                 page.btn_project_tags.update()
 
         # Tags mode: tagging + sync only. Change mode: ASR + change notes + recap (no sync).
