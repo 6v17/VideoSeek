@@ -164,6 +164,41 @@ class RoundedFrameTests(unittest.TestCase):
             popup.hide()
             popup.deleteLater()
 
+    def test_windows11_combo_popup_does_not_warn_about_point_size(self):
+        from PySide6.QtCore import qInstallMessageHandler
+        from PySide6.QtWidgets import QComboBox
+
+        hits: list[str] = []
+
+        def handler(_mode, _ctx, msg):
+            if "setPointSize" in str(msg):
+                hits.append(str(msg))
+
+        style_key = str(self.app.style().objectName() or "Fusion")
+        if style_key not in QStyleFactory.keys():
+            style_key = "Fusion"
+        previous_sheet = self.app.styleSheet()
+        page = QWidget()
+        page.setObjectName("SettingsPage")
+        box = QComboBox(page)
+        box.addItems(["自动", "CUDA"])
+        qInstallMessageHandler(handler)
+        try:
+            self.app.setStyle(RoundedFrameStyle("windows11"))
+            self.app.setStyleSheet(DARK_STYLE)
+            page.show()
+            self.app.processEvents()
+            box.showPopup()
+            self.app.processEvents()
+            self.assertEqual(hits, [])
+        finally:
+            qInstallMessageHandler(None)
+            box.hidePopup()
+            page.hide()
+            page.deleteLater()
+            self.app.setStyleSheet(previous_sheet)
+            self.app.setStyle(RoundedFrameStyle(style_key))
+
     def test_rounded_region_excludes_the_corner_pixel(self):
         region = rounded_region(QRect(0, 0, 80, 40), 8)
         self.assertFalse(region.contains(QPoint(0, 0)))

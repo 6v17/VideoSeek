@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -249,55 +248,17 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self.btn_open_sampling.setText(text)
         self.btn_open_sampling.setToolTip(text)
 
-    def eventFilter(self, watched, event) -> bool:  # noqa: N802 — Qt API
-        actions = getattr(self, "model_profile_actions", None)
-        manage = getattr(self, "btn_manage_model_profile", None)
-        if actions is not None and manage is not None and (
-            watched is manage or watched is actions or actions.isAncestorOf(watched)
-        ):
-            kind = event.type()
-            if kind in (QEvent.Type.Enter, QEvent.Type.HoverEnter, QEvent.Type.MouseMove):
-                self._show_model_profile_actions()
-            elif kind in (QEvent.Type.Leave, QEvent.Type.HoverLeave):
-                QTimer.singleShot(0, self._hide_model_profile_actions_if_left)
-        return super().eventFilter(watched, event)
+    def _toggle_model_profile_actions(self) -> None:
+        self._set_model_profile_actions_expanded(not self.model_profile_actions.isVisible())
 
     def _show_model_profile_actions(self) -> None:
-        button = self.btn_manage_model_profile
-        strip = self.model_profile_actions
-        if not button.isVisible():
-            return
-        origin = button.mapTo(self, QPoint(0, 0))
-        limit = max(button.width(), origin.x() - 6 - self._model_profile_strip_left(button))
-        strip.setMinimumWidth(0)
-        strip.setMaximumWidth(16777215)
-        strip.setFixedWidth(limit)
-        strip.relayout()
-        width = max(26, min(limit, strip.content_width()))
-        if strip.width() != width:
-            strip.setFixedWidth(width)
-            strip.relayout()
-        height = max(strip.minimumHeight(), 26)
-        strip.setFixedHeight(height)
-        y = origin.y() + max(0, (button.height() - height) // 2)
-        strip.move(origin.x() - 6 - strip.width(), y)
-        strip.show()
-        strip.raise_()
+        self._set_model_profile_actions_expanded(True)
 
-    def _model_profile_strip_left(self, button) -> int:
-        host = button.parentWidget()
-        while host is not None and host is not self:
-            if str(host.objectName() or "") in {"PanelCard", "SubPanelCard", "Card"}:
-                return host.mapTo(self, QPoint(8, 0)).x()
-            host = host.parentWidget()
-        return 8
+    def _hide_model_profile_actions(self) -> None:
+        self._set_model_profile_actions_expanded(False)
 
-    def _hide_model_profile_actions_if_left(self) -> None:
-        button = self.btn_manage_model_profile
-        strip = self.model_profile_actions
-        if button.rect().contains(button.mapFromGlobal(QCursor.pos())):
-            return
-        if strip.rect().contains(strip.mapFromGlobal(QCursor.pos())):
-            return
-        strip.hide()
+    def _set_model_profile_actions_expanded(self, expanded: bool) -> None:
+        expanded = bool(expanded)
+        self.model_profile_actions.setVisible(expanded)
+        self.btn_manage_model_profile.set_expanded(expanded)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from src.app.logging_utils import display_home_path
 from ui.widgets.layout import COMPONENT_SIZES
+from ui.widgets.search_result_delegates import paint_action_disclosure
 
 class _SettingsStatusLabel(QLabel):
     """One line beside Save. A longer result is already shown in the save dialog."""
@@ -242,6 +244,34 @@ class _SettingsColumns(QWidget):
     def _place(self, layout: QVBoxLayout, cards: list[QWidget]) -> None:
         for card in cards:
             layout.insertWidget(layout.count() - 1, card)
+
+
+class ModelProfileDisclosure(QToolButton):
+    """Same circle chevron the result list paints. It only toggles; it is not a combo arrow."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAutoRaise(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setFixedSize(32, 32)
+        self._expanded = False
+
+    def set_expanded(self, expanded: bool) -> None:
+        expanded = bool(expanded)
+        if self._expanded == expanded:
+            return
+        self._expanded = expanded
+        self.update()
+
+    def is_expanded(self) -> bool:
+        return self._expanded
+
+    def paintEvent(self, event) -> None:  # noqa: N802 — Qt API
+        del event
+        painter = QPainter(self)
+        paint_action_disclosure(painter, self.rect(), expanded=self._expanded)
+        painter.end()
 
 
 def _compact_action_button(button: QPushButton) -> None:

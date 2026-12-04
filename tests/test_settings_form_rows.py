@@ -7,6 +7,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QSizePolicy, QStyle, QStyleOptionButton, QWidget
 
 from src.app.i18n import get_texts
+from ui.widgets.layout import COMPONENT_SIZES
 from ui.widgets.settings.page import SettingsPage, ToggleSwitch
 from ui.widgets.styles import LIGHT_STYLE
 
@@ -168,21 +169,45 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertFalse(hasattr(page, "model_profile_dialog"))
         self.assertFalse(page.model_profile_actions.isVisible())
         self.assertIs(page.btn_rediscover_models.parentWidget(), page.model_profile_actions)
+        self.assertFalse(page.btn_manage_model_profile.is_expanded())
         page.configure_form_labels(get_texts("en"))
         self.app.processEvents()
         page._show_model_profile_actions()
+        self.app.processEvents()
         self.assertTrue(page.model_profile_actions.isVisible())
-        self.assertGreaterEqual(
-            page.btn_rediscover_models.width(),
-            page.btn_rediscover_models.fontMetrics().horizontalAdvance(page.btn_rediscover_models.text()),
-        )
+        self.assertTrue(page.btn_manage_model_profile.is_expanded())
         remove_right = page.btn_remove_model_profile.mapTo(
             page, page.btn_remove_model_profile.rect().topLeft()
         ).x() + page.btn_remove_model_profile.width()
         manage_left = page.btn_manage_model_profile.mapTo(
             page, page.btn_manage_model_profile.rect().topLeft()
         ).x()
-        self.assertLess(remove_right, manage_left)
+        combo_top = page.input_active_model_profile.mapTo(page, QPoint(0, 0)).y()
+        combo_bottom = combo_top + page.input_active_model_profile.height()
+        action_mid = page.btn_rediscover_models.mapTo(
+            page, QPoint(0, page.btn_rediscover_models.height() // 2)
+        ).y()
+        self.assertEqual(page.btn_rediscover_models.width(), page.btn_rediscover_models.sizeHint().width())
+        self.assertEqual(page.btn_remove_model_profile.width(), page.btn_remove_model_profile.sizeHint().width())
+        self.assertGreater(action_mid, combo_top)
+        self.assertLess(action_mid, combo_bottom)
+        self.assertLessEqual(
+            abs(right_edge(page.input_active_model_profile) - right_edge(page.input_inference_ep)),
+            1,
+        )
+        self.assertEqual(page.btn_manage_model_profile.width(), 32)
+        gap_before = manage_left - remove_right
+        bar = page.scroll.verticalScrollBar()
+        bar.setValue(min(120, bar.maximum()))
+        self.app.processEvents()
+        self.assertGreater(bar.value(), 0)
+        remove_after = page.btn_remove_model_profile.mapTo(
+            page, page.btn_remove_model_profile.rect().topLeft()
+        ).x() + page.btn_remove_model_profile.width()
+        manage_after = page.btn_manage_model_profile.mapTo(
+            page, page.btn_manage_model_profile.rect().topLeft()
+        ).x()
+        self.assertEqual(manage_after - remove_after, gap_before)
         self.assertTrue(page.search_telemetry_body_widget.isVisible())
         user_path = r"C:\Users\liuwe\AppData\Local\VideoSeek\ffmpeg.exe"
         page.input_ffmpeg_path.setText(user_path)
@@ -208,3 +233,34 @@ class SettingsFormRowTests(unittest.TestCase):
         for container in containers:
             self.assertGreaterEqual(container.height(), 56)
         page.hide()
+
+    def test_model_profile_actions_use_the_button_height(self):
+        previous = self.app.styleSheet()
+        self.app.setStyleSheet(LIGHT_STYLE)
+        page = SettingsPage()
+        page.configure_form_labels(get_texts("zh"))
+        page.resize(980, 720)
+        page.show()
+        try:
+            self.app.processEvents()
+            page._show_model_profile_actions()
+            self.app.processEvents()
+            self.assertGreaterEqual(
+                page.btn_rediscover_models.height(),
+                int(COMPONENT_SIZES["text_button_height"]),
+            )
+            self.assertGreaterEqual(
+                page.model_profile_actions.height(),
+                int(COMPONENT_SIZES["text_button_height"]),
+            )
+            page._hide_model_profile_actions()
+            self.assertFalse(page.btn_manage_model_profile.is_expanded())
+            page.btn_manage_model_profile.click()
+            self.assertTrue(page.model_profile_actions.isVisible())
+            self.assertTrue(page.btn_manage_model_profile.is_expanded())
+            page.btn_manage_model_profile.click()
+            self.assertFalse(page.model_profile_actions.isVisible())
+        finally:
+            page.hide()
+            page.deleteLater()
+            self.app.setStyleSheet(previous)

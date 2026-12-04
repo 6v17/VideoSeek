@@ -26,6 +26,7 @@ from ui.widgets.layout import COMPONENT_SIZES
 from ui.widgets.scaffold import PageScaffold, VSCard
 from ui.widgets.settings.controls import (
     ElidedPathEdit,
+    ModelProfileDisclosure,
     RightAlignedButtonRow,
     ToggleSwitch,
     _FIELD_WIDTH,
@@ -634,9 +635,8 @@ class SettingsBuildMixin:
         self.btn_import_pc_migrate.clicked.connect(self.pc_migrate_dialog.hide)
 
         self.input_active_model_profile_bundle = QWidget()
-        self.input_active_model_profile_bundle.setFixedWidth(_FIELD_WIDTH)
         self.input_active_model_profile_bundle.setSizePolicy(
-            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
         active_model_profile_bundle_layout = QHBoxLayout(self.input_active_model_profile_bundle)
         active_model_profile_bundle_layout.setContentsMargins(0, 0, 0, 0)
@@ -646,34 +646,38 @@ class SettingsBuildMixin:
         self.input_active_model_profile.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
-        self.btn_manage_model_profile = QPushButton()
-        self.btn_manage_model_profile.setObjectName("AccentGhostButton")
-        _compact_action_button(self.btn_manage_model_profile)
+        self.btn_manage_model_profile = ModelProfileDisclosure()
         set_button_role(self.btn_rediscover_models, "GhostButton")
         set_button_role(self.btn_download_runtime_resources, "GhostButton")
         set_button_role(self.btn_remove_model_profile, "DangerGhostButton")
-        self.model_profile_actions = RightAlignedButtonRow(
-            (
-                self.btn_rediscover_models,
-                self.btn_download_runtime_resources,
-                self.btn_remove_model_profile,
-            ),
-            self,
+        self.model_profile_actions = QWidget()
+        self.model_profile_actions.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
         )
-        self.model_profile_actions.setObjectName("ModelProfileHoverActions")
-        self.model_profile_actions.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.model_profile_actions.hide()
-        self.btn_manage_model_profile.installEventFilter(self)
-        self.model_profile_actions.installEventFilter(self)
+        model_profile_actions_layout = QHBoxLayout(self.model_profile_actions)
+        model_profile_actions_layout.setContentsMargins(0, 0, 0, 0)
+        model_profile_actions_layout.setSpacing(8)
         for action_button in (
             self.btn_rediscover_models,
             self.btn_download_runtime_resources,
             self.btn_remove_model_profile,
         ):
-            action_button.installEventFilter(self)
-        self.btn_manage_model_profile.clicked.connect(self._show_model_profile_actions)
-        active_model_profile_bundle_layout.addWidget(self.btn_manage_model_profile, 0)
-        active_model_profile_bundle_layout.addWidget(self.input_active_model_profile, 1)
+            model_profile_actions_layout.addWidget(action_button)
+        self.model_profile_actions.hide()
+        self.btn_manage_model_profile.clicked.connect(self._toggle_model_profile_actions)
+        model_field = QWidget()
+        model_field.setFixedWidth(_FIELD_WIDTH)
+        model_field.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        model_field_layout = QHBoxLayout(model_field)
+        model_field_layout.setContentsMargins(0, 0, 0, 0)
+        model_field_layout.setSpacing(8)
+        model_field_layout.addWidget(self.btn_manage_model_profile, 0, Qt.AlignmentFlag.AlignVCenter)
+        model_field_layout.addWidget(self.input_active_model_profile, 1)
+        active_model_profile_bundle_layout.addStretch(1)
+        active_model_profile_bundle_layout.addWidget(
+            self.model_profile_actions, 0, Qt.AlignmentFlag.AlignVCenter
+        )
+        active_model_profile_bundle_layout.addWidget(model_field, 0, Qt.AlignmentFlag.AlignVCenter)
 
         for hint_label in (
             self.hint_sampling_fps_mode,

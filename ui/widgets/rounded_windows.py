@@ -7,7 +7,7 @@ corner into a stair.
 from __future__ import annotations
 
 from PySide6.QtCore import QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette, QPen, QRegion
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen, QRegion
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QStyleFactory,
     QStyleOptionViewItem,
     QToolButton,
+    QWidget,
 )
 
 # Match RADIUS_MD in ui.widgets.styles.
@@ -91,6 +92,34 @@ class RoundedFrameStyle(QProxyStyle):
         if hint == QStyle.StyleHint.SH_ToolTip_Mask:
             return 0
         return super().styleHint(hint, option, widget, returnData)
+
+    def pixelMetric(self, metric, option=None, widget=None):  # noqa: N802
+        # Windows 11 measures the combo arrow with setPointSize(pointSize()).
+        # A stylesheet font-size in pixels leaves pointSize() at -1 and warns
+        # every time a dropdown opens.
+        if (
+            metric == QStyle.PixelMetric.PM_MenuButtonIndicator
+            and widget is not None
+            and widget.font().pointSize() <= 0
+        ):
+            return super().pixelMetric(metric, option, self._point_sized_probe(widget))
+        return super().pixelMetric(metric, option, widget)
+
+    def _point_sized_probe(self, widget):
+        probe = getattr(self, "_point_sized_probe_widget", None)
+        if probe is None:
+            probe = QWidget()
+            probe.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+            self._point_sized_probe_widget = probe
+        font = QFont(widget.font())
+        pixel = font.pixelSize()
+        if pixel <= 0:
+            pixel = 14
+        screen = widget.screen()
+        dpi = float(screen.logicalDotsPerInch()) if screen is not None else 96.0
+        font.setPointSizeF(max(1.0, pixel * 72.0 / max(dpi, 1.0)))
+        probe.setFont(font)
+        return probe
 
     def polish(self, widget):  # noqa: N802
         super().polish(widget)

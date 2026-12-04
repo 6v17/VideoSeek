@@ -427,14 +427,12 @@ class SettingsSectionsMixin:
         self.label_active_model_profile.setText(
             _fallback_text(texts, "setting_active_model_profile", "当前模型", "Active Model")
         )
-        self.btn_manage_model_profile.setText(
-            texts.get("setting_model_profile_manage", "管理")
-        )
+        manage = texts.get("setting_model_profile_manage", "管理")
+        self.btn_manage_model_profile.setAccessibleName(manage)
         self.btn_manage_model_profile.setToolTip(
-            texts.get("result_actions_hint", "放上鼠标展开操作")
+            texts.get("setting_model_profile_manage_tip", "点击展开模型操作")
         )
-        self.model_profile_actions.hide()
-        self.model_profile_actions.relayout()
+        self._hide_model_profile_actions()
         current_prefer_gpu = self.input_prefer_gpu.currentData()
         self.input_prefer_gpu.blockSignals(True)
         self.input_prefer_gpu.clear()
@@ -547,19 +545,30 @@ class SettingsSectionsMixin:
                 "把应用数据目录导出到U盘/网盘，再到新电脑导入。不含模型；导入后可重绑视频库路径。",
             )
         )
-        self.btn_download_runtime_resources.setText(texts.get("import_runtime_resources", texts["download_models"]))
-        self.btn_rediscover_models.setText(
-            texts.get("model_rediscover", texts.get("model_scan_model_dir", "重新探测模型"))
+        self.btn_download_runtime_resources.setText(texts.get("import_runtime_resources", "导入"))
+        self.btn_download_runtime_resources.setToolTip(
+            texts.get("download_models", "下载运行资源")
         )
+        self.btn_rediscover_models.setText(texts.get("model_rediscover", "探测"))
         self.btn_rediscover_models.setToolTip(
             texts.get(
                 "model_rediscover_hint",
                 "扫描模型目录，把磁盘上已有的完整模型包重新登记到切换列表。",
             )
         )
-        self.btn_remove_model_profile.setText(
-            texts.get("remove_model_profile", "Remove Current Model")
+        self.btn_remove_model_profile.setText(texts.get("remove_model_profile", "移除"))
+        self.btn_remove_model_profile.setToolTip(
+            texts.get(
+                "remove_model_profile_confirm",
+                "确定移除当前模型并删除其模型资源与模型数据目录吗？",
+            )
         )
+        for action_button in (
+            self.btn_rediscover_models,
+            self.btn_download_runtime_resources,
+            self.btn_remove_model_profile,
+        ):
+            action_button.setFixedWidth(action_button.sizeHint().width())
         self.btn_cleanup_old_data_root.setText(texts["cleanup_old_data_root"])
         self.btn_cleanup_old_model_dir.setText(texts["cleanup_old_model_dir"])
         self.label_ffmpeg_path.setText(texts["setting_ffmpeg_path"])
