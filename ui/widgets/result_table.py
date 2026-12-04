@@ -35,7 +35,7 @@ from ui.widgets.search_result_table_model import (
     SearchResultTableModel,
     ThumbRole,
 )
-from ui.widgets.table_scroll import table_wheel_pixel_delta
+from ui.widgets.table_scroll import apply_table_wheel
 from ui.widgets.table_specs import LOCAL_SEARCH_TABLE_SPEC, LocalSearchCol
 
 _HOVER_COMMANDS = ("preview", "locate", "deep_locate", "export", "add")
@@ -663,29 +663,8 @@ class ResultTable(QTableView):
             )
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
-        bar = self.verticalScrollBar()
-        if bar is None or bar.maximum() <= 0:
+        if not apply_table_wheel(self, event):
             super().wheelEvent(event)
-            return
-        row_height = int(getattr(self, "_display_row_height", None) or self.spec.row_height or 24)
-        delta = table_wheel_pixel_delta(
-            int(event.pixelDelta().y()),
-            int(event.angleDelta().y()),
-            row_height=row_height,
-        )
-        if delta == 0:
-            super().wheelEvent(event)
-            return
-        if self.verticalScrollMode() != QAbstractItemView.ScrollMode.ScrollPerPixel:
-            row = max(12, row_height)
-            steps = int(round(delta / row)) or (1 if delta > 0 else -1)
-            delta = steps
-        old = int(bar.value())
-        bar.setValue(old - delta)
-        if int(bar.value()) == old:
-            event.ignore()
-            return
-        event.accept()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

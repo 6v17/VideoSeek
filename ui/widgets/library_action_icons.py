@@ -1,11 +1,10 @@
 """Line icons for the three library toolbars. Same 16px stroke as the search bar."""
 
-from PySide6.QtCore import QByteArray, QSize, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
-from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtCore import QSize
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QPushButton
 
-from ui.widgets.search_action_icons import chevron_icon, trash_icon
+from ui.widgets.search_action_icons import _icon, chevron_icon, trash_icon
 
 _ICON_SIZE = QSize(16, 16)
 
@@ -39,28 +38,6 @@ _EXPORT = (
     '<path d="m8.2 10.2 3.8-3.8 3.8 3.8"/>'
     '<path d="M5 18.8h14"/>'
 )
-
-
-def _pixmap(body: str, color: str, size: int) -> QPixmap:
-    svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
-        f'stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
-        f"{body}</svg>"
-    )
-    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
-    pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    renderer.render(painter)
-    painter.end()
-    return pixmap
-
-
-def _icon(body: str, *, color: str, disabled: str, size: int = 16) -> QIcon:
-    icon = QIcon()
-    icon.addPixmap(_pixmap(body, color, size), QIcon.Mode.Normal, QIcon.State.Off)
-    icon.addPixmap(_pixmap(body, disabled, size), QIcon.Mode.Disabled, QIcon.State.Off)
-    return icon
 
 
 def _button(page, name: str) -> QPushButton | None:
