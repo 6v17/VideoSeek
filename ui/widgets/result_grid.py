@@ -94,7 +94,7 @@ def grid_thumb_pixel_size(scale_percent: int = RESULT_SCALE_DEFAULT) -> tuple[in
     factor = clamp_result_scale_percent(scale_percent) / 100.0
     scale = screen_thumb_scale()
     return (
-        int(round((_CARD_WIDTH - 16) * factor * scale)),
+        int(round((_CARD_WIDTH - 8) * factor * scale)),
         int(round(_THUMB_HEIGHT * factor * scale)),
     )
 
@@ -223,7 +223,7 @@ class ResultGridCard(QFrame):
         self._logical_index: int | None = None
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(8, 8, 8, 8)
+        root.setContentsMargins(4, 4, 4, 4)
         root.setSpacing(6)
 
         self.thumb_wrap = QFrame()
@@ -363,7 +363,7 @@ class ResultGridCard(QFrame):
             return
         width = max(48, self.title_label.width() - 2)
         if self.title_label.width() <= 0:
-            width = max(48, self.width() - 20, _CARD_WIDTH - 20)
+            width = max(48, self.width() - 12, _CARD_WIDTH - 12)
         elided = self.title_label.fontMetrics().elidedText(
             full, Qt.TextElideMode.ElideMiddle, width
         )

@@ -2327,7 +2327,7 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
 #ResultGridCard {
     background: __PANEL__;
     border: 1px solid __LINE__;
-    border-radius: __RADIUS_LG__;
+    border-radius: 0;
 }
 #ResultGridCard[selected="true"] {
     border-color: __ACCENT__;
@@ -2336,7 +2336,7 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
 #ResultGridThumb {
     background: __TRACK__;
     border: none;
-    border-radius: __RADIUS_MD__;
+    border-radius: 0;
 }
 #ResultGridRank {
     background: __ACCENT_SOFT__;
@@ -2379,7 +2379,7 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
 #ResultGridActionOverlay {
     background: transparent;
     border: none;
-    border-radius: __RADIUS_MD__;
+    border-radius: 0;
 }
 #ResultRowHoverActions {
     background: __PANEL__;

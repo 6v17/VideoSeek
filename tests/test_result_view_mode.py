@@ -24,6 +24,45 @@ class ResultViewModeTests(unittest.TestCase):
     def setUpClass(cls):
         _ensure_app()
 
+    def test_idle_empty_state_stays_a_centered_cluster(self):
+        def _show(message, examples):
+            view = ResultView()
+            view.set_empty_message(message)
+            view.set_empty_examples(examples)
+            view.resize(598, 582)
+            view.show()
+            _ensure_app().processEvents()
+            return view
+
+        view = _show("点一个例子，或自己写一句。", ["雨天的街道", "海边日落", "一个人在走路"])
+        view.setStyleSheet("QPushButton { padding: 4px 14px; min-height: 28px; font-weight: 600; }")
+        view._fit_empty_cluster()
+        view.empty_panel.layout().activate()
+        _ensure_app().processEvents()
+        state = view.empty_state
+        panel = view.empty_panel
+        self.assertLessEqual(state.width(), 420)
+        self.assertLess(state.height(), panel.height() // 2)
+        self.assertLess(abs(state.geometry().center().x() - panel.rect().center().x()), 8)
+        tops = []
+        for button in view._example_buttons:
+            self.assertGreaterEqual(button.width(), button.fontMetrics().horizontalAdvance(button.text()))
+            self.assertLessEqual(button.mapTo(state, button.rect().bottomRight()).y(), state.height())
+            tops.append(button.geometry().top())
+        self.assertEqual(len(set(tops)), 1)
+        view.deleteLater()
+
+        view = _show("Try an example, or write your own.", ["a rainy street", "sunset at the beach", "a person walking"])
+        state = view.empty_state
+        self.assertLessEqual(state.width(), 420)
+        self.assertLess(state.height(), view.empty_panel.height() // 2)
+        self.assertEqual(len(view._example_buttons), 3)
+        for button in view._example_buttons:
+            self.assertTrue(button.isVisible())
+            self.assertLessEqual(button.mapTo(state, button.rect().bottomRight()).y(), state.height())
+        view.deleteLater()
+        _ensure_app().processEvents()
+
     def test_default_table_mode_and_grid_populate(self):
         view = ResultView()
         self.assertEqual(view.view_mode, VIEW_TABLE)

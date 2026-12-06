@@ -16,6 +16,16 @@ THUMB_COLUMN = int(LOCAL_SEARCH_TABLE_SPEC.thumb_column or 1)
 
 VIEW_TABLE = "table"
 VIEW_GRID = "grid"
+_EMPTY_CLUSTER_WIDTH = 420
+
+
+class _SearchEmptyCluster(QWidget):
+    """The idle prompt. It stays as wide as its chips and does not fill the card."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMaximumWidth(_EMPTY_CLUSTER_WIDTH)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
 
 
 def table_display_metrics(scale_percent: int = RESULT_SCALE_DEFAULT) -> tuple[int, int]:
@@ -85,12 +95,17 @@ class ResultView(QWidget):
         self.empty_panel = QWidget()
         empty_layout = QVBoxLayout(self.empty_panel)
         empty_layout.setContentsMargins(24, 32, 24, 32)
+        empty_layout.setSpacing(0)
+        self.empty_state = _SearchEmptyCluster()
+        state_layout = QVBoxLayout(self.empty_state)
+        state_layout.setContentsMargins(0, 0, 0, 0)
+        state_layout.setSpacing(0)
         self.empty_hint = QLabel()
         self.empty_hint.setObjectName("LibraryEmptyHint")
         self.empty_hint.setAlignment(Qt.AlignCenter)
         self.empty_hint.setWordWrap(True)
-        empty_layout.addStretch(1)
-        empty_layout.addWidget(self.empty_hint)
+        self.empty_hint.setMaximumWidth(_EMPTY_CLUSTER_WIDTH)
+        state_layout.addWidget(self.empty_hint)
         self.example_row = QWidget()
         self.example_layout = QHBoxLayout(self.example_row)
         self.example_layout.setContentsMargins(0, 8, 0, 0)
@@ -98,7 +113,9 @@ class ResultView(QWidget):
         self.example_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._example_buttons: list[QPushButton] = []
         self.example_row.hide()
-        empty_layout.addWidget(self.example_row)
+        state_layout.addWidget(self.example_row)
+        empty_layout.addStretch(1)
+        empty_layout.addWidget(self.empty_state, 0, Qt.AlignmentFlag.AlignHCenter)
         empty_layout.addStretch(1)
 
         self.stack.addWidget(self.content_stack)
@@ -155,6 +172,7 @@ class ResultView(QWidget):
     def set_empty_message(self, text: str) -> None:
         self._empty_message = str(text or "").strip()
         self.empty_hint.setText(self._empty_message)
+        self._fit_empty_cluster()
 
     def set_empty_examples(self, examples: list[str]) -> None:
         """Clickable sample queries shown under the idle empty line."""
@@ -174,6 +192,26 @@ class ResultView(QWidget):
             self.example_layout.addWidget(button)
             self._example_buttons.append(button)
         self.example_row.setVisible(bool(labels))
+        self._fit_empty_cluster()
+
+    def showEvent(self, event):  # noqa: N802 — Qt API
+        super().showEvent(event)
+        self._fit_empty_cluster()
+        panel_layout = self.empty_panel.layout()
+        if panel_layout is not None:
+            panel_layout.activate()
+
+    def _fit_empty_cluster(self) -> None:
+        """Keep every example on the first line. A late width change was hiding the last chip."""
+        for button in self._example_buttons:
+            button.ensurePolished()
+        self.empty_hint.ensurePolished()
+        hint_w = self.empty_hint.sizeHint().width() if self.empty_hint.text() else 0
+        row_w = self.example_row.sizeHint().width() if self._example_buttons else 0
+        cluster = max(hint_w, row_w, 1)
+        self.empty_state.setMinimumWidth(min(cluster, _EMPTY_CLUSTER_WIDTH))
+        self.empty_state.setMaximumWidth(_EMPTY_CLUSTER_WIDTH)
+        self.empty_state.updateGeometry()
 
     def set_busy(self, busy: bool) -> None:
         self._busy = bool(busy)
