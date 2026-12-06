@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from ui.widgets.button_roles import set_button_role
 from ui.widgets.layout import COMPONENT_SIZES
+from ui.widgets.sidebar_activity import SidebarActivity
 
 def _apply_sidebar_footer_icon_size(button: QToolButton) -> None:
     height = COMPONENT_SIZES["sidebar_action_height"]
@@ -144,6 +145,9 @@ class NavigationSidebar(QWidget):
         layout.addWidget(self.runtime_hint)
         layout.addStretch()
 
+        self.activity = SidebarActivity(self)
+        layout.addWidget(self.activity)
+
         self.btn_notice = QPushButton("Notes")
         set_button_role(self.btn_notice, "GhostButton", chrome="sidebarFooter")
         self.btn_about = QPushButton("About")
@@ -250,6 +254,7 @@ class NavigationSidebar(QWidget):
         show_icons = plan in {"full", "no_hero"}
         self.footer_icon_row.setVisible(show_icons)
         self.btn_sidebar_more.setVisible(not show_icons)
+        self.activity.setVisible(show_icons)
 
     def apply_nav_icons(self, *, is_dark: bool) -> None:
         from ui.widgets.sidebar_icons import nav_page_icon

@@ -7,7 +7,7 @@ Source of truth: this file + `docs/pyside6_ui_architecture.md` (Widgets shell), 
 | Piece | Implementation |
 |-------|----------------|
 | Root | `QMainWindow` → horizontal `AppRoot` |
-| Sidebar | `NavigationSidebar`, width `COMPONENT_SIZES["sidebar_width"]` (248) |
+| Sidebar | `NavigationSidebar`, width `COMPONENT_SIZES["sidebar_width"]` (248). Footer activity (`SidebarActivity`) shows decode rate, search time, and index queue on the roomy plans; short windows hide it with the social icons. |
 | Content | `ContentArea` + `QStackedWidget` |
 | Nav order | search → library → understanding → (Pro: clone) → link → settings |
 | Scroll | Search/library/link/understanding in `QScrollArea`; settings usually not |

@@ -18,6 +18,7 @@ class ApplyShellTextsMixin:
         self.sidebar.subtitle.setText(t["app_subtitle"])
         self.sidebar.hero_tag.setText(t["hero_tag"])
         self.sidebar.btn_sidebar_more.setToolTip(t.get("sidebar_more", "更多"))
+        self.sidebar.activity.apply_labels(t)
         self.sidebar.hero_title.setText(t["hero_title"])
         self.sidebar.hero_body.setText(t["hero_body"])
         self.sidebar.btn_page_search.setText(t["nav_search"])

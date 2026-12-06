@@ -660,6 +660,9 @@ class LibraryIndexingGuiMixin:
 
         now = time.monotonic()
         raw = str(text or "")
+        activity = getattr(getattr(self, "sidebar", None), "activity", None)
+        if activity is not None:
+            activity.note_index(raw, now=now)
         payload = parse_progress_token(raw) or {}
         file_index = int(payload.get("file_index") or 0)
         stage = str(payload.get("stage") or "").strip().lower()
@@ -686,6 +689,9 @@ class LibraryIndexingGuiMixin:
         self.library_page.lbl_status.setText(format_progress_text(raw, self.texts))
 
     def _finish_indexing(self, success, target_lib, stopped=False, has_search_assets=False, issues=None, rebuild_global_assets=True):
+        activity = getattr(getattr(self, "sidebar", None), "activity", None)
+        if activity is not None:
+            activity.note_index_idle()
         self.ui_state.set_indexing_running(False)
         self.library_page.btn_sync_db.setEnabled(True)
         self.library_page.btn_refresh_visual_library.setEnabled(True)

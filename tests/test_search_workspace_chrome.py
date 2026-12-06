@@ -9,6 +9,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFrame, QScrollArea
 
+from src.app.indexing_progress import build_progress_token
 from src.domain.search_hit import SearchHit
 from ui.widgets.components import LibraryPage, NavigationSidebar, SearchPage
 from ui.widgets.dialogue_library_page import DialogueLibraryPage
@@ -465,6 +466,16 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         self.assertFalse(bar.hero_card.isVisible())
         self.assertFalse(bar._brand_host.isVisible())
         self.assertTrue(bar.footer_icon_row.isVisible())
+        self.assertTrue(bar.activity.isVisible())
+        self.assertEqual(bar.activity.value_queue.text(), "0")
+        decoding = dict(stage="decode", video_name="clip.mp4", file_index=2, file_total=5)
+        bar.activity.note_index(build_progress_token(**decoding, done=10, total=40), now=1.0)
+        bar.activity.note_index(build_progress_token(**decoding, done=30, total=40), now=2.0)
+        self.assertEqual(bar.activity.value_frames.text(), "20/s")
+        self.assertEqual(bar.activity.value_queue.text(), "4")
+        bar.activity.note_index_idle()
+        self.assertEqual(bar.activity.value_frames.text(), "—")
+        self.assertEqual(bar.activity.value_queue.text(), "0")
         self.assertFalse(bar.btn_sidebar_more.isVisible())
 
         bar.resize(248, 460)

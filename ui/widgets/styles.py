@@ -3808,6 +3808,27 @@ QScrollArea#PageScroll > QWidget > QWidget {
     min-height: 1px;
     margin: __SPACE_1__ __SPACE_4__;
 }
+#NavSidebar #SidebarActivityLabel {
+    color: __MUTED__;
+    font-size: __FS_XS__;
+    font-weight: 400;
+    background: transparent;
+    border: none;
+    padding: 0;
+}
+#NavSidebar #SidebarActivityValue {
+    color: __HEADLINE__;
+    font-family: __FONT_TABULAR__;
+    font-size: __FS_SM__;
+    font-weight: 400;
+    background: transparent;
+    border: none;
+    padding: 0;
+}
+#NavSidebar #SidebarActivityValue[state="live"] {
+    color: __ACCENT__;
+    font-weight: 700;
+}
 /* Settings rows: no divider. Short rows stay 56px; a second line of controls may grow. */
 #SettingsPage #SettingRowContainer {
     border: none;

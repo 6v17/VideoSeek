@@ -183,6 +183,9 @@ class SearchController(QObject):
         self.worker.progress_signal.connect(self._on_search_progress)
         self.worker.finished.connect(self._finish_search)
         self.worker.start()
+        activity = getattr(getattr(self.parent_window, "sidebar", None), "activity", None)
+        if activity is not None:
+            activity.begin_search(self.start_time)
 
     def restart_with_min_score(self, min_score) -> bool:
         """Run the last query again when the score slider moves.
@@ -1319,6 +1322,10 @@ class SearchController(QObject):
     def _finish_search(self):
         if self._is_shutdown or not self._is_current_worker():
             return
+        activity = getattr(getattr(self.parent_window, "sidebar", None), "activity", None)
+        if activity is not None:
+            elapsed = max(0.0, time.time() - self.start_time) if self.start_time else None
+            activity.end_search(elapsed)
         self.parent_window.set_search_enabled(True)
 
     def _finish_warmup(self):
