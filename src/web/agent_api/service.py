@@ -181,6 +181,10 @@ class AgentApiService:
         self.app.get("/api/v1/libraries/videos")(self._library_videos)
         self.app.get("/api/v1/videos")(self._videos)
         self.app.get("/api/v1/subtitle-libraries")(self._subtitle_libraries)
+        self.app.post("/api/v1/subtitle-libraries")(self._add_subtitle_library)
+        self.app.post("/api/v1/subtitle-libraries/include")(self._include_subtitle_videos)
+        self.app.post("/api/v1/subtitle-libraries/refresh")(self._refresh_subtitle_libraries)
+        self.app.post("/api/v1/subtitle-libraries/sync")(self._subtitle_sync)
         self.app.get("/api/v1/subtitle-libraries/videos")(self._subtitle_library_videos)
         self.app.get("/api/v1/search/presets")(self._search_presets)
         self.app.get("/api/v1/search/presets/{preset_id}")(self._search_preset_detail)
@@ -425,6 +429,65 @@ class AgentApiService:
             raise_api_error(exc.status_code, exc.code, exc.message)
         except Exception as exc:
             logger.exception("Agent index sync failed.")
+            raise_api_error(500, "failed", str(exc))
+
+    async def _add_subtitle_library(self, body: AgentAddLibraryRequest):
+        from src.services.agent_index_sync import AgentIndexSyncRejected
+        from src.services.agent_subtitle_sync import execute_agent_add_subtitle_library
+
+        library_path = str(getattr(body, "library_path", "") or "").strip()
+        try:
+            return await asyncio.to_thread(execute_agent_add_subtitle_library, library_path)
+        except AgentIndexSyncRejected as exc:
+            raise_api_error(exc.status_code, exc.code, exc.message)
+        except Exception as exc:
+            logger.exception("Agent add subtitle library failed.")
+            raise_api_error(500, "failed", str(exc))
+
+    async def _include_subtitle_videos(self, body: AgentIncludeVideosRequest):
+        from src.services.agent_index_sync import AgentIndexSyncRejected
+        from src.services.agent_subtitle_sync import execute_agent_include_subtitle_videos
+
+        video_paths = list(getattr(body, "video_paths", None) or [])
+        try:
+            return await asyncio.to_thread(execute_agent_include_subtitle_videos, video_paths)
+        except AgentIndexSyncRejected as exc:
+            raise_api_error(exc.status_code, exc.code, exc.message)
+        except Exception as exc:
+            logger.exception("Agent include subtitle videos failed.")
+            raise_api_error(500, "failed", str(exc))
+
+    async def _refresh_subtitle_libraries(self, body: Optional[AgentLibraryRefreshRequest] = None):
+        from src.services.agent_index_sync import AgentIndexSyncRejected
+        from src.services.agent_subtitle_sync import execute_agent_subtitle_refresh
+
+        library_path = str(getattr(body, "library_path", "") or "").strip() or None
+        try:
+            return await asyncio.to_thread(execute_agent_subtitle_refresh, library_path)
+        except AgentIndexSyncRejected as exc:
+            raise_api_error(exc.status_code, exc.code, exc.message)
+        except Exception as exc:
+            logger.exception("Agent subtitle library refresh failed.")
+            raise_api_error(500, "failed", str(exc))
+
+    async def _subtitle_sync(self, body: Optional[AgentIndexSyncRequest] = None):
+        from src.services.agent_index_sync import AgentIndexSyncRejected
+        from src.services.agent_subtitle_sync import execute_agent_subtitle_sync
+
+        library_path = str(getattr(body, "library_path", "") or "").strip() or None
+        video_ids = getattr(body, "video_ids", None)
+        video_paths = getattr(body, "video_paths", None)
+        try:
+            return await asyncio.to_thread(
+                execute_agent_subtitle_sync,
+                library_path,
+                video_ids,
+                video_paths,
+            )
+        except AgentIndexSyncRejected as exc:
+            raise_api_error(exc.status_code, exc.code, exc.message)
+        except Exception as exc:
+            logger.exception("Agent subtitle sync failed.")
             raise_api_error(500, "failed", str(exc))
 
     async def _subtitle_libraries(self):

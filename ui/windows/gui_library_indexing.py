@@ -256,10 +256,7 @@ class LibraryIndexingGuiMixin:
             ensure_dialogue_asr_ready,
             list_dialogue_reembed_targets,
         )
-        from src.storage.dialogue_transcript_store import (
-            ensure_shared_transcripts,
-            list_dialogue_transcript_summaries,
-        )
+        from src.storage.dialogue_transcript_store import list_dialogue_transcript_summaries
 
         self.switch_page("dialogue")
         mode_value = str(mode or "auto").strip().lower() or "auto"
@@ -354,16 +351,97 @@ class LibraryIndexingGuiMixin:
         ):
             return
 
+        self._launch_dialogue_index_worker(targets, mode_value=mode_value, running=running)
+
+    def start_agent_subtitle_extract(self, *, library_paths=None, video_ids=None, video_paths=None):
+        """Extract subtitles for the given videos. No confirm dialog. Returns a reason."""
+        from src.services.dialogue_index_service import (
+            ensure_dialogue_asr_ready,
+            list_dialogue_index_targets,
+        )
+        from src.services.search_scope import normalize_scope_path
+        from src.storage.dialogue_transcript_store import list_dialogue_transcript_summaries
+        from src.utils import has_ffmpeg
+
+        if (
+            self.indexing_controller.is_busy()
+            or self.dialogue_index_running()
+            or self.remove_library_worker_running()
+        ):
+            return "already_running"
+        if not has_ffmpeg():
+            self.library_page.lbl_status.setText(
+                self.texts.get(
+                    "build_dialogue_index_missing_ffmpeg",
+                    "FFmpeg is required for subtitle extraction.",
+                )
+            )
+            return "ffmpeg_unavailable"
+
+        libs = {
+            normalize_scope_path(path)
+            for path in (library_paths or [])
+            if str(path or "").strip()
+        }
+        ids = {str(item).strip() for item in (video_ids or []) if str(item or "").strip()}
+        paths = {
+            normalize_scope_path(path)
+            for path in (video_paths or [])
+            if str(path or "").strip()
+        }
+        narrow = video_ids is not None or video_paths is not None
+        targets = []
+        for item in list_dialogue_index_targets(register=False):
+            library_path = normalize_scope_path(str(item.get("library_path") or ""))
+            video_id = str(item.get("video_id") or "").strip()
+            video_path = normalize_scope_path(str(item.get("video_path") or ""))
+            if libs and library_path not in libs:
+                continue
+            if narrow and video_id not in ids and video_path not in paths:
+                continue
+            targets.append(dict(item))
+        if not targets:
+            return "no_targets"
+
+        existing_ids = {
+            str(row.get("video_id") or "").strip()
+            for row in list_dialogue_transcript_summaries()
+        }
+        needs_asr = any(str(item.get("video_id") or "").strip() not in existing_ids for item in targets)
+        if needs_asr:
+            asr_ready, _asr_error = ensure_dialogue_asr_ready(import_engine=False)
+            if not asr_ready:
+                self.library_page.lbl_status.setText(
+                    self.texts.get(
+                        "build_dialogue_index_missing_asr",
+                        "Import RapidOCR before extracting subtitles.",
+                    )
+                )
+                return "ocr_unavailable"
+
+        running = self.texts.get("build_dialogue_index_running", "Building dialogue index...")
+        if not self._launch_dialogue_index_worker(targets, mode_value="auto", running=running, silent=True):
+            return "failed"
+        return "started"
+
+    def _launch_dialogue_index_worker(self, targets, *, mode_value, running, silent=False):
+        from src.storage.dialogue_transcript_store import ensure_shared_transcripts
+
         try:
             ensure_shared_transcripts()
         except Exception as exc:
             from src.app.logging_utils import note_swallowed
-            note_swallowed(exc, 'ui/windows/gui_library_indexing.py:1841')
-            self.show_error_dialog(
-                self.texts.get("build_dialogue_index_failed", "Dialogue index failed"),
-                str(exc).strip() or repr(exc),
-            )
-            return
+
+            note_swallowed(exc, "ui/windows/gui_library_indexing.py:launch_dialogue")
+            message = str(exc).strip() or repr(exc)
+            if silent:
+                self.library_page.lbl_status.setText(message)
+            else:
+                self.show_error_dialog(
+                    self.texts.get("build_dialogue_index_failed", "Dialogue index failed"),
+                    message,
+                )
+            return False
 
         from ui.workers import DialogueIndexWorker
 
@@ -409,6 +487,7 @@ class LibraryIndexingGuiMixin:
         # Python ref from finished_signal (emitted inside run()) can native-crash.
         worker.finished.connect(lambda w=worker: self._cleanup_dialogue_index_worker(w))
         worker.start()
+        return True
 
     def dialogue_index_running(self) -> bool:
         worker = getattr(self, "dialogue_index_worker", None)
@@ -455,6 +534,8 @@ class LibraryIndexingGuiMixin:
         )
 
     def _finish_dialogue_index(self, success, stopped, summary):
+        if getattr(self, "_agent_subtitle_prepare", False):
+            self._clear_agent_subtitle_prepare()
         try:
             self.library_page.btn_sync_db.setEnabled(True)
             self.library_page.btn_refresh_visual_library.setEnabled(True)

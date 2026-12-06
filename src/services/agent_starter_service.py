@@ -123,7 +123,13 @@ def _build_user_capability_bullets(
                 "(multi-route CLIP+RRF, not LLM rewrite; see agent-doc)."
             )
         if caps.get("subtitle_library_discovery"):
-            bullets.append("Probe subtitle libraries: GET /subtitle-libraries (+ /videos).")
+            line = "Probe subtitle libraries: GET /subtitle-libraries (+ /videos)."
+            if caps.get("subtitle_library_sync"):
+                line += (
+                    " Sync them like visual libraries: POST /subtitle-libraries, /include, /refresh, /sync."
+                    " Poll index_sync_in_progress."
+                )
+            bullets.append(line)
         if caps.get("dialogue_search"):
             n_dlg = health.get("dialogue_indexed_videos")
             bullets.append(
@@ -180,7 +186,10 @@ def _build_user_capability_bullets(
             "（多路 CLIP+RRF，非大模型改写；细节见 agent-doc）。"
         )
     if caps.get("subtitle_library_discovery"):
-        bullets.append("探测字幕库：GET /subtitle-libraries（及 /videos）。")
+        line = "探测字幕库：GET /subtitle-libraries（及 /videos）。"
+        if caps.get("subtitle_library_sync"):
+            line += " 同步方式和画面库一样：POST /subtitle-libraries、/include、/refresh、/sync。轮询 index_sync_in_progress。"
+        bullets.append(line)
     if caps.get("dialogue_search"):
         n_dlg = health.get("dialogue_indexed_videos")
         bullets.append(
@@ -275,7 +284,9 @@ def _format_policy_kernel(*, locale: str, api_base: str) -> str:
             f"1. User gave video files: POST {api_base}/libraries/include (server picks the parent folder; "
             "registers the whole folder; indexes only those files). "
             f"Folder changes: POST {api_base}/libraries/refresh then GET /videos?ready_only=false. "
-            f"Whole library: POST {api_base}/index/sync. Never invent a path.\n"
+            f"Whole library: POST {api_base}/index/sync. "
+            f"Subtitle library, same four actions: POST {api_base}/subtitle-libraries, /include, /refresh, /sync. "
+            "Poll index_sync_in_progress. Never invent a path.\n"
             f"2. DEFAULT: POST {batch_url} with mode omitted, which is chunk. "
             "Search and timeline dedupe default true (meta.input/kept/dropped); "
             "pass dedupe=false for the raw list. "
@@ -298,7 +309,9 @@ def _format_policy_kernel(*, locale: str, api_base: str) -> str:
         "## Policy kernel（唯一 binding）\n"
         f"1. 用户给出视频文件：POST {api_base}/libraries/include（服务端定父目录，整夹登记，只索引这些文件）。"
         f"文件夹有变动：POST {api_base}/libraries/refresh，再 GET /videos?ready_only=false。"
-        f"整库：POST {api_base}/index/sync。轮询 index_sync_in_progress。禁止猜路径。\n"
+        f"整库：POST {api_base}/index/sync。"
+        f"字幕库同样四步：POST {api_base}/subtitle-libraries、/include、/refresh、/sync。"
+        "轮询 index_sync_in_progress。禁止猜路径。\n"
         f"2. 默认：POST {batch_url} 不传 mode，就是 chunk。"
         "搜索和成片默认 dedupe=true（meta.input/kept/dropped）；对照原始结果时传 false。"
         "成片用 POST /export/timeline，把命中的 start_sec 和 end_sec 原样写成剪映、达芬奇或 Premiere 草稿。"

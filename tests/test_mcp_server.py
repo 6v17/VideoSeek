@@ -308,6 +308,28 @@ class McpToolRoutingTests(unittest.TestCase):
         self.assertNotIn("ffmpeg", body)
         self.assertNotIn("indexed_video_paths", body)
 
+    def test_subtitle_sync_uses_subtitle_routes_and_visual_stays_put(self):
+        api = FakeApi()
+        self._call(api, "sync_library", {"action": "sync", "library_kind": "subtitle"})
+        self._call(
+            api,
+            "sync_library",
+            {"action": "add", "library_kind": "subtitle", "library_path": "D:/Videos"},
+        )
+        self._call(api, "sync_library", {"action": "refresh", "library_kind": "subtitle"})
+        self._call(
+            api,
+            "sync_library",
+            {"action": "include", "library_kind": "subtitle", "video_paths": ["D:/a.mp4"]},
+        )
+        self._call(api, "sync_library", {"action": "sync"})
+        self.assertEqual(api.calls[0]["path"], "/api/v1/subtitle-libraries/sync")
+        self.assertEqual(api.calls[1]["path"], "/api/v1/subtitle-libraries")
+        self.assertEqual(api.calls[1]["body"], {"library_path": "D:/Videos"})
+        self.assertEqual(api.calls[2]["path"], "/api/v1/subtitle-libraries/refresh")
+        self.assertEqual(api.calls[3]["path"], "/api/v1/subtitle-libraries/include")
+        self.assertEqual(api.calls[4]["path"], "/api/v1/index/sync")
+
     def test_sync_timeouts_match_accept_not_full_index(self):
         api = FakeApi()
         self._call(api, "sync_library", {"action": "sync"})

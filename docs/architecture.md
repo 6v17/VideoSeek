@@ -231,7 +231,7 @@ sequenceDiagram
 
 | 模块 | 用途 | 权重 |
 |------|------|------|
-| `agent_api/` | 本机 Agent API（health、search、batch、presets、export） | **主要**自动化入口；见 `for-agents.md` |
+| `agent_api/` | 本机 Agent API（health、search、batch、presets、export、画面库与字幕库同步） | **主要**自动化入口；见 `for-agents.md` |
 | `mcp_server.py` | stdio MCP：6 个工具 + 2 个资源，HTTP 转发到 Agent API | 薄适配；不复制搜索逻辑 |
 | `mobile_bridge.py` | 手机传图 | 可选；薄封装 |
 | `display_qr.py` | 手机配对二维码 | 可选 UI 辅助 |
@@ -246,7 +246,7 @@ sequenceDiagram
 
 ### 硬字幕搜索（可选）
 
-1. 侧栏 **视频库 → 字幕库** → 勾选视频提取画面字幕（OCR）
+1. 侧栏 **视频库 → 字幕库** → 勾选视频提取画面字幕（OCR）。本机 Agent API / MCP 也可以对字幕库做添加、纳入、刷新、同步（`library_kind=subtitle`）；同步只提取还没有字幕的片子
 2. 字幕段落写入 SQLite（`dialogue_transcript_store` / `transcripts.db`）
 3. 搜索页 **字幕** 标签 → `keyword_search_dialogue`：`exact` 子串，或 `fuzzy`（优先完整查询子集命中，再比散落命中率；仅 SQLite；不读 Lance）
 4. 结果列表对命中字做 UI 高亮（`ui/views/dialogue_highlight.py`，仅当前页渲染）
@@ -289,6 +289,7 @@ docs/
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-06 | 本机 Agent API / MCP 可同步字幕库，步骤与画面库相同 |
 | 2026-11-17 | 找图与视频搜索共用 300 起翻倍窗口；条数、重排和聚组约定写进 `search.md` |
 | 2026-11-09 | 补画面几何：方图预处理按库锁定；空库跟各模型训练方式；FG-CLIP2 走 NaFlex |
 | 2026-11-06 | 概览补上云嵌入、文搜增强、跳过时段、图库、用户机检索。用户机可文字搜和图搜，同步留在本机或服务机 |

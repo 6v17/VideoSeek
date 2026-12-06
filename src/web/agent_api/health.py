@@ -181,6 +181,7 @@ def _build_capabilities(
         "nle_xml_export": True,
         "jianying_draft": _jianying_draft_available(),
         "index_sync": _index_sync_available(),
+        "subtitle_library_sync": _subtitle_library_sync_available(),
     }
 
 
@@ -193,6 +194,18 @@ def _index_sync_available() -> bool:
         from src.app.logging_utils import note_swallowed
 
         note_swallowed(_swallowed, "src/web/agent_api/health.py:index_sync")
+        return False
+
+
+def _subtitle_library_sync_available() -> bool:
+    try:
+        from src.services.agent_subtitle_sync import agent_subtitle_sync_available
+
+        return bool(agent_subtitle_sync_available())
+    except Exception as _swallowed:
+        from src.app.logging_utils import note_swallowed
+
+        note_swallowed(_swallowed, "src/web/agent_api/health.py:subtitle_library_sync")
         return False
 
 

@@ -1065,6 +1065,284 @@ class LibraryActionsMixin:
             return {"accepted": False, "reason": "already_running", "added": True, "library_path": path}
         return {"accepted": True, "reason": "started", "added": True, "library_path": path}
 
+    def _agent_library_blocked_reason(self):
+        from src.services.team_mode_service import is_team_client_mode
+
+        if is_team_client_mode():
+            return "team_client"
+        if self.is_startup_migration_busy():
+            return "migration_busy"
+        if (
+            self.indexing_controller.is_busy()
+            or self.dialogue_index_running()
+            or self.remove_library_worker_running()
+            or self.remove_selected_videos_worker_running()
+        ):
+            return "already_running"
+        return ""
+
+    def _mark_agent_subtitle_prepare(self, library_path):
+        from src.services.indexing_runtime_status import set_index_prepare_running
+
+        self._agent_subtitle_prepare = True
+        set_index_prepare_running(True, library_path)
+
+    def _clear_agent_subtitle_prepare(self):
+        from src.services.indexing_runtime_status import set_index_prepare_running
+
+        self._agent_subtitle_prepare = False
+        if not self.indexing_controller.is_busy():
+            set_index_prepare_running(False)
+
+    def start_agent_subtitle_refresh(self, library_paths):
+        """Rescan subtitle libraries. Does not extract. GUI thread. No dialogs."""
+        from src.services.indexing_runtime_status import set_index_prepare_running
+
+        paths = [str(path or "").strip() for path in (library_paths or []) if str(path or "").strip()]
+        blocked = self._agent_library_blocked_reason()
+        if blocked:
+            return {"accepted": False, "reason": blocked}
+        if not paths:
+            return {"accepted": False, "reason": "no_libraries"}
+
+        target = paths[0] if len(paths) == 1 else None
+        set_index_prepare_running(True, target)
+        self._begin_library_register_ui()
+        started = self.indexing_controller.start_register(
+            paths,
+            then_index=False,
+            mode="subtitle",
+            context={"subtitle_mode": True, "finish_kind": "refresh", "silent": True},
+        )
+        if not started:
+            set_index_prepare_running(False)
+            self._end_library_register_ui()
+            return {"accepted": False, "reason": "already_running"}
+        return {"accepted": True, "reason": "started", "library_paths": paths}
+
+    def start_agent_subtitle_sync(self, library_paths, video_ids=None, video_paths=None):
+        """Register subtitle libraries, then extract subtitles that are not already stored."""
+        from src.services.dialogue_index_service import ensure_dialogue_asr_ready
+        from src.utils import has_ffmpeg
+
+        paths = [str(path or "").strip() for path in (library_paths or []) if str(path or "").strip()]
+        blocked = self._agent_library_blocked_reason()
+        if blocked:
+            return {"accepted": False, "reason": blocked}
+        if not has_ffmpeg():
+            return {"accepted": False, "reason": "ffmpeg_unavailable"}
+        ready, _error = ensure_dialogue_asr_ready(import_engine=False)
+        if not ready:
+            return {"accepted": False, "reason": "ocr_unavailable"}
+        if not paths:
+            return {"accepted": False, "reason": "no_libraries"}
+
+        ids = [str(item).strip() for item in (video_ids or []) if str(item or "").strip()] or None
+        selected_paths = [str(item).strip() for item in (video_paths or []) if str(item or "").strip()] or None
+        target = paths[0] if len(paths) == 1 else None
+        if ids is not None or selected_paths is not None:
+            self._mark_agent_subtitle_prepare(target)
+            reason = self.start_agent_subtitle_extract(
+                library_paths=paths,
+                video_ids=ids,
+                video_paths=selected_paths,
+            )
+            if reason != "started":
+                self._clear_agent_subtitle_prepare()
+                return {"accepted": False, "reason": reason, "library_paths": paths}
+            payload = {"accepted": True, "reason": "started", "library_paths": paths}
+            if ids is not None:
+                payload["video_ids"] = ids
+            if selected_paths is not None:
+                payload["video_paths"] = selected_paths
+            return payload
+        context = {
+            "subtitle_mode": True,
+            "finish_kind": "subtitle_sync",
+            "silent": True,
+            "extract_library_paths": list(paths),
+        }
+        self._mark_agent_subtitle_prepare(target)
+        self._begin_library_register_ui()
+        started = self.indexing_controller.start_register(
+            paths,
+            then_index=False,
+            mode="subtitle",
+            context=context,
+        )
+        if not started:
+            self._clear_agent_subtitle_prepare()
+            self._end_library_register_ui()
+            return {"accepted": False, "reason": "already_running"}
+        return {"accepted": True, "reason": "started", "library_paths": paths}
+
+    def start_agent_add_subtitle_library(self, library_path):
+        """Add one subtitle library, then register and extract it. GUI thread. No dialogs."""
+        from src.services.subtitle_library_service import add_subtitle_library
+
+        blocked = self._agent_library_blocked_reason()
+        if blocked:
+            return {"accepted": False, "reason": blocked}
+        try:
+            result = add_subtitle_library(library_path)
+        except Exception as exc:
+            return {"accepted": False, "reason": "failed", "message": str(exc)}
+        path = str(result.get("path") or library_path or "").strip()
+        if not result.get("added"):
+            payload = {
+                "accepted": False,
+                "reason": str(result.get("reason") or "exists"),
+                "library_path": path,
+            }
+            conflict = str(result.get("conflict_path") or "").strip()
+            if conflict:
+                payload["conflict_path"] = conflict
+            return payload
+        started = self.start_agent_subtitle_sync([path])
+        started["added"] = True
+        started["library_path"] = path
+        return started
+
+    def start_agent_include_subtitle_videos(self, plan):
+        """Add or refresh the folders behind the user's videos, then extract those videos."""
+        from src.services.dialogue_index_service import ensure_dialogue_asr_ready
+        from src.services.subtitle_library_service import add_subtitle_library
+        from src.utils import has_ffmpeg
+
+        plan = dict(plan or {})
+        accepted = [dict(item) for item in (plan.get("accepted_videos") or []) if isinstance(item, dict)]
+        rejected = [dict(item) for item in (plan.get("rejected") or []) if isinstance(item, dict)]
+        blocked = self._agent_library_blocked_reason()
+        if blocked:
+            return {"accepted": False, "reason": blocked}
+        if not has_ffmpeg():
+            return {"accepted": False, "reason": "ffmpeg_unavailable"}
+        ready, _error = ensure_dialogue_asr_ready(import_engine=False)
+        if not ready:
+            return {"accepted": False, "reason": "ocr_unavailable"}
+
+        added_paths = []
+        failed_folders = set()
+        for folder in list(plan.get("libraries_to_add") or []):
+            try:
+                result = add_subtitle_library(folder)
+            except Exception as exc:
+                failed_folders.add(os.path.normcase(os.path.normpath(str(folder))))
+                for item in accepted:
+                    if os.path.normcase(os.path.normpath(str(item.get("library_path") or ""))) == os.path.normcase(
+                        os.path.normpath(str(folder))
+                    ):
+                        rejected.append(
+                            {
+                                "video_path": item.get("video_path") or "",
+                                "reason": "failed",
+                                "message": str(exc),
+                            }
+                        )
+                continue
+            folder_key = os.path.normcase(os.path.normpath(str(folder)))
+            if result.get("added") or str(result.get("reason") or "") == "exists":
+                added_paths.append(str(result.get("path") or folder))
+                canonical = str(result.get("path") or folder)
+                for item in accepted:
+                    if os.path.normcase(os.path.normpath(str(item.get("library_path") or ""))) == folder_key:
+                        item["library_path"] = canonical
+                continue
+            failed_folders.add(folder_key)
+            conflict = str(result.get("conflict_path") or "").strip()
+            for item in list(accepted):
+                if os.path.normcase(os.path.normpath(str(item.get("library_path") or ""))) != folder_key:
+                    continue
+                row = {"video_path": item.get("video_path") or "", "reason": "library_overlap"}
+                if conflict:
+                    row["conflict_path"] = conflict
+                rejected.append(row)
+        if failed_folders:
+            accepted = [
+                item
+                for item in accepted
+                if os.path.normcase(os.path.normpath(str(item.get("library_path") or ""))) not in failed_folders
+            ]
+        video_paths = [str(item.get("video_path") or "") for item in accepted if str(item.get("video_path") or "").strip()]
+        if not video_paths:
+            return {
+                "accepted": False,
+                "reason": "rejected",
+                "rejected": rejected,
+                "video_paths": [],
+                "library_paths": [],
+                "libraries_added": added_paths,
+            }
+
+        register_paths = []
+        known_ids = []
+        library_paths = []
+        for item in accepted:
+            library_path = str(item.get("library_path") or "").strip()
+            video_id = str(item.get("video_id") or "").strip()
+            if item.get("action") in {"refresh", "add"} and library_path and library_path not in register_paths:
+                register_paths.append(library_path)
+            if video_id:
+                known_ids.append(video_id)
+            if library_path and library_path not in library_paths:
+                library_paths.append(library_path)
+
+        if not register_paths:
+            target = library_paths[0] if len(library_paths) == 1 else None
+            self._mark_agent_subtitle_prepare(target)
+            reason = self.start_agent_subtitle_extract(
+                library_paths=library_paths,
+                video_ids=known_ids,
+                video_paths=video_paths,
+            )
+            if reason != "started":
+                self._clear_agent_subtitle_prepare()
+                return {
+                    "accepted": False,
+                    "reason": reason,
+                    "rejected": rejected,
+                    "video_paths": video_paths,
+                    "library_paths": library_paths,
+                }
+            return {
+                "accepted": True,
+                "reason": "started",
+                "video_paths": video_paths,
+                "video_ids": known_ids,
+                "library_paths": library_paths,
+                "libraries_added": added_paths,
+                "rejected": rejected,
+            }
+
+        target = register_paths[0] if len(register_paths) == 1 else None
+        self._mark_agent_subtitle_prepare(target)
+        self._begin_library_register_ui()
+        started = self.indexing_controller.start_register(
+            register_paths,
+            then_index=False,
+            mode="subtitle",
+            context={
+                "subtitle_mode": True,
+                "finish_kind": "subtitle_include",
+                "silent": True,
+                "extract_library_paths": list(library_paths),
+                "extract_video_paths": list(video_paths),
+                "extract_video_ids": list(known_ids),
+            },
+        )
+        if not started:
+            self._clear_agent_subtitle_prepare()
+            self._end_library_register_ui()
+            return {"accepted": False, "reason": "already_running", "rejected": rejected}
+        return {
+            "accepted": True,
+            "reason": "started",
+            "video_paths": video_paths,
+            "library_paths": library_paths,
+            "libraries_added": added_paths,
+            "rejected": rejected,
+        }
+
     def _begin_library_register_ui(self):
         self.library_page.btn_sync_db.setEnabled(False)
         self.library_page.btn_refresh_visual_library.setEnabled(False)
@@ -1134,15 +1412,18 @@ class LibraryActionsMixin:
         then_index = bool(result.get("then_index"))
         subtitle_mode = bool(result.get("subtitle_mode")) or str(result.get("mode") or "") == "subtitle"
         finish_kind = str(result.get("finish_kind") or "refresh").strip() or "refresh"
+        silent = bool(result.get("silent"))
+        agent_extract = finish_kind in {"subtitle_sync", "subtitle_include"}
         include_paths = [
             str(path).strip()
             for path in (result.get("include_video_paths") or [])
             if str(path or "").strip()
         ]
-        if not success or (not then_index and not include_paths):
+        if not success or (not then_index and not include_paths and not agent_extract):
             from src.services.indexing_runtime_status import set_index_prepare_running
 
             set_index_prepare_running(False)
+            self._agent_subtitle_prepare = False
         if not success:
             self._end_library_register_ui()
             error = str(result.get("error") or "").strip()
@@ -1160,6 +1441,24 @@ class LibraryActionsMixin:
         if include_paths:
             self._end_library_register_ui()
             self._start_include_index(include_paths)
+            return
+        if agent_extract:
+            self._end_library_register_ui()
+            self.refresh_dialogue_library_table()
+            reason = self.start_agent_subtitle_extract(
+                library_paths=list(result.get("extract_library_paths") or []),
+                video_ids=result.get("extract_video_ids"),
+                video_paths=result.get("extract_video_paths"),
+            )
+            if reason != "started":
+                self._clear_agent_subtitle_prepare()
+                if reason == "no_targets":
+                    self.library_page.lbl_status.setText(
+                        self.texts.get(
+                            "build_dialogue_index_no_targets",
+                            "No ready videos to index.",
+                        )
+                    )
             return
 
         self._end_library_register_ui()
@@ -1186,6 +1485,8 @@ class LibraryActionsMixin:
                 registered=int(result.get("registered") or 0),
             )
         self.library_page.lbl_status.setText(message)
+        if silent:
+            return
         self.show_info_dialog(
             self.texts.get("success_title", "Success"),
             message,

@@ -13,7 +13,7 @@
 | 前提 | 动作 |
 |------|------|
 | VideoSeek 运行中 | 设置 → **搜索接口** → 选 **本机 Agent API** → 保存 |
-| `index_ready: true` | 否则：已有库用 `POST /index/sync`；用户给出视频文件用 `POST /libraries/include` |
+| `index_ready: true` | 否则：已有画面库用 `POST /index/sync`；用户给出视频文件用 `POST /libraries/include`。台词未就绪时，已有字幕库用 `POST /subtitle-libraries/sync` |
 | 基址 | `http://127.0.0.1:8765/api/v1`（仅 `127.0.0.1`，无鉴权） |
 | 与团队模式区分 | **服务机 / 用户机**走局域网共享检索，**不是**本文的本机 Agent HTTP；Agent 仍只连本机 `127.0.0.1`。用户机可以文字搜、图片搜服务机已索引的库，图片由服务机按当前模型编码。添加库、收录、刷新、同步只在本机或服务机上做。服务机 LAN 绑定需分享 URL 中的 `?token=`（或 `Authorization: Bearer`），且 `/frames/extract` 仅允许已索引库路径 |
 
@@ -32,6 +32,10 @@
 | GET | `/videos` | 已同步视频列表（全库；可选 `library_path` 筛选）→ `video_path` / `scope.video_paths` |
 | GET | `/libraries/videos` | 同 `/videos`，兼容旧路径 |
 | GET | `/subtitle-libraries` | **字幕库**列表（全局字幕库，与画面库独立） |
+| POST | `/subtitle-libraries` | 添加一个已有文件夹为字幕库，并接着登记、提取字幕 |
+| POST | `/subtitle-libraries/include` | 用户给出视频文件：登记所在文件夹，只提取这些文件 |
+| POST | `/subtitle-libraries/refresh` | 重新扫描已有字幕库。不提取 |
+| POST | `/subtitle-libraries/sync` | 同步整库，或只同步 `video_ids` / `video_paths` 里的视频 |
 | GET | `/subtitle-libraries/videos` | 字幕库内视频；`ready_only`=已有硬字幕 OCR |
 | GET | `/search/presets` | 预设列表 |
 | GET | `/search/presets/{preset_id}` | 单个预设 |
@@ -45,13 +49,13 @@
 | POST | `/export/clip` | 导出单个片段 |
 | POST | `/export/clips/batch` | 批量导出片段 |
 
-**MCP（同一套能力，另一种入口）：** 设置里「复制 MCP」得到 Cursor 的 stdio 配置。安装版用 `VideoSeek.exe --mcp-stdio`（也认 `--mcp-server`）；源码开发用 `python -m src.web.mcp_server`。桥只转发到上面的 HTTP，自己不搜片。工具：`list_libraries`、`sync_library`、`search`、`extract_frames`、`export_clips`、`export_timeline`。资源：`videoseek://status`、`videoseek://presets`。`agent-starter`、`agent-doc`、`/search/telemetry` 仍只在 HTTP。路径规则与本文相同。VideoSeek 需保持打开，且本机搜索接口已开。
+**MCP（同一套能力，另一种入口）：** 设置里「复制 MCP」得到 Cursor 的 stdio 配置。安装版用 `VideoSeek.exe --mcp-stdio`（也认 `--mcp-server`）；源码开发用 `python -m src.web.mcp_server`。桥只转发到上面的 HTTP，自己不搜片。工具：`list_libraries`、`sync_library`、`search`、`extract_frames`、`export_clips`、`export_timeline`。`sync_library` 默认是画面库；字幕库传 `library_kind=subtitle`（add / include / refresh / sync）。资源：`videoseek://status`、`videoseek://presets`。`agent-starter`、`agent-doc`、`/search/telemetry` 仍只在 HTTP。路径规则与本文相同。VideoSeek 需保持打开，且本机搜索接口已开。
 
 ---
 
 ## 1. 能力与边界
 
-- **支持：** 在已索引视频中按画面语义检索时间段（`video_path` + 起止秒）；硬字幕/台词关键词检索；按路径+时间取单帧 JPEG；多片段导出剪映草稿 / 达芬奇 FCPXML / Premiere XML；生成 manifest JSON；导出 mp4 片段。
+- **支持：** 在已索引视频中按画面语义检索时间段（`video_path` + 起止秒）；硬字幕/台词关键词检索；同步画面库和字幕库（添加、纳入、刷新、同步，见 §4.4 与 §4.4f）；按路径+时间取单帧 JPEG；多片段导出剪映草稿 / 达芬奇 FCPXML / Premiere XML；生成 manifest JSON；导出 mp4 片段。
 - **不支持：** 视频理解/总结（桌面「视频理解」页）；实时 ASR；全库剧情推理；自动成片；修改索引或用户设置（除非用户在对话中明确要求）。
 
 ---
@@ -117,7 +121,7 @@
 
 `search_precision_mode`（图搜）：`fast` \| `precise`；未传时见 `/health` 的 `agent_api_default_image_precision`；纯文搜忽略。  
 `preview_anchor_sec`：图搜且 `scope.video_paths` 恰好 1 条时可用；服务端将 `search_precision_mode` 设为 `precise`。片内定位请同时传上一轮粗搜的 `locate_anchor_score` 和 `locate_score_margin`，否则定位窗按低置信度展开，并跳过像素精修。  
-`search_kind=dialogue`：仅 `query_type=text`；先看 `/health` 的 `dialogue_index_ready` / `capabilities.dialogue_search`（需在桌面字幕库完成提取）。  
+`search_kind=dialogue`：仅 `query_type=text`；先看 `/health` 的 `dialogue_index_ready` / `capabilities.dialogue_search`。还没有字幕时，用 `POST /subtitle-libraries/sync` 提取（见 §4.4f），不必先在桌面上点提取。  
 `search_kind=tags`：仅 `query_type=text`；先看 `/health` 的 `tag_index_ready` / `capabilities.tag_search`（需在理解页生成标签，并点「同步到搜索」写入投影；Agent **不代跑** VLM）。命中时间为 chunk 段区间；`matched_text` 为该 chunk 完整标签集（多标签用 ` · ` 拼接）。多个标签可用 `query` 写成 `tagA · tagB`（AND：同一 chunk 须同时命中）。  
 `match_mode`（`search_kind=dialogue` 或 `tags`）：`exact` \| `fuzzy`（及 `auto`）；团队用户机也可把同一值放在 `search_mode` 里透传。`fuzzy` 优先完整子字段命中，再按散落命中率排序。  
 `text_enhance`（仅**画面文搜** `query_type=text`）：**由 Agent 按需开关**——`true`/`false` 覆盖本机/服务机面板默认；省略则跟 `/health.text_search_enhance_enabled`。frame 与 chunk 均可。响应看 `meta.text_enhance`（意图）与 `meta.text_enhance_applied`（是否真的跑了增强）。图搜、`query_vector` 预计算、dialogue/tags **不走**增强。
@@ -146,10 +150,10 @@
 | 字段 | 说明 |
 |------|------|
 | `index_ready` | `mode=frame`：Lance 已就绪且帧行数 > 0。`mode=chunk`：chunk 行数 > 0 |
-| `index_sync_in_progress` | 桌面是否正在同步/重建索引；为 true 时搜索结果可能不完整 |
+| `index_sync_in_progress` | 桌面是否正在同步画面库，或正在登记/提取字幕库；为 true 时对应搜索结果可能不完整 |
 | `index_sync_target_library_path` | 同步中的库路径；省略表示全库或未知 |
 | `index_stale` / `global_index_state` | 兼容字段；本地搜索实际以 Lance 是否就绪、桌面是否在同步为准 |
-| `capabilities` | `text_search`, `image_search`, `frame_search`, `chunk_search`, `dialogue_search`, `tag_search`, `subtitle_library_discovery`, `library_discovery`, `export_clip`, `export_manifest`, `batch_search`, `search_presets`, `crop_locate`, `frame_extract`, `batch_frame_extract`, `timeline_export`, `nle_xml_export`, `jianying_draft`, `index_sync` 等 |
+| `capabilities` | `text_search`, `image_search`, `frame_search`, `chunk_search`, `dialogue_search`, `tag_search`, `subtitle_library_discovery`, `subtitle_library_sync`, `library_discovery`, `export_clip`, `export_manifest`, `batch_search`, `search_presets`, `crop_locate`, `frame_extract`, `batch_frame_extract`, `timeline_export`, `nle_xml_export`, `jianying_draft`, `index_sync` 等 |
 | `index_sync_progress_current` / `index_sync_progress_total` | 索引进度。登记新文件阶段 `index_sync_in_progress` 也会是 true，但进度数还可能是 0 |
 | `dialogue_index_ready` / `dialogue_indexed_videos` / `dialogue_rows` | 硬字幕索引是否可用及规模 |
 | `dialogue_match_modes` | 台词检索可选匹配：`["exact","fuzzy"]` |
@@ -321,7 +325,7 @@
 
 **meta：** `kind=subtitle`，以及 `dialogue_index_ready` / `dialogue_indexed_videos` / `dialogue_rows`，`saved_dialogue_search_scope_mode`。
 
-**推荐链路（台词）：** `GET /subtitle-libraries` →（可选）`GET /subtitle-libraries/videos` → `POST /search`（`search_kind=dialogue`）。
+**推荐链路（台词）：** `GET /subtitle-libraries` → 还没有可搜字幕时 `POST /subtitle-libraries/sync`（或 add / include）→（可选）`GET /subtitle-libraries/videos` → `POST /search`（`search_kind=dialogue`）。
 
 ### 4.4e `GET /subtitle-libraries/videos`
 
@@ -335,6 +339,30 @@
 | `limit` / `offset` | 500 / 0 | 分页 |
 
 **响应 `videos[]`：** `video_path`, `video_rel_path`, `video_id`, `library_path`, `library_display_name`, `source_exists`, `has_transcript`, `asset_state`（有字幕且源存在时为 `ready`）。
+
+---
+
+### 4.4f 字幕库同步
+
+和画面库同一套四步，路径换成字幕库。接受后立刻返回，不会等到 OCR 结束。已有字幕的片子会沿用，只提取还没有字幕的。用户机不能同步。
+
+| 动作 | 路径 | Body |
+|------|------|------|
+| 添加文件夹 | `POST /subtitle-libraries` | `{"library_path": "<已有绝对目录>"}`。已存在 → 409 `library_exists`，改调 sync |
+| 纳入视频文件 | `POST /subtitle-libraries/include` | `{"video_paths": ["<绝对路径>", ...]}`。整夹登记，只提取这些文件 |
+| 只重扫列表 | `POST /subtitle-libraries/refresh` | `{}` 或 `{"library_path": "<GET /subtitle-libraries 的路径>"}` |
+| 同步 | `POST /subtitle-libraries/sync` | 不传视频字段就是全部字幕库。`library_path` 只处理这一库。`video_ids` / `video_paths` 最多 2000 条，必须已经在列表里 |
+
+**成功：** `accepted: true`，`library_kind: "subtitle"`，`library_paths`。轮询 `index_sync_in_progress` 变成 false 后再搜台词。新文件先 refresh，再用 `ready_only=false` 看列表。
+
+| 状态 | code | 何时 |
+|------|------|------|
+| 400 | `unknown_library` / `unknown_video` / `no_libraries` | 库不存在、视频不在上次扫描里，或还没有字幕库 |
+| 403 | `team_client` | 当前是用户机 |
+| 409 | `already_running` / `migration_busy` / `library_exists` / `library_overlap` | 已有同步，或文件夹冲突 |
+| 503 | `desktop_unavailable` / `ocr_unavailable` / `ffmpeg_unavailable` / `desktop_timeout` | 桌面没接上，或还没导入 RapidOCR，或没有 FFmpeg |
+
+`capabilities.subtitle_library_sync` 为 true 表示这个进程的桌面窗口能接字幕库同步。MCP 用 `sync_library`，`library_kind=subtitle`。
 
 ---
 
@@ -712,6 +740,10 @@ XML 另有 `write_path`；剪映另有 `draft_name` / `draft_path` / `drafts_dir
 | 只同步某几条视频 | `POST /index/sync`，带 `video_ids` 或 `video_paths` | 新文件要先刷新才能出现在列表里 |
 | 同步已有库 | `POST /index/sync` | 不传视频字段就是整库。完成后看 `index_sync_in_progress` |
 | 在库里**找**镜头（画面） | `POST /search` 或 `/search/batch`（默认 `search_kind=visual`） | CLIP 画面匹配 → `hits[]` |
+| 添加一个字幕库文件夹 | `POST /subtitle-libraries` | 路径由用户给出；接着登记并提取。已存在则改 `POST /subtitle-libraries/sync` |
+| 用户给出几个视频、只要字幕 | `POST /subtitle-libraries/include` | 登记所在文件夹，只提取这些文件 |
+| 看字幕库里有没有新视频 | `POST /subtitle-libraries/refresh`，再 `GET /subtitle-libraries/videos?ready_only=false` | 列表是上次扫描的记录 |
+| 同步字幕库 | `POST /subtitle-libraries/sync` | 不传视频字段就是整库。已有字幕会沿用。完成后看 `index_sync_in_progress` |
 | 按硬字幕/台词找 | `POST /search`（`search_kind=dialogue`） | 需 `dialogue_index_ready`；先探测 `/subtitle-libraries` |
 | 按标签找 | `POST /search`（`search_kind=tags`） | 需 `tag_index_ready`；理解页生成后「同步到搜索」，Agent 不代跑 VLM |
 | 视频理解 / 画面描述 / ASR 解说 / 生成标签 | **不适用** | 仅桌面「视频理解」页；本 API 不提供生成管线 |

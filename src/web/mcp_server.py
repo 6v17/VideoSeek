@@ -87,16 +87,19 @@ _TOOLS: list[dict[str, Any]] = [
     {
         "name": "sync_library",
         "description": (
-            "登记库或同步索引。action=add：把已有文件夹登记为画面库并索引；"
-            "include：只索引给出的视频文件；refresh：只重扫视频列表，不索引；"
+            "登记库或同步索引。library_kind=visual（默认）是画面库，subtitle 是字幕库。"
+            "action=add：把已有文件夹登记为库并开始同步；"
+            "include：只处理给出的视频文件；refresh：只重扫列表，不索引、不提取字幕；"
             "sync：同步整库，或只同步 video_ids / video_paths。"
-            "四条都是交给桌面开始后就返回，不会等到索引结束。add 和 refresh 可能要扫盘，比 sync 慢。"
+            "字幕库的 sync、add、include 会登记后提取还没有字幕的片子，已有字幕会沿用。"
+            "四条都是交给桌面开始后就返回，不会等到结束。add 和 refresh 可能要扫盘，比 sync 慢。"
             + _PATH_RULE
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["add", "include", "refresh", "sync"]},
+                "library_kind": {"type": "string", "enum": ["visual", "subtitle"]},
                 "library_path": {"type": "string"},
                 "video_paths": {"type": "array", "items": {"type": "string"}},
                 "video_ids": {"type": "array", "items": {"type": "string"}},
@@ -720,12 +723,25 @@ def _sync_library(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
     library_path = arguments.get("library_path")
     video_paths = arguments.get("video_paths")
     video_ids = arguments.get("video_ids")
+    kind = str(arguments.get("library_kind") or "visual").strip().lower()
+    if kind not in {"visual", "subtitle"}:
+        raise ValueError("library_kind must be visual or subtitle.")
+    if kind == "subtitle":
+        add_path = "/api/v1/subtitle-libraries"
+        include_path = "/api/v1/subtitle-libraries/include"
+        refresh_path = "/api/v1/subtitle-libraries/refresh"
+        sync_path = "/api/v1/subtitle-libraries/sync"
+    else:
+        add_path = "/api/v1/libraries"
+        include_path = "/api/v1/libraries/include"
+        refresh_path = "/api/v1/libraries/refresh"
+        sync_path = "/api/v1/index/sync"
     if action == "add":
         if not str(library_path or "").strip():
             raise ValueError("add requires library_path.")
         return api.request_json(
             "POST",
-            "/api/v1/libraries",
+            add_path,
             body={"library_path": library_path},
             timeout=_SCAN_ACCEPT_TIMEOUT_SEC,
         )
@@ -734,7 +750,7 @@ def _sync_library(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
             raise ValueError("include requires video_paths.")
         return api.request_json(
             "POST",
-            "/api/v1/libraries/include",
+            include_path,
             body={"video_paths": video_paths},
             timeout=_SYNC_ACCEPT_TIMEOUT_SEC,
         )
@@ -742,14 +758,14 @@ def _sync_library(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
         body = {"library_path": library_path} if library_path else {}
         return api.request_json(
             "POST",
-            "/api/v1/libraries/refresh",
+            refresh_path,
             body=body,
             timeout=_SCAN_ACCEPT_TIMEOUT_SEC,
         )
     if action == "sync":
         return api.request_json(
             "POST",
-            "/api/v1/index/sync",
+            sync_path,
             body={"library_path": library_path, "video_ids": video_ids, "video_paths": video_paths},
             timeout=_SYNC_ACCEPT_TIMEOUT_SEC,
         )
