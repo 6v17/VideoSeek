@@ -561,22 +561,10 @@ class SettingsBuildMixin:
             self.btn_migrate_legacy_index,
         )
 
-        self.btn_open_pc_migrate = QPushButton()
-        self.btn_open_pc_migrate.setObjectName("AccentGhostButton")
-        self.btn_open_pc_migrate.setFixedWidth(_FIELD_WIDTH)
-        self.btn_open_pc_migrate.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.input_pc_migrate_bundle = SettingValueRow(self.btn_open_pc_migrate)
-        self.pc_migrate_dialog = self._make_settings_dialog("PcMigrateDialog")
-        pc_migrate_dialog_layout = QVBoxLayout(self.pc_migrate_dialog)
-        pc_migrate_dialog_layout.setContentsMargins(16, 16, 16, 16)
-        pc_migrate_dialog_layout.setSpacing(8)
-        pc_migrate_dialog_layout.addWidget(self.btn_export_pc_migrate)
-        pc_migrate_dialog_layout.addWidget(self.btn_import_pc_migrate)
-        self.btn_open_pc_migrate.clicked.connect(
-            lambda: self._show_anchored_dialog(self.pc_migrate_dialog, self.btn_open_pc_migrate)
+        self.input_pc_migrate_bundle = SettingValueRow(
+            self.btn_export_pc_migrate,
+            self.btn_import_pc_migrate,
         )
-        self.btn_export_pc_migrate.clicked.connect(self.pc_migrate_dialog.hide)
-        self.btn_import_pc_migrate.clicked.connect(self.pc_migrate_dialog.hide)
 
         set_button_role(self.btn_rediscover_models, "GhostButton")
         set_button_role(self.btn_download_runtime_resources, "GhostButton")

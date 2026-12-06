@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QCheckBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.app.logging_utils import display_home_path
+from ui.dialogs.shell import VSDialogShell
 from ui.widgets.layout import COMPONENT_SIZES
 from ui.widgets.search_result_delegates import paint_action_disclosure
 
@@ -359,6 +361,123 @@ def _compact_action_button(button: QPushButton) -> None:
     """Keep a settings action at its text width instead of stretching with the row."""
     button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
     button.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
+
+
+class _DrillHeader(QWidget):
+    """Full-width hit target. Child labels ignore the mouse so the row gets the click."""
+
+    def __init__(self, on_click, parent=None):
+        super().__init__(parent)
+        self._on_click = on_click
+        self.setObjectName("SettingsDrillHeader")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumHeight(56)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 — Qt API
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self._on_click()
+        super().mouseReleaseEvent(event)
+
+
+class SettingsDrillDialog(VSDialogShell):
+    """Clash-style settings dialog: the row stays one line; the fields open here."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent, minimum_width=520)
+        self.setObjectName("SettingsDrillDialog")
+        self._footer.hide()
+        host = QWidget(self)
+        self.form = QGridLayout(host)
+        self.form.setContentsMargins(0, 0, 0, 0)
+        self.form.setHorizontalSpacing(16)
+        self.form.setVerticalSpacing(20)
+        self.form.setColumnMinimumWidth(0, 180)
+        self.form.setColumnStretch(0, 0)
+        self.form.setColumnStretch(1, 1)
+        self.content_layout.addWidget(host)
+
+
+class SettingsDrillRow(QWidget):
+    """One settings row: label, current value, ›. Click opens a dialog."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("SettingsDrillRow")
+        self._value_full = ""
+
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        self.header = _DrillHeader(self.open_dialog, self)
+        header_layout = QHBoxLayout(self.header)
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.setSpacing(8)
+
+        self.label = QLabel(self.header)
+        self.label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.value = QLabel(self.header)
+        self.value.setObjectName("SettingsDrillValue")
+        self.value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.value.setMinimumWidth(0)
+        self.chevron = QLabel("›", self.header)
+        self.chevron.setObjectName("SettingsDrillChevron")
+        self.chevron.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.chevron.setFixedWidth(24)
+        for child in (self.label, self.value, self.chevron):
+            child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        header_layout.addWidget(self.label, 0)
+        header_layout.addWidget(self.value, 1)
+        header_layout.addWidget(self.chevron, 0)
+        root.addWidget(self.header)
+
+        self.dialog = SettingsDrillDialog(self)
+        self.form = self.dialog.form
+
+    def set_label(self, text: str) -> None:
+        label = str(text or "")
+        self.label.setText(label)
+        self.dialog.set_title(label)
+
+    def set_value(self, text: str) -> None:
+        self._value_full = str(text or "")
+        self.value.setToolTip(self._value_full)
+        self._elide_value()
+
+    def value_text(self) -> str:
+        return self._value_full
+
+    def open_dialog(self) -> None:
+        self.dialog.set_title(self.label.text())
+        host = self.window()
+        self.dialog.adjustSize()
+        if host is not None:
+            frame = self.dialog.frameGeometry()
+            frame.moveCenter(host.frameGeometry().center())
+            self.dialog.move(frame.topLeft())
+        self.dialog.open()
+
+    def close_dialog(self) -> None:
+        self.dialog.close()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 — Qt API
+        super().resizeEvent(event)
+        self._elide_value()
+
+    def showEvent(self, event) -> None:  # noqa: N802 — Qt API
+        super().showEvent(event)
+        self._elide_value()
+
+    def _elide_value(self) -> None:
+        width = max(24, int(self.value.width()) - 4)
+        shown = self.value.fontMetrics().elidedText(
+            self._value_full,
+            Qt.TextElideMode.ElideMiddle,
+            width,
+        )
+        if self.value.text() != shown:
+            self.value.setText(shown)
 
 
 class ToggleSwitch(QCheckBox):

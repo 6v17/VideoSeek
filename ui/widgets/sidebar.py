@@ -234,7 +234,9 @@ class NavigationSidebar(QWidget):
         compact = plan == "compact"
         self._nav_layout.setSpacing(0)
         self._nav_layout.setContentsMargins(0, 0, 0, 8 if compact else 8)
-        nav_h = 30 if compact else 40
+        nav_h = int(
+            COMPONENT_SIZES["nav_button_height_floor" if compact else "nav_button_height"]
+        )
         foot_h = int(COMPONENT_SIZES["sidebar_action_height_floor" if compact else "sidebar_action_height"])
         for button in self._nav_buttons.values():
             button.setFixedHeight(nav_h)
@@ -281,7 +283,9 @@ class NavigationSidebar(QWidget):
         button.setCursor(Qt.PointingHandCursor)
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         compact = getattr(self, "_sidebar_plan", "full") == "compact"
-        button.setFixedHeight(30 if compact else 40)
+        button.setFixedHeight(
+            int(COMPONENT_SIZES["nav_button_height_floor" if compact else "nav_button_height"])
+        )
         return button
 
     def register_nav_page(self, page_id: str, label: str, *, insert_after: str = "understanding"):

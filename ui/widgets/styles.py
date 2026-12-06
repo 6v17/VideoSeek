@@ -70,7 +70,7 @@ QMenu::separator {
 }
 #RuntimeBanner #RuntimeBannerText {
     color: __TEXT__;
-    font-size: __FS_XS__;
+    font-size: __FS_SM__;
     font-weight: 600;
 }
 #RuntimeBanner[bannerTone="warn"] {
@@ -80,7 +80,7 @@ QMenu::separator {
 }
 #RuntimeBanner[bannerTone="warn"] #RuntimeBannerText {
     color: __WARN__;
-    font-size: __FS_XS__;
+    font-size: __FS_SM__;
     font-weight: 700;
 }
 /* Top-bar status chip: icon + one short line. No second bar under the title. */
@@ -314,7 +314,7 @@ QCheckBox:disabled {
 }
 #StatusLabel {
     color: __HEADLINE__;
-    font-size: __FS_XS__;
+    font-size: __FS_SM__;
     font-weight: 600;
     background: __ACCENT_SOFT__;
     border: 1px solid __LINE__;
@@ -343,7 +343,7 @@ QCheckBox:disabled {
     background: __ACCENT_SOFT__;
     border: 1px solid __ACCENT__;
     border-radius: __RADIUS_MD__;
-    font-size: __FS_XS__;
+    font-size: __FS_SM__;
     font-weight: 700;
     padding: 0 10px;
 }
@@ -416,11 +416,11 @@ QCheckBox:disabled {
     border: none;
 }
 #UnderstandingStepBar #GhostButton {
-    min-height: 24px;
-    max-height: 26px;
-    padding: __SPACE_1__ __SPACE_3__;
+    min-height: 28px;
+    max-height: 32px;
+    padding: 0 __SPACE_3__;
     border-radius: __RADIUS_SM__;
-    font-size: __FS_XS__;
+    font-size: __FS_SM__;
 }
 #UnderstandingStepBar #GhostButton:pressed {
     padding-top: 2px;
@@ -877,7 +877,7 @@ QPushButton::menu-indicator {
 #SearchScoreValue {
     color: __HEADLINE__;
     font-family: __FONT_TABULAR__;
-    font-size: __FS_XS__;
+    font-size: __FS_SM__;
     font-weight: 400;
     background: transparent;
     border: none;
@@ -896,10 +896,10 @@ QPushButton::menu-indicator {
     border-color: __ACCENT__;
     color: __HEADLINE__;
     font-weight: 600;
-    font-size: __FS_XS__;
+    font-size: __FS_SM__;
     padding: 0 __SPACE_3__;
-    min-height: 22px;
-    max-height: 24px;
+    min-height: 26px;
+    max-height: 28px;
 }
 #PresetChipButton:hover {
     background: __ACCENT__;
@@ -3820,6 +3820,37 @@ QScrollArea#PageScroll > QWidget > QWidget {
     background: transparent;
     border: none;
     border-bottom: none;
+}
+#SettingsPage #SettingsDrillHeader {
+    background: transparent;
+    border-radius: __RADIUS_MD__;
+}
+#SettingsPage #SettingsDrillHeader:hover {
+    background: __BUTTON_SOFT__;
+}
+#SettingsPage #SettingsDrillValue {
+    font-family: __FONT_TABULAR__;
+    font-size: __FS_SM__;
+    font-weight: 400;
+    color: __HEADLINE__;
+    background: transparent;
+}
+#SettingsPage #SettingsDrillChevron {
+    color: __MUTED__;
+    font-size: __FS_SM__;
+    font-weight: 400;
+    background: transparent;
+    padding: 0;
+}
+#SettingsDrillDialog,
+#SettingsDrillDialog QLabel,
+#SettingsDrillDialog QLineEdit,
+#SettingsDrillDialog QComboBox,
+#SettingsDrillDialog QAbstractSpinBox,
+#SettingsDrillDialog QPushButton {
+    font-family: __FONT_UI__;
+    font-size: __FS_SM__;
+    font-weight: 400;
 }
 QCheckBox#ToggleSwitch {
     background: transparent;

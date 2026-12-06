@@ -79,6 +79,17 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertEqual(page.label_lance_ann_enabled.width(), 180)
         self.assertEqual(page.section_search_form.verticalSpacing(), 20)
         self.assertEqual(page.section_general_form.verticalSpacing(), 20)
+        self.assertFalse(page.drill_chunk.dialog.isVisible())
+        self.assertFalse(hasattr(page, "drill_runtime"))
+        self.assertFalse(hasattr(page, "drill_storage"))
+        self.assertFalse(hasattr(page, "pc_migrate_dialog"))
+        self.assertEqual(page.drill_chunk.chevron.text(), "›")
+        self.assertEqual(page.drill_chunk.label.text(), "片段参数")
+        page.input_similarity_threshold.setValue(0.87)
+        page.input_min_chunk_size.setValue(2)
+        page.input_min_chunk_duration.setValue(0.0)
+        page._refresh_drill_summaries()
+        self.assertEqual(page.drill_chunk.value_text(), "均衡（推荐）")
         self.assertEqual(page.input_close_window_action.width(), 200)
         self.assertEqual(page.input_preview_seconds.width(), 200)
         self.assertEqual(page.input_data_root.width(), 200)
@@ -101,7 +112,6 @@ class SettingsFormRowTests(unittest.TestCase):
             right_edge(page.input_ffmpeg_path),
             right_edge(page.input_model_dir),
             right_edge(page.btn_open_sampling),
-            right_edge(page.input_similarity_threshold),
         ]
         self.assertGreater(left_edges[0], 0)
         self.assertTrue(all(abs(edge - left_edges[0]) <= 1 for edge in left_edges), left_edges)
@@ -119,6 +129,12 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertTrue(page.input_sampling_fps_mode.isHidden())
         self.assertFalse(hasattr(page, "chunk_advanced_dialog"))
         self.assertFalse(hasattr(page, "chunk_advanced_body"))
+        self.assertFalse(page.input_similarity_threshold.isVisible())
+        page.drill_chunk.open_dialog()
+        self.app.processEvents()
+        self.assertTrue(page.drill_chunk.dialog.isVisible())
+        self.assertEqual(page.drill_chunk.dialog.windowTitle(), "片段参数")
+        self.assertEqual(page.drill_chunk.chevron.text(), "›")
         chunk_fields = (
             page.input_similarity_threshold,
             page.input_min_chunk_size,
@@ -126,10 +142,11 @@ class SettingsFormRowTests(unittest.TestCase):
         )
         for field in chunk_fields:
             self.assertTrue(field.isVisible())
-            self.assertLessEqual(abs(right_edge(field) - right_edges[0]), 1)
-        last_bottom = chunk_fields[-1].mapTo(page, chunk_fields[-1].rect().bottomLeft()).y()
-        gpu_top = page.card_model_gpu.mapTo(page, page.card_model_gpu.rect().topLeft()).y()
-        self.assertGreaterEqual(gpu_top, last_bottom)
+            self.assertIs(field.window(), page.drill_chunk.dialog)
+        page.drill_chunk.close_dialog()
+        self.app.processEvents()
+        self.assertFalse(page.drill_chunk.dialog.isVisible())
+        self.assertFalse(page.input_similarity_threshold.isVisible())
         page.set_sampling_fps_mode("dynamic")
         page.set_sampling_fps_rules_text("0-10m=2; 10m-=1")
         self.app.processEvents()
@@ -150,11 +167,12 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertTrue(page.btn_migrate_legacy_index.isVisible())
         self.assertFalse(page.lbl_legacy_migration_status.isVisible())
         page.set_legacy_migration_action_visible(False)
-        self.assertEqual(page.btn_open_pc_migrate.width(), 200)
-        self.assertEqual(page.btn_open_pc_migrate.text(), "迁移包")
-        self.assertFalse(page.pc_migrate_dialog.isVisible())
-        self.assertIs(page.btn_export_pc_migrate.parentWidget(), page.pc_migrate_dialog)
-        self.assertIs(page.btn_import_pc_migrate.parentWidget(), page.pc_migrate_dialog)
+        self.assertFalse(hasattr(page, "btn_open_pc_migrate"))
+        self.assertTrue(page.btn_export_pc_migrate.isVisible())
+        self.assertTrue(page.btn_import_pc_migrate.isVisible())
+        self.assertEqual(page.btn_export_pc_migrate.text(), "导出迁移包")
+        self.assertEqual(page.btn_import_pc_migrate.text(), "导入迁移包")
+        self.assertLessEqual(abs(right_edge(page.btn_import_pc_migrate) - right_edges[0]), 1)
         self.assertEqual(page.label_auto_cleanup_missing_files.text(), "向量清理")
         self.assertEqual(page.label_close_window_action.text(), "退出软件")
         self.assertEqual(page.label_lance_ann_enabled.text(), "ANN索引")
@@ -231,6 +249,8 @@ class SettingsFormRowTests(unittest.TestCase):
         ]
         self.assertGreater(len(containers), 0)
         for container in containers:
+            if not container.isVisible():
+                continue
             self.assertGreaterEqual(container.height(), 56)
         page.hide()
 

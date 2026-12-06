@@ -44,9 +44,9 @@ WINDOW_SIZES = {
 
 COMPONENT_SIZES = {
     # One gutter between cards (and the page header, which is the same chrome).
-    "card_gap": 8,
+    "card_gap": 16,
     "sidebar_width": 248,
-    "nav_button_height": 36,
+    "nav_button_height": 44,
     "nav_button_height_floor": 30,
     "sidebar_action_height": 32,
     "sidebar_action_height_floor": 28,

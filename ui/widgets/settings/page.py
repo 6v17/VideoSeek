@@ -227,6 +227,33 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         dialog.raise_()
         dialog.activateWindow()
 
+    def _refresh_drill_summaries(self, *_args) -> None:
+        if not hasattr(self, "drill_chunk"):
+            return
+        texts = getattr(self, "_current_texts", None) or {}
+        self.drill_chunk.set_value(self._chunk_policy_value_text(texts))
+
+    def _chunk_policy_value_text(self, texts) -> str:
+        from src.core.chunk_policy import CHUNK_POLICY_PRESETS
+
+        threshold = float(self.input_similarity_threshold.value())
+        size = int(self.input_min_chunk_size.value())
+        duration = float(self.input_min_chunk_duration.value())
+        labels = (
+            ("balanced", "setting_chunk_policy_balanced"),
+            ("sensitive", "setting_chunk_policy_sensitive"),
+            ("stable", "setting_chunk_policy_stable"),
+        )
+        for policy_id, key in labels:
+            preset = CHUNK_POLICY_PRESETS[policy_id]
+            if (
+                abs(threshold - float(preset["similarity_threshold"])) <= 1e-6
+                and size == int(preset["min_chunk_size"])
+                and abs(duration - float(preset["min_chunk_duration"])) <= 1e-6
+            ):
+                return str(texts.get(key) or policy_id)
+        return str(texts.get("setting_chunk_policy_custom") or "自定义")
+
     def _refresh_sampling_row_label(self, *_args) -> None:
         if self.get_sampling_fps_mode() == "dynamic":
             text = self.sampling_rules_summary.text().strip() or self.get_sampling_fps_rules_text()

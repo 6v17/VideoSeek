@@ -325,7 +325,7 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
 
     def test_card_gaps_use_one_compact_gutter(self):
         gap = int(COMPONENT_SIZES["card_gap"])
-        self.assertEqual(gap, 8)
+        self.assertEqual(gap, 16)
 
         def _show(widget):
             widget.resize(1100, 700)
