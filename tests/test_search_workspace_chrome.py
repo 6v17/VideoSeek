@@ -39,6 +39,8 @@ def _texts():
         "export_clip_tip": "",
         "result_mode_frame": "Frame",
         "result_mode_chunk": "Chunk",
+        "result_grid_hover_play": "Double-click to play",
+        "result_grid_hover_open": "Double-click to open",
     }
 
 
@@ -204,10 +206,15 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         card._rebuild_action_buttons(
             {"preview": "预览", "locate": "定位", "gallery_open": "打开原图", "locate_tip": "在资源管理器中定位文件"}
         )
-        labels = [button.text() for button in card._overlay_buttons]
-        self.assertEqual(labels, ["预览", "定位", "打开原图"])
-        card._overlay_buttons[1].click()
-        card._overlay_buttons[2].click()
+        self.assertEqual(
+            [button.property("gridAction") for button in card._overlay_buttons],
+            ["preview", "locate", "open"],
+        )
+        self.assertTrue(all(button.text() == "" and not button.icon().isNull() for button in card._overlay_buttons))
+        self.assertEqual(card.thumb_wrap.toolTip(), "双击打开")
+        by_action = {button.property("gridAction"): button for button in card._overlay_buttons}
+        by_action["locate"].click()
+        by_action["open"].click()
         self.assertEqual(located, [r"D:\photos\nest\still.jpg"])
         self.assertEqual(opened, [r"D:\photos\nest\still.jpg"])
 
@@ -309,20 +316,79 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         view.grid.hide()
         card._show_overlay_now()
         card.apply_slot(168, 96)
-        self.assertTrue(bool(card._overlay_buttons[0].property("compact")))
-        label = card._overlay_buttons[0]
-        self.assertGreaterEqual(label.width(), label.fontMetrics().horizontalAdvance(label.text()))
-        self.assertGreaterEqual(card.action_buttons.geometry().bottom(), card.thumb_wrap.height() - 12)
-        self.assertEqual(len({button.y() for button in card._overlay_buttons}), 2)
+        self.assertEqual(
+            [button.property("gridAction") for button in card._overlay_buttons],
+            ["preview", "locate", "export"],
+        )
+        self.assertTrue(all(button.text() == "" and button.width() == 24 for button in card._overlay_buttons))
+        self.assertEqual(len({button.y() for button in card._overlay_buttons}), 1)
+        self.assertEqual(card.thumb_wrap.toolTip(), "Double-click to play")
+        cluster = card.action_buttons.geometry()
+        self.assertLess(cluster.width(), card.thumb_wrap.width() - 40)
+        self.assertGreaterEqual(cluster.right(), card.thumb_wrap.width() - 12)
+        self.assertLessEqual(cluster.top(), 12)
+        self.assertGreaterEqual(cluster.left(), card.rank_label.geometry().right() + 4)
         card.apply_slot(280, 160)
-        self.assertFalse(bool(card._overlay_buttons[0].property("compact")))
-        self.assertGreaterEqual(card.action_buttons.geometry().bottom(), card.thumb_wrap.height() - 12)
-        rows = {}
-        for button in card._overlay_buttons:
-            rows.setdefault(button.y(), []).append(button)
-        ordered = [rows[y] for y in sorted(rows)]
-        self.assertLessEqual(len(ordered), 2)
-        self.assertGreaterEqual(len(ordered[-1]), len(ordered[0]))
+        cluster = card.action_buttons.geometry()
+        self.assertEqual(len({button.y() for button in card._overlay_buttons}), 1)
+        self.assertLess(cluster.width(), card.thumb_wrap.width() // 2)
+        self.assertGreaterEqual(cluster.right(), card.thumb_wrap.width() - 12)
+
+    def test_grid_overlay_leads_with_preview_and_keeps_the_label_whole(self):
+        from ui.widgets.result_grid import ResultGridCard
+
+        added = []
+        located = []
+        previewed = []
+        card = ResultGridCard()
+        card._match_kind = "frame"
+        card._video_path = r"D:\videos\clip.mp4"
+        card._start_sec = 1.0
+        card._end_sec = 2.0
+        card._score = 0.5
+        card._on_preview = lambda *args: previewed.append(args)
+        card._on_locate = lambda path: located.append(path)
+        card._on_export = lambda *_args: None
+        card._on_add_to_shot_list = lambda *args: added.append(args)
+        card.resize(240, 220)
+        card.thumb_wrap.setFixedHeight(168)
+        card.show()
+        self.app.processEvents()
+        card._rebuild_action_buttons(
+            {
+                "preview": "预览",
+                "locate": "定位",
+                "export_clip": "导出",
+                "shot_list_add": "加入",
+                "results_more_actions": "更多",
+            }
+        )
+        self.assertEqual(
+            [button.property("gridAction") for button in card._overlay_buttons],
+            ["preview", "locate", "export", "add"],
+        )
+        self.assertTrue(all(button.objectName() == "GhostButton" for button in card._overlay_buttons))
+        self.assertTrue(all(button.text() == "" and not button.icon().isNull() for button in card._overlay_buttons))
+        self.assertEqual(
+            [button.toolTip() for button in card._overlay_buttons],
+            ["预览", "定位", "导出", "加入"],
+        )
+        self.assertEqual(card.toolTip(), "双击播放")
+        by_action = {button.property("gridAction"): button for button in card._overlay_buttons}
+        by_action["preview"].click()
+        by_action["locate"].click()
+        by_action["add"].click()
+        self.assertEqual(len(previewed), 1)
+        self.assertEqual(located, [r"D:\videos\clip.mp4"])
+        self.assertEqual(len(added), 1)
+        card.apply_slot(240, 168)
+        cluster = card.action_buttons.geometry()
+        self.assertLess(cluster.width(), card.thumb_wrap.width() // 2)
+        self.assertGreaterEqual(cluster.right(), card.thumb_wrap.width() - 12)
+        self.assertLessEqual(cluster.top(), 12)
+        card.hide()
+        card.deleteLater()
+        self.app.processEvents()
 
     def test_card_gaps_use_one_compact_gutter(self):
         gap = int(COMPONENT_SIZES["card_gap"])

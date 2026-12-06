@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from shiboken6 import isValid
-from PySide6.QtGui import QCursor, QPixmap
+from PySide6.QtGui import QCursor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -18,6 +18,14 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.button_roles import set_button_role
+from ui.widgets.search_action_icons import (
+    basket_icon,
+    export_icon,
+    folder_icon,
+    play_icon,
+    still_icon,
+    target_icon,
+)
 from ui.widgets.search_result_table_model import group_badge_text, group_subtitle_text
 from ui.widgets.styles import repolish_widget
 from src.app.path_display import readable_media_location, video_display_name
@@ -169,24 +177,54 @@ def _fallback_text(texts: dict, key: str, zh_text: str, en_text: str) -> str:
     return en_text if str(texts.get("delete", "")).lower() == "delete" else zh_text
 
 
-def _grid_short_label(texts: dict, key: str, fallback: str) -> str:
-    if key in texts and str(texts[key]).strip():
-        return str(texts[key])
-    return fallback
+_OVERLAY_BUTTON_HEIGHT = 24
+_OVERLAY_ICON = "#f2f2f2"
+_OVERLAY_ICON_ACTIVE = "#ffffff"
+_OVERLAY_ICON_DISABLED = "#8d8d8d"
 
 
-def _overlay_action_button(text: str, *, role: str, table_class: str, short_text: str = "") -> QPushButton:
-    """Match result-table action roles (Ghost+TableBtn / Success+Locate)."""
-    button = QPushButton(text)
-    set_button_role(button, role, chrome="gridOverlay")
-    button.setProperty("class", table_class)
+def _overlay_icons() -> dict[str, QIcon]:
+    """Light strokes on the dark scrim. The glyph is the action."""
+    kwargs = {
+        "color": _OVERLAY_ICON,
+        "disabled": _OVERLAY_ICON_DISABLED,
+        "active": _OVERLAY_ICON_ACTIVE,
+        "size": 16,
+    }
+    return {
+        "preview": play_icon(**kwargs),
+        "track": target_icon(**kwargs),
+        "locate": folder_icon(**kwargs),
+        "export": export_icon(**kwargs),
+        "add": basket_icon(**kwargs),
+        "open": still_icon(**kwargs),
+    }
+
+
+_OVERLAY_ICONS: dict[str, QIcon] | None = None
+
+
+def _overlay_icon(key: str) -> QIcon:
+    global _OVERLAY_ICONS
+    if _OVERLAY_ICONS is None:
+        _OVERLAY_ICONS = _overlay_icons()
+    return _OVERLAY_ICONS[key]
+
+
+def _overlay_action_button(icon: QIcon, tip: str, key: str) -> QPushButton:
+    """Square icon control. The words live in the tooltip, not on the button."""
+    button = QPushButton()
+    set_button_role(button, "GhostButton", chrome="gridOverlay")
+    button.setProperty("gridAction", key)
+    button.setIcon(icon)
+    button.setIconSize(QSize(16, 16))
+    button.setToolTip(tip)
+    button.setAccessibleName(tip)
     button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     button.setAutoDefault(False)
     button.setDefault(False)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
-    button.setFixedHeight(27)
-    button.setProperty("fullText", text)
-    button.setProperty("shortText", short_text or text)
+    button.setFixedSize(_OVERLAY_BUTTON_HEIGHT, _OVERLAY_BUTTON_HEIGHT)
     return button
 
 
@@ -502,7 +540,7 @@ class ResultGridCard(QFrame):
         self._overlay_buttons.append(button)
 
     def _fit_overlay_actions(self, card_width: int | None = None) -> None:
-        """One row on a wide thumbnail, two rows on a narrow one, sitting on the bottom edge."""
+        """Icon actions in one row on the thumbnail's top-right."""
         buttons = [button for button in self._overlay_buttons if isValid(button)]
         self._overlay_buttons = buttons
         if not buttons:
@@ -510,179 +548,117 @@ class ResultGridCard(QFrame):
             return
         measure_w = max(1, int(card_width if card_width is not None else self.width()))
         place_w = self.action_overlay.width() if self.action_overlay.width() > 1 else measure_w
-        place_h = self.thumb_wrap.height() if self.thumb_wrap.height() > 1 else self.action_overlay.height()
-        available = max(36, measure_w - 12)
-        compact = available < 240
         gap = 4
-        button_height = 22 if compact else 26
-        # 4px padding each side plus the 1px border. Never go under this or the
-        # glyph gets clipped ("Locate" painting as ".ocate").
-        label_pad = 12
+        margin = 8
+        side = _OVERLAY_BUTTON_HEIGHT
         for button in buttons:
             button.setParent(self.action_buttons)
-            button.setProperty("compact", compact)
-            full = button.property("fullText")
-            if full:
-                button.setText(str(full))
             repolish_widget(button)
-
-        def measured() -> list[int]:
-            widths = []
-            for button in buttons:
-                advance = button.fontMetrics().horizontalAdvance(button.text())
-                widths.append(max(advance + label_pad, 28))
-            return widths
-
-        widths = measured()
-        fitted, rows = preview_action_metrics(widths, available, gap, floors=widths)
-        if any(
-            sum(fitted[index] for index in row) + gap * max(0, len(row) - 1) > available
-            for row in rows
-            if row
-        ):
-            shortened = False
-            for button in buttons:
-                short = str(button.property("shortText") or "")
-                if short and short != button.text():
-                    button.setText(short)
-                    shortened = True
-            if shortened:
-                for button in buttons:
-                    repolish_widget(button)
-                widths = measured()
-                fitted, rows = preview_action_metrics(widths, available, gap, floors=widths)
-        row_widths = []
-        for row in rows:
-            if not row:
-                row_widths.append(0)
-                continue
-            row_widths.append(sum(fitted[index] for index in row) + gap * (len(row) - 1))
-        block_w = max(row_widths) if row_widths else 0
-        block_h = len(rows) * button_height + max(0, len(rows) - 1) * gap
-        left = max(0, (place_w - block_w) // 2)
-        top = max(0, place_h - block_h - 8)
-        self.action_buttons.setGeometry(left, top, max(1, block_w), max(1, block_h))
+        block_w = side * len(buttons) + gap * max(0, len(buttons) - 1)
+        # Top-right, clear of the rank badge. The bottom of a frame is where
+        # burned-in lines sit, and the filename lives under the thumbnail.
+        occupied = 0
+        if self.rank_label.isVisible():
+            occupied = int(self.rank_label.geometry().right()) + 6
+        left = max(occupied, place_w - block_w - margin)
+        self.action_buttons.setGeometry(left, margin, max(1, block_w), side)
         self.action_buttons.show()
-        for row_index, row in enumerate(rows):
-            x = max(0, (block_w - row_widths[row_index]) // 2)
-            y = row_index * (button_height + gap)
-            for button_index in row:
-                button = buttons[button_index]
-                button.setFixedSize(fitted[button_index], button_height)
-                button.move(x, y)
-                button.show()
-                x += fitted[button_index] + gap
+        x = 0
+        for button in buttons:
+            button.setFixedSize(side, side)
+            button.move(x, 0)
+            button.show()
+            x += side + gap
+
+    def _hover_hint(self, texts: dict) -> str:
+        if self._match_kind == "image":
+            return _fallback_text(texts, "result_grid_hover_open", "双击打开", "Double-click to open")
+        return _fallback_text(texts, "result_grid_hover_play", "双击播放", "Double-click to play")
+
+    def _apply_hover_hint(self, texts: dict) -> None:
+        hint = self._hover_hint(texts)
+        self.setToolTip(hint)
+        self.thumb_wrap.setToolTip(hint)
+        self.action_overlay.setToolTip(hint)
 
     def _rebuild_action_buttons(self, texts: dict) -> None:
         self._clear_action_buttons()
-        buttons: list[QPushButton] = []
+        commands: list[tuple[str, str, str, object]] = []
+
+        def add_command(key: str, label: str, tip: str, callback) -> None:
+            commands.append((key, label, tip, callback))
 
         if self._match_kind == "image":
-            preview = _overlay_action_button(
+            add_command(
+                "preview",
                 _fallback_text(texts, "preview", "预览", "Preview"),
-                role="GhostButton",
-                table_class="TableBtn",
+                _fallback_text(texts, "preview_tip", "", ""),
+                self._emit_preview,
             )
-            preview.setToolTip(_fallback_text(texts, "preview_tip", "", ""))
-            preview.clicked.connect(self._emit_preview)
-            buttons.append(preview)
-            locate = _overlay_action_button(
+            add_command(
+                "locate",
                 _fallback_text(texts, "locate", "定位", "Locate"),
-                role="SuccessGhostButton",
-                table_class="TableLocateBtn",
+                _fallback_text(texts, "locate_tip", "", ""),
+                lambda: self._on_locate and self._on_locate(self._video_path),
             )
-            locate.setToolTip(_fallback_text(texts, "locate_tip", "", ""))
-            locate.clicked.connect(lambda: self._on_locate and self._on_locate(self._video_path))
-            buttons.append(locate)
-            open_original = _overlay_action_button(
+            add_command(
+                "open",
                 _fallback_text(texts, "gallery_open", "打开原图", "Open original"),
-                role="AccentGhostButton",
-                table_class="TableBtn",
-            )
-            open_original.clicked.connect(
+                "",
                 lambda: self._on_export
-                and self._on_export(self._video_path, self._start_sec, self._end_sec)
+                and self._on_export(self._video_path, self._start_sec, self._end_sec),
             )
-            buttons.append(open_original)
-            self._overlay_buttons = []
-            for index, button in enumerate(buttons):
-                self._place_action_button(button, index)
-            self._actions_ready = True
-            self._fit_overlay_actions()
-            return
-
-        # Same order / roles as table_views._build_result_actions.
-        preview = _overlay_action_button(
-            _fallback_text(texts, "preview", "预览", "Preview"),
-            role="GhostButton",
-            table_class="TableBtn",
-        )
-        preview.setToolTip(_fallback_text(texts, "preview_tip", "", ""))
-        preview.clicked.connect(self._emit_preview)
-        buttons.append(preview)
-
-        if str(self._match_kind or "") == "video" and self._on_deep_locate is not None:
-            deep = _overlay_action_button(
-                _fallback_text(texts, "result_track", "追踪", "Track"),
-                role="GhostButton",
-                table_class="TableBtn",
+        else:
+            add_command(
+                "preview",
+                _fallback_text(texts, "preview", "预览", "Preview"),
+                _fallback_text(texts, "preview_tip", "", ""),
+                self._emit_preview,
             )
-            deep.setToolTip(_fallback_text(texts, "deep_locate_tip", "", ""))
-            deep.clicked.connect(
-                lambda: self._on_deep_locate
-                and self._on_deep_locate(self._video_path, self._start_sec, float(self._score))
-            )
-            buttons.append(deep)
-
-        locate_text = _fallback_text(texts, "locate", "定位", "Locate")
-        locate = _overlay_action_button(
-            locate_text,
-            role="SuccessGhostButton",
-            table_class="TableLocateBtn",
-            short_text=_grid_short_label(texts, "result_grid_locate", locate_text),
-        )
-        locate.setToolTip(_fallback_text(texts, "locate_tip", "", ""))
-        locate.clicked.connect(
-            lambda: self._on_locate and self._on_locate(self._video_path)
-        )
-        buttons.append(locate)
-
-        export_text = _fallback_text(texts, "export_clip", "导出", "Export")
-        export = _overlay_action_button(
-            export_text,
-            role="GhostButton",
-            table_class="TableBtn",
-            short_text=_grid_short_label(texts, "result_grid_export", export_text),
-        )
-        export.setToolTip(
-            _fallback_text(texts, "export_clip_tip", "导出原画质片段", "Export original-quality clip")
-        )
-        export.clicked.connect(
-            lambda: self._on_export
-            and self._on_export(self._video_path, self._start_sec, self._end_sec)
-        )
-        buttons.append(export)
-
-        if self._on_add_to_shot_list is not None:
-            add = _overlay_action_button(
-                _fallback_text(texts, "shot_list_add", "加入", "Add"),
-                role="SuccessGhostButton",
-                table_class="TableBtn",
-            )
-            add.setToolTip(
-                _fallback_text(texts, "shot_list_add_tip", "加入素材篮", "Add to shot list")
-            )
-            add.clicked.connect(
-                lambda: self._on_add_to_shot_list
-                and self._on_add_to_shot_list(
-                    self._video_path,
-                    self._start_sec,
-                    self._end_sec,
-                    float(self._score),
-                    str(self._match_kind or "frame"),
+            if str(self._match_kind or "") == "video" and self._on_deep_locate is not None:
+                add_command(
+                    "track",
+                    _fallback_text(texts, "result_track", "追踪", "Track"),
+                    _fallback_text(texts, "deep_locate_tip", "", ""),
+                    lambda: self._on_deep_locate
+                    and self._on_deep_locate(self._video_path, self._start_sec, float(self._score)),
                 )
+            add_command(
+                "locate",
+                _fallback_text(texts, "locate", "定位", "Locate"),
+                _fallback_text(texts, "locate_tip", "", ""),
+                lambda: self._on_locate and self._on_locate(self._video_path),
             )
-            buttons.append(add)
+            add_command(
+                "export",
+                _fallback_text(texts, "export_clip", "导出", "Export"),
+                _fallback_text(
+                    texts, "export_clip_tip", "导出原画质片段", "Export original-quality clip"
+                ),
+                lambda: self._on_export
+                and self._on_export(self._video_path, self._start_sec, self._end_sec),
+            )
+            if self._on_add_to_shot_list is not None:
+                add_command(
+                    "add",
+                    _fallback_text(texts, "shot_list_add", "加入", "Add"),
+                    _fallback_text(texts, "shot_list_add_tip", "加入素材篮", "Add to shot list"),
+                    lambda: self._on_add_to_shot_list
+                    and self._on_add_to_shot_list(
+                        self._video_path,
+                        self._start_sec,
+                        self._end_sec,
+                        float(self._score),
+                        str(self._match_kind or "frame"),
+                    ),
+                )
+
+        self._apply_hover_hint(texts)
+        buttons = []
+        for key, label, _tip, callback in commands:
+            button = _overlay_action_button(_overlay_icon(key), label, key)
+            button.clicked.connect(callback)
+            buttons.append(button)
 
         self._overlay_buttons = []
         for index, button in enumerate(buttons):
@@ -777,6 +753,7 @@ class ResultGridCard(QFrame):
         self._overlay_buttons = []
         self._actions_ready = False
         self._pending_action_texts = dict(texts or {})
+        self._apply_hover_hint(self._pending_action_texts)
         self._hide_timer.stop()
         self._hover_timer.stop()
         self._overlay_wanted = False

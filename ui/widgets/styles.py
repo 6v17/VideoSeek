@@ -2419,45 +2419,23 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     color: __TEXT__;
     border: none;
 }
-/* Grid hover actions: same roles as result-table TableBtn / TableLocateBtn. */
-#GhostButton[chrome="gridOverlay"][class="TableBtn"],
-#SuccessGhostButton[chrome="gridOverlay"][class="TableLocateBtn"],
-#SuccessGhostButton[chrome="gridOverlay"][class="TableBtn"] {
-    min-width: 0;
-    max-width: 160px;
-    min-height: 26px;
-    max-height: 28px;
-    padding: 0 4px;
-    font-size: __FS_XS__;
-    font-weight: 600;
-    background: __PANEL__;
-    border: 1px solid __LINE__;
+/* Grid hover: a row of icon buttons on a dark scrim, clear of burned-in lines. */
+#GhostButton[chrome="gridOverlay"] {
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+    padding: 0;
+    margin: 0;
+    border-radius: __RADIUS_PILL__;
+    background: rgba(20, 20, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f2f2f2;
 }
-#GhostButton[chrome="gridOverlay"][compact="true"],
-#SuccessGhostButton[chrome="gridOverlay"][compact="true"] {
-    min-width: 0;
-    max-width: 160px;
-    min-height: 20px;
-    max-height: 22px;
-    padding: 0 4px;
-}
-#GhostButton[chrome="gridOverlay"][class="TableBtn"] {
-    color: __ACCENT__;
-}
-#GhostButton[chrome="gridOverlay"][class="TableBtn"]:hover {
-    background: __ACCENT_SOFT__;
-    border-color: __ACCENT__;
-    color: __ACCENT__;
-}
-#SuccessGhostButton[chrome="gridOverlay"][class="TableLocateBtn"],
-#SuccessGhostButton[chrome="gridOverlay"][class="TableBtn"] {
-    color: __SUCCESS__;
-}
-#SuccessGhostButton[chrome="gridOverlay"][class="TableLocateBtn"]:hover,
-#SuccessGhostButton[chrome="gridOverlay"][class="TableBtn"]:hover {
-    background: __SUCCESS_SOFT__;
-    border-color: __SUCCESS__;
-    color: __SUCCESS__;
+#GhostButton[chrome="gridOverlay"]:hover {
+    background: rgba(20, 20, 24, 0.88);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
 }
 #DownloadListTable {
     background: __FIELD__;

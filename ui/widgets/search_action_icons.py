@@ -19,10 +19,10 @@ _PENCIL = (
 )
 
 
-def _pixmap(body: str, color: str, size: int) -> QPixmap:
+def _pixmap(body: str, color: str, size: int, *, fill: str = "none", stroke_width: float = 1.8) -> QPixmap:
     svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
-        f'stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{fill}" '
+        f'stroke="{color}" stroke-width="{stroke_width}" stroke-linecap="round" stroke-linejoin="round">'
         f"{body}</svg>"
     )
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
@@ -34,10 +34,25 @@ def _pixmap(body: str, color: str, size: int) -> QPixmap:
     return pixmap
 
 
-def _icon(body: str, *, color: str, disabled: str, size: int = 16) -> QIcon:
+def _icon(
+    body: str,
+    *,
+    color: str,
+    disabled: str,
+    size: int = 16,
+    active: str = "",
+    fill: bool = False,
+) -> QIcon:
     icon = QIcon()
-    icon.addPixmap(_pixmap(body, color, size), QIcon.Mode.Normal, QIcon.State.Off)
-    icon.addPixmap(_pixmap(body, disabled, size), QIcon.Mode.Disabled, QIcon.State.Off)
+    stroke = 0 if fill else 1.8
+
+    def _paint(tone: str) -> QPixmap:
+        return _pixmap(body, tone, size, fill=tone if fill else "none", stroke_width=stroke)
+
+    icon.addPixmap(_paint(color), QIcon.Mode.Normal, QIcon.State.Off)
+    if active:
+        icon.addPixmap(_paint(active), QIcon.Mode.Active, QIcon.State.Off)
+    icon.addPixmap(_paint(disabled), QIcon.Mode.Disabled, QIcon.State.Off)
     return icon
 
 
@@ -101,8 +116,8 @@ _COPY = (
 )
 
 
-def basket_icon(*, color: str, disabled: str, size: int = 16) -> QIcon:
-    return _icon(_BASKET, color=color, disabled=disabled, size=size)
+def basket_icon(*, color: str, disabled: str, size: int = 16, active: str = "") -> QIcon:
+    return _icon(_BASKET, color=color, disabled=disabled, size=size, active=active)
 
 
 def tasks_icon(*, color: str, disabled: str, size: int = 16) -> QIcon:
@@ -155,3 +170,43 @@ def sync_icon(*, color: str, disabled: str, size: int = 16) -> QIcon:
 
 def copy_icon(*, color: str, disabled: str, size: int = 16) -> QIcon:
     return _icon(_COPY, color=color, disabled=disabled, size=size)
+
+
+_PLAY = '<path d="M8.4 6.2v11.6L17.8 12z"/>'
+_FOLDER = (
+    '<path d="M4 7.6V6.4A1.4 1.4 0 0 1 5.4 5h3.5l1.6 1.7H18.6A1.4 1.4 0 0 1 20 8.1v8.8a1.4 1.4 0 0 1-1.4 1.4H5.4A1.4 1.4 0 0 1 4 16.9z"/>'
+)
+_EXPORT_UP = (
+    '<path d="M12 15.6V5.8"/>'
+    '<path d="m8.2 9.4 3.8-3.8 3.8 3.8"/>'
+    '<path d="M5 18.6h14"/>'
+)
+_TARGET = (
+    '<circle cx="12" cy="12" r="3.1"/>'
+    '<path d="M12 3.6v3M12 17.4v3M3.6 12h3M17.4 12h3"/>'
+)
+_STILL = (
+    '<rect x="4" y="5" width="16" height="14" rx="1.6"/>'
+    '<circle cx="9" cy="9.4" r="1.3"/>'
+    '<path d="m4.8 16.4 3.8-3.1 2.5 2.1 2.3-1.8 5.4 4.2"/>'
+)
+
+
+def play_icon(*, color: str, disabled: str, size: int = 16, active: str = "") -> QIcon:
+    return _icon(_PLAY, color=color, disabled=disabled, size=size, active=active, fill=True)
+
+
+def folder_icon(*, color: str, disabled: str, size: int = 16, active: str = "") -> QIcon:
+    return _icon(_FOLDER, color=color, disabled=disabled, size=size, active=active)
+
+
+def export_icon(*, color: str, disabled: str, size: int = 16, active: str = "") -> QIcon:
+    return _icon(_EXPORT_UP, color=color, disabled=disabled, size=size, active=active)
+
+
+def target_icon(*, color: str, disabled: str, size: int = 16, active: str = "") -> QIcon:
+    return _icon(_TARGET, color=color, disabled=disabled, size=size, active=active)
+
+
+def still_icon(*, color: str, disabled: str, size: int = 16, active: str = "") -> QIcon:
+    return _icon(_STILL, color=color, disabled=disabled, size=size, active=active)

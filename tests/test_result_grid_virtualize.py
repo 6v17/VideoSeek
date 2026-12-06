@@ -30,6 +30,7 @@ def _texts():
         "deep_locate_tip": "",
         "result_mode_frame": "Frame",
         "time_preview_label": "Preview ~{time}",
+        "result_grid_hover_play": "Double-click to play",
     }
 
 
@@ -206,9 +207,17 @@ class ResultGridVirtualizeTests(unittest.TestCase):
         card = next(c for c in grid._cards if c.isVisible())
         card._show_overlay_now()
         card.apply_slot(168, 96)
-        self.assertTrue(bool(card._overlay_buttons[0].property("compact")))
+        self.assertEqual(
+            [button.property("gridAction") for button in card._overlay_buttons],
+            ["preview", "locate", "export"],
+        )
+        self.assertTrue(all(button.text() == "" for button in card._overlay_buttons))
+        self.assertEqual(card.thumb_wrap.toolTip(), "Double-click to play")
+        self.assertLess(card.action_buttons.width(), card.thumb_wrap.width() - 16)
+        self.assertGreaterEqual(card.action_buttons.geometry().right(), card.thumb_wrap.width() - 12)
         card.apply_slot(280, 160)
-        self.assertFalse(bool(card._overlay_buttons[0].property("compact")))
+        self.assertGreaterEqual(card.action_buttons.geometry().right(), card.thumb_wrap.width() - 12)
+        self.assertEqual(card._overlay_buttons[0].objectName(), "GhostButton")
         grid.hide()
 
 
