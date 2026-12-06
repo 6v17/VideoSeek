@@ -274,8 +274,14 @@ class SearchResultTableModelTests(unittest.TestCase):
         preview = table.visualRect(table.result_model.index(0, int(LocalSearchCol.PREVIEW)))
         self.assertLessEqual(preview.right(), bar.geometry().left())
         self.assertEqual(len({button.y() for button in bar.findChildren(QPushButton)}), 1)
+        buttons = bar.findChildren(QPushButton)
         self.assertEqual(
-            [button.text() for button in bar.findChildren(QPushButton)],
+            [button.property("rowAction") for button in buttons],
+            ["preview", "locate", "export", "add"],
+        )
+        self.assertTrue(all(button.text() == "" and not button.icon().isNull() for button in buttons))
+        self.assertEqual(
+            [button.toolTip() for button in buttons],
             ["Preview", "Locate", "Export", "Add"],
         )
         bar.findChildren(QPushButton)[0].click()
@@ -287,7 +293,7 @@ class SearchResultTableModelTests(unittest.TestCase):
         bar.finish_slide()
         self.app.processEvents()
         self.assertEqual(table.hover_row, 1)
-        self.assertIn("Track", [button.text() for button in bar.findChildren(QPushButton)])
+        self.assertIn("deep_locate", [button.property("rowAction") for button in bar.findChildren(QPushButton)])
         self.assertEqual(len({button.y() for button in bar.findChildren(QPushButton)}), 1)
         row1_preview = table.visualRect(table.result_model.index(1, int(LocalSearchCol.PREVIEW)))
         self.assertLessEqual(row1_preview.right(), bar.geometry().left())

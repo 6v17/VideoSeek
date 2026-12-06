@@ -7,9 +7,10 @@ viewport (±1 row). Thumbnails are painted by SearchResultThumbDelegate.
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QWheelEvent
+from PySide6.QtGui import QCursor, QGuiApplication, QIcon, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -22,6 +23,13 @@ from PySide6.QtWidgets import (
 from ui.views.table_views import _build_result_actions, _configure_table_action_button, _fallback_text
 
 from ui.widgets.button_roles import name_table_corner_button, set_button_role
+from ui.widgets.search_action_icons import (
+    basket_icon,
+    export_icon,
+    folder_icon,
+    play_icon,
+    target_icon,
+)
 from ui.widgets.search_result_delegates import (
     SearchResultActionsDelegate,
     SearchResultPlainDelegate,
@@ -39,6 +47,40 @@ from ui.widgets.table_scroll import apply_table_wheel
 from ui.widgets.table_specs import LOCAL_SEARCH_TABLE_SPEC, LocalSearchCol
 
 _HOVER_COMMANDS = ("preview", "locate", "deep_locate", "export", "add")
+_ROW_ICON_SIZE = 16
+_ROW_BUTTON_SIZE = 26
+_ROW_HOVER_ICONS: dict[tuple[str, bool], QIcon] = {}
+
+
+def _row_hover_icon(command_id: str) -> QIcon:
+    """Stroke icon in the current theme. Cached per action and light/dark."""
+    app = QApplication.instance()
+    dark = True
+    if app is not None and app.property("videoseek_is_dark") is not None:
+        dark = bool(app.property("videoseek_is_dark"))
+    key = (command_id, dark)
+    cached = _ROW_HOVER_ICONS.get(key)
+    if cached is not None:
+        return cached
+    from ui.widgets.styles import theme_color_map
+
+    colors = theme_color_map(dark)
+    kwargs = {
+        "color": colors["TEXT"],
+        "disabled": colors["MUTED"],
+        "active": colors["HEADLINE"],
+        "size": _ROW_ICON_SIZE,
+    }
+    makers = {
+        "preview": play_icon,
+        "locate": folder_icon,
+        "deep_locate": target_icon,
+        "export": export_icon,
+        "add": basket_icon,
+    }
+    icon = makers[command_id](**kwargs)
+    _ROW_HOVER_ICONS[key] = icon
+    return icon
 
 
 class _RowHoverActions(QFrame):
@@ -69,27 +111,26 @@ class _RowHoverActions(QFrame):
                 widget.deleteLater()
         created: list[QPushButton] = []
         for command_id, label, tip, callback in commands:
-            button = _configure_table_action_button(QPushButton(label))
-            set_button_role(
-                button,
-                "SuccessGhostButton" if command_id == "add" else "GhostButton",
-                chrome="rowHover",
-            )
+            button = _configure_table_action_button(QPushButton())
+            set_button_role(button, "GhostButton", chrome="rowHover")
+            button.setProperty("rowAction", command_id)
+            button.setIcon(_row_hover_icon(command_id))
+            button.setIconSize(QSize(_ROW_ICON_SIZE, _ROW_ICON_SIZE))
+            shown = str(tip or "").strip() or label
+            button.setToolTip(shown)
+            button.setAccessibleName(shown)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            if tip:
-                button.setToolTip(tip)
+            button.setFixedSize(_ROW_BUTTON_SIZE, _ROW_BUTTON_SIZE)
             button.clicked.connect(lambda _checked=False, callback=callback: callback())
             layout.addWidget(button)
             created.append(button)
         margins = layout.contentsMargins()
         width = margins.left() + margins.right()
         for index, button in enumerate(created):
-            text_width = button.fontMetrics().horizontalAdvance(button.text()) + 16
-            button.setFixedSize(max(36, text_width), 26)
             width += button.width()
             if index:
                 width += layout.spacing()
-        height = 26 + margins.top() + margins.bottom()
+        height = _ROW_BUTTON_SIZE + margins.top() + margins.bottom()
         self._full_width = max(36, width)
         self.setMinimumSize(0, 0)
         self.setMaximumSize(16777215, 16777215)

@@ -2391,28 +2391,22 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     border: 1px solid __LINE__;
     border-radius: __RADIUS_MD__;
 }
-#GhostButton[chrome="rowHover"],
-#SuccessGhostButton[chrome="rowHover"] {
+#GhostButton[chrome="rowHover"] {
     background: transparent;
     border: none;
-    min-width: 0;
-    max-width: 132px;
+    min-width: 26px;
+    max-width: 26px;
     min-height: 26px;
     max-height: 26px;
-    padding: 0 8px;
+    padding: 0;
     margin: 0;
-    font-size: __FS_XS__;
-    font-weight: 600;
+    border-radius: __RADIUS_MD__;
     color: __TEXT__;
 }
-#GhostButton[chrome="rowHover"]:hover,
-#SuccessGhostButton[chrome="rowHover"]:hover {
+#GhostButton[chrome="rowHover"]:hover {
     background: __BUTTON_SOFT_HOVER__;
     border: none;
     color: __HEADLINE__;
-}
-#SuccessGhostButton[chrome="rowHover"] {
-    color: __ACCENT__;
 }
 #ResultDialogueVideoCell {
     background: transparent;
