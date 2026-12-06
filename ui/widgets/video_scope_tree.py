@@ -29,7 +29,12 @@ from PySide6.QtWidgets import (
 )
 
 from src.services.search_scope import normalize_scope_path
-from ui.widgets.library_video_tree import expanded_library_list_height
+from ui.widgets.library_video_tree import (
+    expanded_library_list_height,
+    release_collapsed_scroll_pad,
+    restore_viewport_anchor,
+    viewport_anchor_y,
+)
 from ui.widgets.styles import repolish_widget
 from ui.widgets.list_find_bar import (
     ListFindBar,
@@ -237,6 +242,8 @@ class VideoScopeTreeWidget(QWidget):
         self._vbox.setSpacing(0)
 
         self._scroll.setWidget(self._list_host)
+        self._restoring_anchor = False
+        self._scroll.verticalScrollBar().valueChanged.connect(self._release_collapsed_scroll_pad)
         root.addWidget(self._scroll, 1)
 
     @property
@@ -425,8 +432,17 @@ class VideoScopeTreeWidget(QWidget):
         )
         self._set_focused_block(block)
 
+    def _release_collapsed_scroll_pad(self, value: int) -> None:
+        release_collapsed_scroll_pad(
+            self._list_host,
+            value,
+            restoring=bool(getattr(self, "_restoring_anchor", False)),
+        )
+
     def _clear_cards(self) -> None:
         self._blocks.clear()
+        if self._list_host.minimumHeight() > 0:
+            self._list_host.setMinimumHeight(0)
         while self._vbox.count():
             item = self._vbox.takeAt(0)
             w = item.widget()
@@ -585,20 +601,26 @@ class VideoScopeTreeWidget(QWidget):
         self._set_block_expanded(block, not block.expanded)
 
     def _set_block_expanded(self, block: _LibBlock, on: bool) -> None:
-        block.expanded = bool(on)
-        if block.body is not None:
-            block.body.setVisible(block.expanded)
-        card = block.card
-        if card is not None:
-            card.setProperty("expanded", "true" if block.expanded else "false")
-            repolish_widget(card)
-        if block.collapse is not None:
-            block.collapse.setArrowType(
-                Qt.ArrowType.DownArrow if block.expanded else Qt.ArrowType.RightArrow
-            )
-        if block.expanded:
-            self._ensure_populated(block)
-            self._fit_expanded_list(block)
+        anchor_y = viewport_anchor_y(self._scroll, block.card)
+        self._restoring_anchor = True
+        try:
+            block.expanded = bool(on)
+            if block.body is not None:
+                block.body.setVisible(block.expanded)
+            card = block.card
+            if card is not None:
+                card.setProperty("expanded", "true" if block.expanded else "false")
+                repolish_widget(card)
+            if block.collapse is not None:
+                block.collapse.setArrowType(
+                    Qt.ArrowType.DownArrow if block.expanded else Qt.ArrowType.RightArrow
+                )
+            if block.expanded:
+                self._ensure_populated(block)
+                self._fit_expanded_list(block)
+            restore_viewport_anchor(self._scroll, block.card, anchor_y)
+        finally:
+            self._restoring_anchor = False
 
     def resizeEvent(self, event) -> None:  # noqa: N802 — Qt API
         super().resizeEvent(event)

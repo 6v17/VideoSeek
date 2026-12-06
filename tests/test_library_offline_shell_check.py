@@ -148,6 +148,65 @@ class LibraryExpandHeightTests(unittest.TestCase):
         tree.deleteLater()
         QApplication.processEvents()
 
+    def test_collapse_keeps_the_header_from_jumping_down(self):
+        from PySide6.QtTest import QTest
+
+        from ui.widgets.library_video_tree import viewport_anchor_y
+        from ui.widgets.styles import LIGHT_STYLE
+
+        tree = LibraryGroupedVideoTree()
+        tree.setStyleSheet(LIGHT_STYLE)
+        entries = []
+        libs = []
+        for index in range(6):
+            lib = os.path.normpath(f"D:/lib{index}")
+            libs.append(lib)
+            for row in range(30):
+                entries.append(
+                    {
+                        "library_path": lib,
+                        "video_id": f"{index}-{row}",
+                        "video_rel_path": f"clip_{row:03d}.mp4",
+                        "source_exists": True,
+                    }
+                )
+        tree.resize(900, 560)
+        tree.move(-2600, -2400)
+        tree.show()
+        QTest.qWait(30)
+        tree.refresh_from_entries(entries, library_paths=libs)
+        QTest.qWait(30)
+        block = tree._blocks[3]
+        tree._set_block_expanded(block, True)
+        QTest.qWait(80)
+        outer = tree._scroll.verticalScrollBar()
+        self.assertGreater(outer.maximum(), 0)
+        outer.setValue(min(140, outer.maximum()))
+        QTest.qWait(20)
+        before = viewport_anchor_y(tree._scroll, block.card)
+        self.assertIsNotNone(before)
+
+        tree._set_block_expanded(block, False)
+        QTest.qWait(40)
+
+        after = viewport_anchor_y(tree._scroll, block.card)
+        self.assertFalse(block.body.isVisible())
+        self.assertLess(block.card.height(), 80)
+        self.assertIsNotNone(after)
+        self.assertAlmostEqual(after, before, delta=2)
+
+        outer.setValue(0)
+        QTest.qWait(20)
+        self.assertEqual(tree._list_host.minimumHeight(), 0)
+        tree.hide()
+        focus = QApplication.focusWidget()
+        if focus is not None:
+            focus.clearFocus()
+        tree.close()
+        QApplication.processEvents()
+        tree.deleteLater()
+        QApplication.processEvents()
+
 
 class LibraryEnglishColumnTests(unittest.TestCase):
     @classmethod

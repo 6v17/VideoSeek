@@ -11,7 +11,7 @@ import os
 from collections import defaultdict
 from typing import Any, Iterable
 
-from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QRectF, Qt, QSize, QTimer, Signal
+from PySide6.QtCore import QAbstractTableModel, QCoreApplication, QEvent, QModelIndex, QRectF, Qt, QSize, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -155,6 +155,64 @@ _STATUS_READY = QColor("#2ec27e")
 _STATUS_PENDING = QColor("#f4c95d")
 # Fixable missing vectors — stronger amber so it reads as “needs sync”.
 _STATUS_FIX = QColor("#d89b0d")
+
+
+def viewport_anchor_y(scroll: QScrollArea, anchor: QWidget | None) -> int | None:
+    """Viewport y of ``anchor``'s top, or None when it cannot be mapped."""
+    if scroll is None or anchor is None or not anchor.isVisible():
+        return None
+    viewport = scroll.viewport()
+    if viewport is None:
+        return None
+    return int(anchor.mapTo(viewport, anchor.rect().topLeft()).y())
+
+
+def restore_viewport_anchor(scroll: QScrollArea, anchor: QWidget | None, anchor_y: int | None) -> None:
+    """Keep ``anchor`` at ``anchor_y`` after the list gets shorter.
+
+    Collapsing a library shrinks the scroll range. Once the rows fit in the
+    pane, Qt clamps the scrollbar to 0 and the whole list drops. Hold the
+    header where it was by leaving just enough range for the old offset.
+    Extra range is blank space under the last library; scrolling back to the
+    top drops it.
+    """
+    if scroll is None or anchor is None or anchor_y is None or not anchor.isVisible():
+        return
+    viewport = scroll.viewport()
+    host = scroll.widget()
+    bar = scroll.verticalScrollBar()
+    if viewport is None or host is None or bar is None:
+        return
+    # Hide/show only dirties the layout. Activate it, then flush the scroll
+    # area's posted resize, before reading positions. Otherwise the scrollbar
+    # clamp lands on the next turn and the header has already jumped.
+    lay = host.layout()
+    if lay is not None:
+        lay.invalidate()
+        lay.activate()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+    now = int(anchor.mapTo(viewport, anchor.rect().topLeft()).y())
+    desired = max(0, int(bar.value()) + (now - int(anchor_y)))
+    natural_max = max(0, int(host.sizeHint().height()) - int(viewport.height()))
+    if desired <= natural_max:
+        if host.minimumHeight() > 0:
+            host.setMinimumHeight(0)
+        desired = min(desired, int(bar.maximum()))
+    elif desired != int(bar.value()) or desired > int(bar.maximum()):
+        need = int(viewport.height()) + desired
+        if int(host.minimumHeight()) != need:
+            host.setMinimumHeight(need)
+        desired = min(desired, int(bar.maximum()))
+    if int(bar.value()) != desired:
+        bar.setValue(desired)
+
+
+def release_collapsed_scroll_pad(host: QWidget | None, value: int, *, restoring: bool) -> None:
+    """Drop the blank tail once the user is back at the top."""
+    if restoring or host is None or int(value) != 0:
+        return
+    if host.minimumHeight() > 0:
+        host.setMinimumHeight(0)
 
 
 def expanded_library_list_height(
@@ -710,6 +768,8 @@ class LibraryGroupedVideoTree(QWidget):
         self._empty_state.setVisible(False)
 
         self._scroll.setWidget(self._list_host)
+        self._restoring_anchor = False
+        self._scroll.verticalScrollBar().valueChanged.connect(self._release_collapsed_scroll_pad)
         root.addWidget(self._column_header, 0)
         root.addWidget(self._empty_state, 1)
         root.addWidget(self._scroll, 1)
@@ -1183,8 +1243,17 @@ class LibraryGroupedVideoTree(QWidget):
                 block.model.update_status_texts(by_video_id)
             self._refresh_block_status_label(block)
 
+    def _release_collapsed_scroll_pad(self, value: int) -> None:
+        release_collapsed_scroll_pad(
+            self._list_host,
+            value,
+            restoring=bool(getattr(self, "_restoring_anchor", False)),
+        )
+
     def _clear_cards(self) -> None:
         self._blocks.clear()
+        if self._list_host.minimumHeight() > 0:
+            self._list_host.setMinimumHeight(0)
         while self._vbox.count():
             item = self._vbox.takeAt(0)
             w = item.widget()
@@ -1373,23 +1442,29 @@ class LibraryGroupedVideoTree(QWidget):
 
     def _set_block_expanded(self, block: _LibBlock, on: bool) -> None:
         on = bool(on)
-        if block.expanded and not on:
-            self._remember_checks(block)
-        block.expanded = on
-        if block.body is not None:
-            block.body.setVisible(block.expanded)
-        card = block.card
-        if card is not None:
-            card.setProperty("expanded", "true" if block.expanded else "false")
-            repolish_widget(card)
-        if block.collapse is not None:
-            block.collapse.setArrowType(
-                Qt.ArrowType.DownArrow if block.expanded else Qt.ArrowType.RightArrow
-            )
-        if block.expanded:
-            self._ensure_populated(block)
-            self._apply_sticky_checks(block)
-            self._fit_expanded_list(block)
+        anchor_y = viewport_anchor_y(self._scroll, block.card)
+        self._restoring_anchor = True
+        try:
+            if block.expanded and not on:
+                self._remember_checks(block)
+            block.expanded = on
+            if block.body is not None:
+                block.body.setVisible(block.expanded)
+            card = block.card
+            if card is not None:
+                card.setProperty("expanded", "true" if block.expanded else "false")
+                repolish_widget(card)
+            if block.collapse is not None:
+                block.collapse.setArrowType(
+                    Qt.ArrowType.DownArrow if block.expanded else Qt.ArrowType.RightArrow
+                )
+            if block.expanded:
+                self._ensure_populated(block)
+                self._apply_sticky_checks(block)
+                self._fit_expanded_list(block)
+            restore_viewport_anchor(self._scroll, block.card, anchor_y)
+        finally:
+            self._restoring_anchor = False
 
     def resizeEvent(self, event) -> None:  # noqa: N802 — Qt API
         super().resizeEvent(event)
