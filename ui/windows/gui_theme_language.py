@@ -35,6 +35,9 @@ class ThemeLanguageGuiMixin:
         understanding = getattr(self, "understanding_page", None)
         if understanding is not None:
             apply_understanding_dialogue_icons(understanding, is_dark=dark)
+        clone_page = getattr(self, "clone_page", None)
+        if clone_page is not None and hasattr(clone_page, "apply_action_icons"):
+            clone_page.apply_action_icons(dark)
         timeline = getattr(understanding, "chunk_timeline", None) if understanding is not None else None
         if timeline is not None:
             timeline.update()
