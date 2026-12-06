@@ -4,7 +4,18 @@ from PySide6.QtCore import QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QPushButton
 
-from ui.widgets.search_action_icons import _icon, trash_icon
+from ui.widgets.search_action_icons import (
+    _icon,
+    back_icon,
+    batch_icon,
+    document_icon,
+    next_icon,
+    sliders_icon,
+    spark_icon,
+    stop_icon,
+    sync_icon,
+    trash_icon,
+)
 
 _ICON_SIZE = QSize(16, 16)
 
@@ -135,3 +146,20 @@ def apply_understanding_dialogue_icons(page, *, is_dark: bool) -> None:
         _button(page, "btn_export_dialogue_json"),
         _icon(_EXPORT, color=headline, disabled=muted),
     )
+    _set(_button(page, "btn_stop_asr"), stop_icon(color=colors["DANGER"], disabled=muted))
+    on_fill = colors["INVERSE_TEXT"]
+    success = colors["SUCCESS"]
+    _set(_button(page, "btn_generate_evidence"), spark_icon(color=on_fill, disabled=muted))
+    _set(_button(page, "btn_generate_batch"), batch_icon(color=accent, disabled=muted))
+    _set(_button(page, "btn_project_tags"), sync_icon(color=success, disabled=muted))
+    _set(_button(page, "btn_export_video_json"), _icon(_EXPORT, color=headline, disabled=muted))
+    _set(_button(page, "btn_evidence_details"), document_icon(color=headline, disabled=muted))
+    _set(_button(page, "btn_stop"), stop_icon(color=colors["DANGER"], disabled=muted))
+    _set(_button(page, "btn_wizard_prev"), back_icon(color=headline, disabled=muted))
+    _set(_button(page, "btn_wizard_next"), next_icon(color=on_fill, disabled=muted))
+    _set(_button(page, "btn_understanding_setup"), sliders_icon(color=headline, disabled=muted))
+    _set(_button(page, "btn_open_subtitle_library"), _icon(_CAPTIONS, color=headline, disabled=muted))
+    _set(_button(page, "btn_export_recap"), spark_icon(color=on_fill, disabled=muted))
+    _set(_button(page, "btn_edit_recap_beats"), _icon(_PENCIL, color=headline, disabled=muted))
+    _set(_button(page, "btn_recap_jianying"), _icon(_CAPTIONS, color=success, disabled=muted))
+    _set(_button(page, "btn_recap_fcpxml"), _icon(_EXPORT, color=accent, disabled=muted))

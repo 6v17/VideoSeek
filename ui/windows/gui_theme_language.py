@@ -18,6 +18,9 @@ class ThemeLanguageGuiMixin:
         panel = getattr(getattr(self, "search_page", None), "search_panel", None)
         if panel is not None and hasattr(panel, "apply_query_action_icons"):
             panel.apply_query_action_icons(bool(self.is_dark_mode))
+        search_page = getattr(self, "search_page", None)
+        if search_page is not None and hasattr(search_page, "apply_results_action_icons"):
+            search_page.apply_results_action_icons(bool(self.is_dark_mode))
         from ui.widgets.library_action_icons import apply_library_toolbar_icons
         from ui.widgets.understanding_action_icons import apply_understanding_dialogue_icons
 

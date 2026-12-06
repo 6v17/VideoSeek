@@ -74,7 +74,7 @@ class SearchPanel(VSCard, SearchPanelBuildMixin):
         self._apply_filter_summary_visibility()
 
     def apply_query_action_icons(self, is_dark: bool) -> None:
-        from ui.widgets.search_action_icons import search_icon, trash_icon
+        from ui.widgets.search_action_icons import bookmark_icon, search_icon, sliders_icon, trash_icon
         from ui.widgets.styles import theme_color_map
 
         colors = theme_color_map(bool(is_dark))
@@ -84,6 +84,14 @@ class SearchPanel(VSCard, SearchPanelBuildMixin):
         self.btn_search.setIconSize(size)
         self.btn_clear.setIcon(trash_icon(color=colors["HEADLINE"], disabled=colors["MUTED"]))
         self.btn_clear.setIconSize(size)
+        save_preset = getattr(self, "btn_save_preset", None)
+        manage = getattr(self, "btn_manage_presets", None)
+        if save_preset is not None:
+            save_preset.setIcon(bookmark_icon(color=colors["HEADLINE"], disabled=colors["MUTED"]))
+            save_preset.setIconSize(size)
+        if manage is not None:
+            manage.setIcon(sliders_icon(color=colors["HEADLINE"], disabled=colors["MUTED"]))
+            manage.setIconSize(size)
         self._sync_filter_icon()
 
     def _sync_filter_icon(self, *_args) -> None:

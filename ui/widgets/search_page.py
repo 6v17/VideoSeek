@@ -331,6 +331,7 @@ class SearchPage(QWidget):
         self.btn_stop_shot_list_export.setObjectName("DangerGhostButton")
         self.btn_stop_shot_list_export.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_stop_shot_list_export.setVisible(False)
+        self.apply_results_action_icons(True)
         results_toolbar.addWidget(self.btn_group_back, 0)
         results_toolbar.addWidget(self.lbl_status, 0, Qt.AlignmentFlag.AlignVCenter)
         results_toolbar.addWidget(self.btn_stop_shot_list_export, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -407,6 +408,7 @@ class SearchPage(QWidget):
         self.btn_preview_restore.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.btn_preview_restore.hide()
         self.gallery_board = ImageGalleryBoard(self.preview_column)
+        self.apply_results_action_icons(True)
         self.gallery_board.hide()
         preview_column_layout.addWidget(self.preview_panel, 1)
         preview_column_layout.addWidget(self.gallery_board, 1)
@@ -586,6 +588,27 @@ class SearchPage(QWidget):
             label = button.text() or button.toolTip() or " "
             action = menu.addAction(label)
             action.triggered.connect(lambda _checked=False, target=button: target.click())
+
+    def apply_results_action_icons(self, is_dark: bool) -> None:
+        from ui.widgets.search_action_icons import back_icon, basket_icon, copy_icon, stop_icon, tasks_icon
+        from ui.widgets.styles import theme_color_map
+
+        colors = theme_color_map(bool(is_dark))
+        muted = colors["MUTED"]
+        ink = colors["HEADLINE"]
+        size = QSize(16, 16)
+        self.btn_shot_list.setIcon(basket_icon(color=ink, disabled=muted))
+        self.btn_shot_list.setIconSize(size)
+        self.btn_export_tasks.setIcon(tasks_icon(color=ink, disabled=muted))
+        self.btn_export_tasks.setIconSize(size)
+        self.btn_stop_shot_list_export.setIcon(stop_icon(color=colors["DANGER"], disabled=muted))
+        self.btn_stop_shot_list_export.setIconSize(size)
+        self.btn_group_back.setIcon(back_icon(color=colors["ACCENT"], disabled=muted))
+        self.btn_group_back.setIconSize(size)
+        copy = getattr(getattr(self, "gallery_board", None), "btn_copy", None)
+        if copy is not None:
+            copy.setIcon(copy_icon(color=ink, disabled=muted))
+            copy.setIconSize(size)
 
     def fit_results_toolbar(self) -> None:
         """Shrink the size slider, then fold 素材篮 / 导出任务 into …, as the card narrows."""

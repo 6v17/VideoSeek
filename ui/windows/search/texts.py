@@ -70,6 +70,8 @@ class SearchTextsMixin:
         panel = getattr(self.search_page, "search_panel", None)
         if panel is not None and hasattr(panel, "apply_query_action_icons"):
             panel.apply_query_action_icons(bool(getattr(self, "is_dark_mode", True)))
+        if hasattr(self.search_page, "apply_results_action_icons"):
+            self.search_page.apply_results_action_icons(bool(getattr(self, "is_dark_mode", True)))
         panel = self.search_page.search_panel
         score_hint = t.get("search_min_score_hint", "")
         panel.score_label.setText(t.get("search_min_score_label", "最低相似度"))

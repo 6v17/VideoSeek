@@ -4,7 +4,15 @@ from PySide6.QtCore import QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QPushButton
 
-from ui.widgets.search_action_icons import _icon, chevron_icon, trash_icon
+from ui.widgets.search_action_icons import (
+    _icon,
+    alert_icon,
+    chevron_icon,
+    document_icon,
+    stop_icon,
+    trash_icon,
+    wrench_icon,
+)
 
 _ICON_SIZE = QSize(16, 16)
 
@@ -100,6 +108,13 @@ def apply_library_toolbar_icons(page, *, is_dark: bool) -> None:
         _button(page, "btn_export_dialogue"),
         _icon(_EXPORT, color=headline, disabled=muted),
     )
+    _set(_button(page, "btn_stop_index"), stop_icon(color=colors["DANGER"], disabled=muted))
+    _set(_button(page, "btn_stop_dialogue_index"), stop_icon(color=colors["DANGER"], disabled=muted))
+    _set(_button(page, "btn_index_issues"), alert_icon(color=headline, disabled=muted))
+    _set(_button(page, "btn_fix_missing_vectors"), wrench_icon(color=headline, disabled=muted))
+    _set(_button(page, "btn_cleanup_missing"), _icon(_ERASER, color=headline, disabled=muted))
+    _set(_button(page, "btn_remove_selected_videos"), trash_icon(color=colors["DANGER"], disabled=muted))
+    _set(_button(page, "btn_vector_details"), document_icon(color=headline, disabled=muted))
     advanced = _button(page, "btn_subtitle_sample_advanced")
     if advanced is not None:
         opened = bool(advanced.isChecked())

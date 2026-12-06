@@ -718,8 +718,8 @@ QPushButton::menu-indicator {
     border: none;
 }
 #AccentGhostButton[chrome="mobileQr"][placement="settings"] {
-    min-width: 72px;
-    max-width: 88px;
+    min-width: 96px;
+    max-width: 112px;
     min-height: 32px;
     max-height: 32px;
 }
@@ -1214,11 +1214,14 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
 QComboBox {
     min-height: __H_FIELD__;
     padding: 0 6px 0 10px;
+    background: __COMBO__;
+    border: none;
     border-radius: 0;
     color: __HEADLINE__;
 }
 QComboBox:hover {
-    border-color: __LINE_STRONG__;
+    border: none;
+    background: __COMBO__;
 }
 QComboBox::drop-down {
     subcontrol-origin: padding;
@@ -1255,9 +1258,9 @@ QTextEdit#SearchInput:focus, QPlainTextEdit#SearchInput:focus {
     border: 1px solid __ACCENT__;
 }
 #SearchModeSelect {
-    background: __FIELD__;
+    background: __COMBO__;
     color: __HEADLINE__;
-    border: 1px solid __LINE__;
+    border: none;
     border-radius: 0;
     padding: 0 6px 0 10px;
     min-height: __H_FIELD__;
@@ -1276,9 +1279,9 @@ QLineEdit#SearchInput[formField="true"] {
     min-height: __H_FIELD__;
 }
 #SearchModeSelect QAbstractItemView {
-    background: __PANEL__;
+    background: __COMBO__;
     color: __HEADLINE__;
-    border: 1px solid __LINE__;
+    border: none;
     selection-background-color: __ACCENT_SOFT__;
     selection-color: __HEADLINE__;
     outline: 0;
@@ -1373,15 +1376,15 @@ QLineEdit#SearchInput[formField="true"] {
     border: none;
 }
 #SearchableIdComboFace {
-    background: __FIELD__;
+    background: __COMBO__;
     color: __HEADLINE__;
-    border: 1px solid __LINE__;
+    border: none;
     border-radius: 0;
     min-height: 28px;
 }
 #SearchableIdComboFace:hover {
-    border-color: __LINE_STRONG__;
-    background: __BUTTON_SOFT_HOVER__;
+    border: none;
+    background: __COMBO__;
 }
 #SearchableIdComboText {
     background: transparent;
@@ -1401,8 +1404,8 @@ QLineEdit#SearchInput[formField="true"] {
     padding: 0;
 }
 #SearchableIdComboPopup {
-    background: __PANEL__;
-    border: 1px solid __LINE__;
+    background: __COMBO__;
+    border: none;
     border-radius: 0;
 }
 #SearchableIdComboFilter {
@@ -1413,9 +1416,9 @@ QLineEdit#SearchInput[formField="true"] {
     padding: __SPACE_2__ __SPACE_2__;
 }
 #SearchableIdComboView {
-    background: __PANEL__;
+    background: __COMBO__;
     color: __HEADLINE__;
-    border: 1px solid __LINE__;
+    border: none;
     border-radius: 0;
     outline: 0;
 }
@@ -1431,9 +1434,9 @@ QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {
     border: 1px solid __FOCUS_RING__;
 }
 QComboBox QAbstractItemView {
-    background: __PANEL__;
+    background: __COMBO__;
     color: __HEADLINE__;
-    border: 1px solid __LINE__;
+    border: none;
     border-radius: 0;
     padding: __SPACE_1__;
     outline: 0;
@@ -1500,7 +1503,14 @@ QSpinBox[settingField="true"]:focus, QDoubleSpinBox[settingField="true"]:focus, 
 }
 QComboBox[settingField="true"] {
     padding-right: 6px;
+    border: none;
     border-radius: 0;
+    background: __COMBO__;
+}
+QComboBox[settingField="true"]:hover,
+QComboBox[settingField="true"]:focus {
+    border: none;
+    background: __COMBO__;
 }
 QComboBox[settingField="true"]::drop-down {
     border: none;
@@ -1508,9 +1518,9 @@ QComboBox[settingField="true"]::drop-down {
     background: transparent;
 }
 QComboBox[settingField="true"] QAbstractItemView {
-    background: __PANEL__;
+    background: __COMBO__;
     color: __HEADLINE__;
-    border: 1px solid __LINE__;
+    border: none;
     border-radius: 0;
     padding: __SPACE_1__;
     outline: 0;
@@ -4126,6 +4136,7 @@ THEME_COLORS_DARK_BASE = {
     "HERO_LINE": "#454545",
     "LINE": "#454545",
     "LINE_STRONG": "#525252",
+    "COMBO": "#141414",
     "TRACK": "#2f2f2f",
     "SCROLL": "#6b6b6b",
     "BUTTON_SOFT": "#3e3e3e",
@@ -4170,6 +4181,7 @@ THEME_COLORS_LIGHT_BASE = {
     "HERO_LINE": "#e7e7e7",
     "LINE": "#e7e7e7",
     "LINE_STRONG": "#d6d6d6",
+    "COMBO": "#e0e0e0",
     "TRACK": "#efefef",
     "SCROLL": "#c6c6c6",
     "BUTTON_SOFT": "#f3f3f3",

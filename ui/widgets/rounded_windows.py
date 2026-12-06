@@ -7,7 +7,7 @@ corner into a stair.
 from __future__ import annotations
 
 from PySide6.QtCore import QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen, QRegion
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QRegion
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -146,7 +146,7 @@ class RoundedFrameStyle(QProxyStyle):
             if view is not None:
                 view.setStyleSheet(
                     "QAbstractItemView {"
-                    f" background: {colors['PANEL']};"
+                    f" background: {colors.get('COMBO') or colors['FIELD']};"
                     f" color: {colors['HEADLINE']};"
                     " border: none; border-radius: 0; outline: 0;"
                     "}"
@@ -166,8 +166,8 @@ class RoundedPopupFrame(QFrame):
         colors = _combo_colors()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(QPen(QColor(colors["LINE"]), 1))
-        painter.setBrush(QColor(colors["PANEL"]))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(colors.get("COMBO") or colors["FIELD"]))
         painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
         painter.end()
 

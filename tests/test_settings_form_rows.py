@@ -178,8 +178,21 @@ class SettingsFormRowTests(unittest.TestCase):
             page.btn_export_pc_migrate,
             page.btn_import_pc_migrate,
             page.btn_migrate_legacy_index,
+            page.btn_show_runtime_diagnostics,
+            page.btn_export_logs,
+            page.btn_refresh_search_telemetry,
+            page.btn_rediscover_models,
+            page.btn_download_runtime_resources,
+            page.btn_remove_model_profile,
+            page.btn_cleanup_old_data_root,
+            page.btn_cleanup_old_model_dir,
+            page.btn_copy_agent_api_url,
+            page.btn_copy_team_share_url,
+            page.btn_save,
+            page.btn_reset,
+            page.btn_mobile_qr,
         ):
-            self.assertFalse(button.icon().isNull(), button.objectName() or button.text())
+            self.assertFalse(button.icon().isNull(), button.text() or button.objectName())
         self.assertLessEqual(abs(right_edge(page.btn_import_pc_migrate) - right_edges[0]), 1)
         self.assertEqual(page.label_auto_cleanup_missing_files.text(), "向量清理")
         self.assertEqual(page.label_close_window_action.text(), "退出软件")

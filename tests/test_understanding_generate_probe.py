@@ -126,6 +126,16 @@ class UnderstandingGenerateProbeTests(unittest.TestCase):
             "btn_export_dialogue_json",
             "btn_dialogue_mode_ocr",
             "btn_dialogue_mode_asr",
+            "btn_stop_asr",
+            "btn_generate_evidence",
+            "btn_generate_batch",
+            "btn_project_tags",
+            "btn_export_video_json",
+            "btn_evidence_details",
+            "btn_stop",
+            "btn_wizard_prev",
+            "btn_wizard_next",
+            "btn_export_recap",
         ):
             button = getattr(page, name)
             self.assertFalse(button.icon().isNull(), name)
