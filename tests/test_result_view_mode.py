@@ -3,6 +3,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from src.domain.search_hit import SearchHit
@@ -41,7 +42,10 @@ class ResultViewModeTests(unittest.TestCase):
         _ensure_app().processEvents()
         state = view.empty_state
         panel = view.empty_panel
-        self.assertLessEqual(state.width(), 420)
+        self.assertEqual(state.objectName(), "SearchEmptyCluster")
+        self.assertTrue(state.testAttribute(Qt.WidgetAttribute.WA_StyledBackground))
+        self.assertLessEqual(state.width(), 452)
+        self.assertGreater(panel.width() - state.width(), 100)
         self.assertLess(state.height(), panel.height() // 2)
         self.assertLess(abs(state.geometry().center().x() - panel.rect().center().x()), 8)
         tops = []
@@ -54,7 +58,7 @@ class ResultViewModeTests(unittest.TestCase):
 
         view = _show("Try an example, or write your own.", ["a rainy street", "sunset at the beach", "a person walking"])
         state = view.empty_state
-        self.assertLessEqual(state.width(), 420)
+        self.assertLessEqual(state.width(), 452)
         self.assertLess(state.height(), view.empty_panel.height() // 2)
         self.assertEqual(len(view._example_buttons), 3)
         for button in view._example_buttons:

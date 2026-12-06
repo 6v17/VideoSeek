@@ -17,14 +17,17 @@ THUMB_COLUMN = int(LOCAL_SEARCH_TABLE_SPEC.thumb_column or 1)
 VIEW_TABLE = "table"
 VIEW_GRID = "grid"
 _EMPTY_CLUSTER_WIDTH = 420
+_EMPTY_CLUSTER_PAD = 16
 
 
 class _SearchEmptyCluster(QWidget):
-    """The idle prompt. It stays as wide as its chips and does not fill the card."""
+    """The idle prompt. A short field, not a second card filling the results pane."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMaximumWidth(_EMPTY_CLUSTER_WIDTH)
+        self.setObjectName("SearchEmptyCluster")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setMaximumWidth(_EMPTY_CLUSTER_WIDTH + _EMPTY_CLUSTER_PAD * 2)
         self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
 
 
@@ -98,7 +101,9 @@ class ResultView(QWidget):
         empty_layout.setSpacing(0)
         self.empty_state = _SearchEmptyCluster()
         state_layout = QVBoxLayout(self.empty_state)
-        state_layout.setContentsMargins(0, 0, 0, 0)
+        state_layout.setContentsMargins(
+            _EMPTY_CLUSTER_PAD, _EMPTY_CLUSTER_PAD, _EMPTY_CLUSTER_PAD, _EMPTY_CLUSTER_PAD
+        )
         state_layout.setSpacing(0)
         self.empty_hint = QLabel()
         self.empty_hint.setObjectName("LibraryEmptyHint")
@@ -209,8 +214,9 @@ class ResultView(QWidget):
         hint_w = self.empty_hint.sizeHint().width() if self.empty_hint.text() else 0
         row_w = self.example_row.sizeHint().width() if self._example_buttons else 0
         cluster = max(hint_w, row_w, 1)
-        self.empty_state.setMinimumWidth(min(cluster, _EMPTY_CLUSTER_WIDTH))
-        self.empty_state.setMaximumWidth(_EMPTY_CLUSTER_WIDTH)
+        outer = _EMPTY_CLUSTER_WIDTH + _EMPTY_CLUSTER_PAD * 2
+        self.empty_state.setMinimumWidth(min(cluster + _EMPTY_CLUSTER_PAD * 2, outer))
+        self.empty_state.setMaximumWidth(outer)
         self.empty_state.updateGeometry()
 
     def set_busy(self, busy: bool) -> None:

@@ -2324,6 +2324,11 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
 #ResultGridHost {
     background: transparent;
 }
+#SearchEmptyCluster {
+    background: __FIELD__;
+    border: 1px solid __LINE__;
+    border-radius: __RADIUS_LG__;
+}
 #ResultGridCard {
     background: __PANEL__;
     border: 1px solid __LINE__;
