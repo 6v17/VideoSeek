@@ -172,6 +172,14 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertTrue(page.btn_import_pc_migrate.isVisible())
         self.assertEqual(page.btn_export_pc_migrate.text(), "导出迁移包")
         self.assertEqual(page.btn_import_pc_migrate.text(), "导入迁移包")
+        for button in (
+            page.btn_open_sampling,
+            page.btn_migrate_model_dir,
+            page.btn_export_pc_migrate,
+            page.btn_import_pc_migrate,
+            page.btn_migrate_legacy_index,
+        ):
+            self.assertFalse(button.icon().isNull(), button.objectName() or button.text())
         self.assertLessEqual(abs(right_edge(page.btn_import_pc_migrate) - right_edges[0]), 1)
         self.assertEqual(page.label_auto_cleanup_missing_files.text(), "向量清理")
         self.assertEqual(page.label_close_window_action.text(), "退出软件")

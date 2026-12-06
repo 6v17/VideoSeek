@@ -39,6 +39,7 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self._init_settings_control_layout()
         self._init_settings_section_forms()
         self._assemble_settings_page(content_layout, shell_layout)
+        self.apply_share_edit_icon()
 
     def _configure_setting_label(self, label):
         label.setFixedWidth(180)
@@ -273,6 +274,9 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         button.setFixedSize(side, side)
         button.setIcon(pencil_icon(color=str(colors["ACCENT"]), disabled=str(colors["MUTED"])))
         button.setIconSize(QSize(16, 16))
+        from ui.widgets.settings_action_icons import apply_settings_action_icons
+
+        apply_settings_action_icons(self, is_dark=bool(is_dark))
 
     def set_share_mode_actions(self, mode: str) -> None:
         mode = str(mode or "off")
