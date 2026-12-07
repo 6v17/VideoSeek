@@ -246,7 +246,7 @@ class ResultView(QWidget):
         row_h, preview_w = table_display_metrics(self._scale_percent)
         header = self.table.verticalHeader()
         header.setDefaultSectionSize(row_h)
-        self.table._display_row_height = row_h
+        self.table.apply_display_row_height(row_h)
         bar = self.table.verticalScrollBar()
         if bar is not None:
             bar.setSingleStep(row_h)

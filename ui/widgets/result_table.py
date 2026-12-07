@@ -43,13 +43,28 @@ from ui.widgets.search_result_table_model import (
     SearchResultTableModel,
     ThumbRole,
 )
+from ui.widgets.result_grid import scaled_icon_button
 from ui.widgets.table_scroll import apply_table_wheel
 from ui.widgets.table_specs import LOCAL_SEARCH_TABLE_SPEC, LocalSearchCol
 
 _HOVER_COMMANDS = ("preview", "locate", "deep_locate", "export", "add")
 _ROW_ICON_SIZE = 16
 _ROW_BUTTON_SIZE = 26
+_ROW_ICON_SOURCE = 32
 _ROW_HOVER_ICONS: dict[tuple[str, bool], QIcon] = {}
+
+
+def row_action_size(row_h: int) -> tuple[int, int]:
+    """List hover buttons. 26px with a 16px glyph on the 100% row."""
+    side, icon = scaled_icon_button(
+        _ROW_BUTTON_SIZE,
+        _ROW_ICON_SIZE,
+        row_h,
+        int(LOCAL_SEARCH_TABLE_SPEC.row_height),
+    )
+    side = min(side, max(_ROW_BUTTON_SIZE, int(row_h) - 12))
+    icon = min(icon, max(_ROW_ICON_SIZE, side - 6))
+    return side, icon
 
 
 def _row_hover_icon(command_id: str) -> QIcon:
@@ -69,7 +84,7 @@ def _row_hover_icon(command_id: str) -> QIcon:
         "color": colors["TEXT"],
         "disabled": colors["MUTED"],
         "active": colors["HEADLINE"],
-        "size": _ROW_ICON_SIZE,
+        "size": _ROW_ICON_SOURCE,
     }
     makers = {
         "preview": play_icon,
@@ -98,7 +113,38 @@ class _RowHoverActions(QFrame):
         self._anchor_right = 0
         self._anchor_y = 0
         self._full_width = 1
+        self._button_side = _ROW_BUTTON_SIZE
+        self._icon_side = _ROW_ICON_SIZE
         self.hide()
+
+    def set_metrics(self, button_side: int, icon_side: int) -> None:
+        self._button_side = max(16, int(button_side))
+        self._icon_side = max(10, min(int(icon_side), self._button_side - 6))
+        self._apply_button_metrics()
+
+    def _apply_button_metrics(self) -> None:
+        layout = self._inner.layout()
+        buttons: list[QPushButton] = []
+        for index in range(layout.count()):
+            widget = layout.itemAt(index).widget()
+            if isinstance(widget, QPushButton):
+                buttons.append(widget)
+        if not buttons:
+            return
+        for button in buttons:
+            button.setFixedSize(self._button_side, self._button_side)
+            button.setIconSize(QSize(self._icon_side, self._icon_side))
+        margins = layout.contentsMargins()
+        width = margins.left() + margins.right()
+        for index, button in enumerate(buttons):
+            width += button.width()
+            if index:
+                width += layout.spacing()
+        height = self._button_side + margins.top() + margins.bottom()
+        self._full_width = max(36, width)
+        self._inner.setFixedSize(self._full_width, height)
+        if self.isVisible():
+            self._apply_width(self._full_width)
 
     def set_commands(self, commands: list[tuple[str, str, str, object]]) -> None:
         layout = self._inner.layout()
@@ -115,12 +161,12 @@ class _RowHoverActions(QFrame):
             set_button_role(button, "GhostButton", chrome="rowHover")
             button.setProperty("rowAction", command_id)
             button.setIcon(_row_hover_icon(command_id))
-            button.setIconSize(QSize(_ROW_ICON_SIZE, _ROW_ICON_SIZE))
+            button.setIconSize(QSize(self._icon_side, self._icon_side))
             shown = str(tip or "").strip() or label
             button.setToolTip(shown)
             button.setAccessibleName(shown)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setFixedSize(_ROW_BUTTON_SIZE, _ROW_BUTTON_SIZE)
+            button.setFixedSize(self._button_side, self._button_side)
             button.clicked.connect(lambda _checked=False, callback=callback: callback())
             layout.addWidget(button)
             created.append(button)
@@ -130,7 +176,7 @@ class _RowHoverActions(QFrame):
             width += button.width()
             if index:
                 width += layout.spacing()
-        height = _ROW_BUTTON_SIZE + margins.top() + margins.bottom()
+        height = self._button_side + margins.top() + margins.bottom()
         self._full_width = max(36, width)
         self.setMinimumSize(0, 0)
         self.setMaximumSize(16777215, 16777215)
@@ -188,6 +234,7 @@ class ResultTable(QTableView):
         self._hover_viewport_pos: QPoint | None = None
         self._hover_bar = _RowHoverActions(self.viewport())
         self._hover_bar.installEventFilter(self)
+        self.apply_display_row_height(self._display_row_height)
 
         self.result_model = SearchResultTableModel(self)
         self.setModel(self.result_model)
@@ -713,6 +760,14 @@ class ResultTable(QTableView):
         self._place_hover_bar()
 
     # --- visible action editors ----------------------------------------
+
+    def apply_display_row_height(self, row_h: int) -> None:
+        self._display_row_height = max(1, int(row_h))
+        side, icon = row_action_size(self._display_row_height)
+        bar = getattr(self, "_hover_bar", None)
+        if bar is not None:
+            bar.set_metrics(side, icon)
+            self._place_hover_bar()
 
     def _schedule_sync_action_editors(self, *_args) -> None:
         if self._sync_actions_scheduled:

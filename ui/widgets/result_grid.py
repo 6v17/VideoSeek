@@ -95,6 +95,25 @@ def grid_column_plan(viewport_width: int, scale_percent: int = RESULT_SCALE_DEFA
     return cols, card_w, thumb_h
 
 
+def scaled_icon_button(base_side: int, base_icon: int, current: int, baseline: int) -> tuple[int, int]:
+    """Grow with the card or row. Never shrink below the 100% size.
+
+    A small thumbnail is still glanceable. A button smaller than the default
+    stop is not.
+    """
+    factor = max(1, int(current)) / max(1, int(baseline))
+    side = max(int(base_side), int(round(int(base_side) * factor)))
+    icon = max(int(base_icon), int(round(int(base_icon) * factor)))
+    icon = min(icon, max(int(base_icon), side - 6))
+    return side, icon
+
+
+def overlay_button_size(thumb_h: int) -> tuple[int, int]:
+    """Grid hover buttons. 24px with a 16px glyph on the 100% thumbnail."""
+    baseline = grid_metrics(RESULT_SCALE_DEFAULT)[2]
+    return scaled_icon_button(_OVERLAY_BUTTON_HEIGHT, 16, thumb_h, baseline)
+
+
 def grid_thumb_pixel_size(scale_percent: int = RESULT_SCALE_DEFAULT) -> tuple[int, int]:
     """Decode size for a grid card, in physical pixels so 150% scaling stays sharp."""
     from ui.widgets.thumb_cell import screen_thumb_scale
@@ -189,7 +208,7 @@ def _overlay_icons() -> dict[str, QIcon]:
         "color": _OVERLAY_ICON,
         "disabled": _OVERLAY_ICON_DISABLED,
         "active": _OVERLAY_ICON_ACTIVE,
-        "size": 16,
+        "size": 32,
     }
     return {
         "preview": play_icon(**kwargs),
@@ -540,7 +559,7 @@ class ResultGridCard(QFrame):
         self._overlay_buttons.append(button)
 
     def _fit_overlay_actions(self, card_width: int | None = None) -> None:
-        """Icon actions in one row on the thumbnail's top-right."""
+        """Icon actions in one row on the thumbnail's bottom-right."""
         buttons = [button for button in self._overlay_buttons if isValid(button)]
         self._overlay_buttons = buttons
         if not buttons:
@@ -548,20 +567,18 @@ class ResultGridCard(QFrame):
             return
         measure_w = max(1, int(card_width if card_width is not None else self.width()))
         place_w = self.action_overlay.width() if self.action_overlay.width() > 1 else measure_w
+        place_h = self.action_overlay.height() if self.action_overlay.height() > 1 else self.thumb_wrap.height()
         gap = 4
         margin = 8
-        side = _OVERLAY_BUTTON_HEIGHT
+        side, icon = overlay_button_size(place_h if place_h > 1 else grid_metrics(RESULT_SCALE_DEFAULT)[2])
         for button in buttons:
             button.setParent(self.action_buttons)
+            button.setIconSize(QSize(icon, icon))
             repolish_widget(button)
         block_w = side * len(buttons) + gap * max(0, len(buttons) - 1)
-        # Top-right, clear of the rank badge. The bottom of a frame is where
-        # burned-in lines sit, and the filename lives under the thumbnail.
-        occupied = 0
-        if self.rank_label.isVisible():
-            occupied = int(self.rank_label.geometry().right()) + 6
-        left = max(occupied, place_w - block_w - margin)
-        self.action_buttons.setGeometry(left, margin, max(1, block_w), side)
+        left = max(margin, place_w - block_w - margin)
+        top = max(margin, place_h - side - margin)
+        self.action_buttons.setGeometry(left, top, max(1, block_w), side)
         self.action_buttons.show()
         x = 0
         for button in buttons:

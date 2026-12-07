@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QFrame, QScrollArea
+from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QScrollArea
 
 from src.app.indexing_progress import build_progress_token
 from src.domain.search_hit import SearchHit
@@ -303,6 +303,24 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         view.set_display_scale(160)
         self.assertEqual(view.table.rowHeight(0), row_h)
         self.assertEqual(view.display_scale_percent, 160)
+        from ui.widgets.result_grid import overlay_button_size
+        from ui.widgets.result_table import row_action_size
+
+        grown = row_action_size(row_h)[0]
+        self.assertGreater(grown, 26)
+        small_row, _small_preview = table_display_metrics(70)
+        self.assertEqual(row_action_size(small_row)[0], 26)
+        self.assertEqual(overlay_button_size(grid_metrics(70)[2])[0], 24)
+        view.table.resize(900, 500)
+        view.table.show()
+        self.app.processEvents()
+        action_cell = view.table.visualRect(view.table.result_model.index(0, 6))
+        view.table._update_hover_from_pos(action_cell.center())
+        view.table._hover_bar.finish_slide()
+        hover_buttons = view.table._hover_bar.findChildren(QPushButton)
+        self.assertTrue(hover_buttons)
+        self.assertTrue(all(button.width() == grown for button in hover_buttons))
+        view.table.hide()
 
         view.set_view_mode("grid", emit=False)
         view.populate_local(_hits(), _noop, _noop, _noop, _texts())
@@ -320,19 +338,24 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
             [button.property("gridAction") for button in card._overlay_buttons],
             ["preview", "locate", "export"],
         )
-        self.assertTrue(all(button.text() == "" and button.width() == 24 for button in card._overlay_buttons))
+        from ui.widgets.result_grid import overlay_button_size
+
+        fitted = overlay_button_size(card.thumb_wrap.height())[0]
+        self.assertTrue(all(button.text() == "" and button.width() == fitted for button in card._overlay_buttons))
+        self.assertLess(fitted, overlay_button_size(160)[0])
         self.assertEqual(len({button.y() for button in card._overlay_buttons}), 1)
         self.assertEqual(card.thumb_wrap.toolTip(), "Double-click to play")
         cluster = card.action_buttons.geometry()
         self.assertLess(cluster.width(), card.thumb_wrap.width() - 40)
         self.assertGreaterEqual(cluster.right(), card.thumb_wrap.width() - 12)
-        self.assertLessEqual(cluster.top(), 12)
-        self.assertGreaterEqual(cluster.left(), card.rank_label.geometry().right() + 4)
+        self.assertGreaterEqual(cluster.bottom(), card.thumb_wrap.height() - 12)
+        self.assertGreater(cluster.top(), card.rank_label.geometry().bottom())
         card.apply_slot(280, 160)
         cluster = card.action_buttons.geometry()
         self.assertEqual(len({button.y() for button in card._overlay_buttons}), 1)
         self.assertLess(cluster.width(), card.thumb_wrap.width() // 2)
         self.assertGreaterEqual(cluster.right(), card.thumb_wrap.width() - 12)
+        self.assertGreaterEqual(cluster.bottom(), card.thumb_wrap.height() - 12)
 
     def test_grid_overlay_leads_with_preview_and_keeps_the_label_whole(self):
         from ui.widgets.result_grid import ResultGridCard
@@ -381,11 +404,14 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         self.assertEqual(len(previewed), 1)
         self.assertEqual(located, [r"D:\videos\clip.mp4"])
         self.assertEqual(len(added), 1)
+        from ui.widgets.result_grid import overlay_button_size
+
         card.apply_slot(240, 168)
         cluster = card.action_buttons.geometry()
-        self.assertLess(cluster.width(), card.thumb_wrap.width() // 2)
+        self.assertEqual(card._overlay_buttons[0].width(), overlay_button_size(168)[0])
+        self.assertLessEqual(cluster.width(), card.thumb_wrap.width() - 16)
         self.assertGreaterEqual(cluster.right(), card.thumb_wrap.width() - 12)
-        self.assertLessEqual(cluster.top(), 12)
+        self.assertGreaterEqual(cluster.bottom(), card.thumb_wrap.height() - 12)
         card.hide()
         card.deleteLater()
         self.app.processEvents()

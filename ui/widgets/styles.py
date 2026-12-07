@@ -2465,10 +2465,8 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
 #GhostButton[chrome="rowHover"] {
     background: transparent;
     border: none;
-    min-width: 26px;
-    max-width: 26px;
-    min-height: 26px;
-    max-height: 26px;
+    min-width: 0;
+    min-height: 0;
     padding: 0;
     margin: 0;
     border-radius: __RADIUS_MD__;
@@ -2479,17 +2477,18 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     border: none;
     color: __HEADLINE__;
 }
+#GhostButton[chrome="rowHover"]:pressed {
+    padding: 0;
+}
 #ResultDialogueVideoCell {
     background: transparent;
     color: __TEXT__;
     border: none;
 }
-/* Grid hover: a row of icon buttons on a dark scrim, clear of burned-in lines. */
+/* Grid hover: a row of icon buttons on a dark scrim, bottom-right of the thumbnail. */
 #GhostButton[chrome="gridOverlay"] {
-    min-width: 24px;
-    max-width: 24px;
-    min-height: 24px;
-    max-height: 24px;
+    min-width: 0;
+    min-height: 0;
     padding: 0;
     margin: 0;
     border-radius: __RADIUS_PILL__;
@@ -2501,6 +2500,9 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     background: rgba(20, 20, 24, 0.88);
     border-color: rgba(255, 255, 255, 0.28);
     color: #ffffff;
+}
+#GhostButton[chrome="gridOverlay"]:pressed {
+    padding: 0;
 }
 #DownloadListTable {
     background: __FIELD__;
