@@ -179,6 +179,11 @@ class _ViewportWidthScrollArea(QScrollArea):
 
 # One width for every text box and dropdown. Long option text stays inside the box.
 _FIELD_WIDTH = 200
+# Narrow two-column rows used to shrink this to 120, which clips the sampling
+# button (its size hint is about 150). Labels wrap instead.
+_FIELD_MIN = 160
+_LABEL_WIDTH = 180
+_LABEL_MIN = 48
 
 
 class _SettingsColumns(QWidget):
@@ -233,8 +238,8 @@ class _SettingsColumns(QWidget):
     def fit_labels(self) -> None:
         """Keep two columns on a 1920x1080 window.
 
-        Action buttons keep their text width. The label wraps down to 96,
-        then the value column narrows so the row still lines up.
+        Action buttons keep their text width. The label wraps first. The value
+        control stays at least 160px so its own text is not the thing that clips.
         """
         labels = [label for label in self.findChildren(QLabel) if label.property("settingLabel")]
         if not labels or self.left_column.width() <= 0:
@@ -261,17 +266,24 @@ class _SettingsColumns(QWidget):
                 spacing = horizontal
         inner = self.left_column.width() - 32
         row_gap = 8
-        label_width = 180
+        label_width = _LABEL_WIDTH
         field_width = _FIELD_WIDTH
 
         def fits(label: int, field: int) -> bool:
             return label + spacing + action_width + row_gap + field <= inner
 
         if action_width and not fits(label_width, field_width):
-            label_width = max(96, inner - spacing - row_gap - action_width - field_width)
-            if not fits(label_width, field_width):
+            # Keep a 96px label while the value can stay readable. Below that,
+            # the label wraps further so the value does not fall under 160.
+            room = inner - spacing - row_gap - action_width
+            if room - _FIELD_WIDTH >= 96:
+                label_width = min(_LABEL_WIDTH, room - _FIELD_WIDTH)
+            elif room - 96 >= _FIELD_MIN:
                 label_width = 96
-                field_width = max(120, inner - spacing - row_gap - action_width - label_width)
+                field_width = room - 96
+            else:
+                field_width = _FIELD_MIN
+                label_width = max(_LABEL_MIN, room - field_width)
         already = (
             labels[0].width() == label_width
             and all(container.layout().columnMinimumWidth(0) == label_width for container in containers)

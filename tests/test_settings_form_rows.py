@@ -85,6 +85,16 @@ class SettingsFormRowTests(unittest.TestCase):
             self.assertIsInstance(switch, ToggleSwitch)
         self.assertLessEqual(page.label_lance_ann_enabled.width(), 180)
         self.assertGreaterEqual(page.label_lance_ann_enabled.width(), 96)
+        page.resize(1032, 720)
+        self.app.processEvents()
+        self.assertTrue(page.settings_columns.right_column.isVisible())
+        self.assertGreaterEqual(page.btn_open_sampling.width(), 160)
+        self.assertGreaterEqual(
+            page.btn_open_sampling.width(),
+            page.btn_open_sampling.sizeHint().width(),
+        )
+        page.resize(1400, 720)
+        self.app.processEvents()
         self.assertEqual(page.section_search_form.verticalSpacing(), 20)
         self.assertEqual(page.section_general_form.verticalSpacing(), 20)
         self.assertFalse(page.drill_chunk.dialog.isVisible())
