@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -183,7 +184,9 @@ _FIELD_WIDTH = 200
 # button (its size hint is about 150). Labels wrap instead.
 _FIELD_MIN = 160
 _LABEL_WIDTH = 180
-_LABEL_MIN = 48
+# Never narrower than this. The real floor is the longest label's text.
+_LABEL_MIN = 88
+_ACTION_OVERFLOW_NAME = "SettingsActionOverflow"
 
 
 class _SettingsColumns(QWidget):
@@ -238,8 +241,8 @@ class _SettingsColumns(QWidget):
     def fit_labels(self) -> None:
         """Keep two columns on a 1920x1080 window.
 
-        Action buttons keep their text width. The label wraps first. The value
-        control stays at least 160px so its own text is not the thing that clips.
+        The label stays wide enough to read on one line, then the value stays
+        at least 160px. Action buttons give up the rest and fold into ⋯.
         """
         labels = [label for label in self.findChildren(QLabel) if label.property("settingLabel")]
         if not labels or self.left_column.width() <= 0:
@@ -268,22 +271,36 @@ class _SettingsColumns(QWidget):
         row_gap = 8
         label_width = _LABEL_WIDTH
         field_width = _FIELD_WIDTH
+        action_budget = action_width
+        # 88 is only the backstop. "Embedding 批" is wider than that in this font,
+        # so the column follows the longest label instead of wrapping it.
+        needed = _LABEL_MIN
+        for label in labels:
+            text = label.text()
+            if text:
+                needed = max(needed, label.fontMetrics().horizontalAdvance(text) + 2)
+        needed = min(_LABEL_WIDTH, needed)
+        comfort = min(_LABEL_WIDTH, max(needed, 96))
 
-        def fits(label: int, field: int) -> bool:
-            return label + spacing + action_width + row_gap + field <= inner
+        def fits(label: int, field: int, actions: int) -> bool:
+            return label + spacing + actions + row_gap + field <= inner
 
-        if action_width and not fits(label_width, field_width):
-            # Keep a 96px label while the value can stay readable. Below that,
-            # the label wraps further so the value does not fall under 160.
+        if action_width and not fits(label_width, field_width, action_width):
             room = inner - spacing - row_gap - action_width
-            if room - _FIELD_WIDTH >= 96:
+            if room - _FIELD_WIDTH >= comfort:
                 label_width = min(_LABEL_WIDTH, room - _FIELD_WIDTH)
-            elif room - 96 >= _FIELD_MIN:
-                label_width = 96
-                field_width = room - 96
+            elif room - comfort >= _FIELD_MIN:
+                label_width = comfort
+                field_width = room - comfort
+            elif room - needed >= _FIELD_MIN:
+                label_width = needed
+                field_width = room - needed
             else:
+                # Label and value are the anchors. The buttons fold to fit.
+                label_width = needed
                 field_width = _FIELD_MIN
-                label_width = max(_LABEL_MIN, room - field_width)
+                action_budget = max(0, inner - spacing - row_gap - label_width - field_width)
+        self._constrain_action_budget(action_budget)
         already = (
             labels[0].width() == label_width
             and all(container.layout().columnMinimumWidth(0) == label_width for container in containers)
@@ -307,6 +324,11 @@ class _SettingsColumns(QWidget):
                 if isinstance(field, ToggleSwitch):
                     continue
                 field.setFixedWidth(width)
+
+    def _constrain_action_budget(self, budget: int) -> None:
+        for row in self.findChildren(SettingValueRow):
+            if row.actions is not None:
+                _fit_action_group(row.actions, budget)
 
     def _apply(self, wide: bool) -> None:
         self._take_cards()
@@ -401,34 +423,129 @@ class SettingValueRow(QWidget):
             self.set_expanded(False)
 
 
+def _is_action_overflow(widget: QWidget) -> bool:
+    return widget.objectName() == _ACTION_OVERFLOW_NAME
+
+
 def _action_reserve(group: QWidget) -> int:
     """Width the row must keep for the buttons that open beside one field.
 
     A share row stacks alternative panels in one group. Only one panel is
-    open, so reserve the wider panel, not the sum.
+    open, so reserve the wider panel, not the sum. Buttons folded into ⋯
+    still count: the budget is the full row, not whichever suffix is hidden.
     """
     layout = group.layout()
     if layout is None:
-        return group.sizeHint().width()
+        return 0
+    gap = layout.spacing() if layout.spacing() >= 0 else 6
     panels: list[int] = []
-    inline = 0
-    inline_count = 0
+    leaves: list[int] = []
     for index in range(layout.count()):
         item = layout.itemAt(index)
         child = item.widget() if item is not None else None
-        if child is None or child.isHidden():
+        if child is None or _is_action_overflow(child):
             continue
         nested = child.layout()
         if nested is not None and not isinstance(child, QPushButton):
-            panels.append(_action_reserve(child))
+            if not child.isHidden():
+                panels.append(_action_reserve(child))
             continue
-        inline += child.sizeHint().width()
-        inline_count += 1
+        leaves.append(child.sizeHint().width())
     if panels:
         return max(panels)
-    if inline_count:
-        return inline + max(0, inline_count - 1) * 6
-    return group.sizeHint().width()
+    if not leaves:
+        return 0
+    return sum(leaves) + gap * (len(leaves) - 1)
+
+
+def _overflow_button(group: QWidget) -> QPushButton:
+    button = getattr(group, "_action_overflow", None)
+    if button is not None:
+        return button
+    button = QPushButton(group)
+    button.setObjectName(_ACTION_OVERFLOW_NAME)
+    button.setText("⋯")
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    _compact_action_button(button)
+    button.setProperty("rowAction", True)
+    style = button.style()
+    if style is not None:
+        style.unpolish(button)
+        style.polish(button)
+    layout = group.layout()
+    if layout is not None:
+        layout.addWidget(button)
+    button.hide()
+    group._action_overflow = button
+    return button
+
+
+def _fit_action_group(group: QWidget, budget: int) -> None:
+    """Keep the buttons that fit. The rest open from ⋯ on the same row."""
+    layout = group.layout()
+    if layout is None:
+        return
+    gap = layout.spacing() if layout.spacing() >= 0 else 6
+    panels: list[QWidget] = []
+    leaves: list[QWidget] = []
+    for index in range(layout.count()):
+        item = layout.itemAt(index)
+        child = item.widget() if item is not None else None
+        if child is None or _is_action_overflow(child):
+            continue
+        nested = child.layout()
+        if nested is not None and not isinstance(child, QPushButton):
+            panels.append(child)
+            continue
+        leaves.append(child)
+    for panel in panels:
+        if not panel.isHidden():
+            _fit_action_group(panel, budget)
+    buttons = [widget for widget in leaves if isinstance(widget, QPushButton)]
+    fixed = [widget for widget in leaves if not isinstance(widget, QPushButton)]
+    if not buttons:
+        return
+    natural = _action_reserve(group)
+    overflow = _overflow_button(group)
+    if natural <= max(0, budget):
+        for button in buttons:
+            button.show()
+        for widget in fixed:
+            widget.show()
+        overflow.hide()
+        overflow.setMenu(None)
+        return
+    fixed_width = sum(widget.sizeHint().width() for widget in fixed)
+    if fixed:
+        fixed_width += gap * len(fixed)
+    overflow_w = max(28, overflow.sizeHint().width())
+    limit = max(0, budget - fixed_width - overflow_w - gap)
+    used = 0
+    keep: list[QPushButton] = []
+    for button in buttons:
+        width = button.sizeHint().width()
+        step = width if not keep else gap + width
+        if used + step <= limit:
+            keep.append(button)
+            used += step
+            continue
+        break
+    rest = buttons[len(keep) :]
+    for button in keep:
+        button.show()
+    for widget in fixed:
+        widget.show()
+    menu = QMenu(overflow)
+    labels: list[str] = []
+    for button in rest:
+        button.hide()
+        label = button.text().strip() or button.toolTip().strip() or button.accessibleName().strip()
+        labels.append(label or "…")
+        action = menu.addAction(labels[-1])
+        action.triggered.connect(lambda _checked=False, target=button: target.click())
+    overflow.setMenu(menu)
+    overflow.setToolTip("\n".join(label for label in labels if label))
+    overflow.show()
 
 
 def setting_action_group(*widgets: QWidget) -> QWidget:

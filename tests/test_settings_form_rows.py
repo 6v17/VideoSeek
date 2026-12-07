@@ -4,7 +4,16 @@ import unittest
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QSizePolicy, QStyle, QStyleOptionButton, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
+    QWidget,
+)
 
 from src.app.i18n import get_texts
 from ui.widgets.layout import COMPONENT_SIZES
@@ -93,6 +102,28 @@ class SettingsFormRowTests(unittest.TestCase):
             page.btn_open_sampling.width(),
             page.btn_open_sampling.sizeHint().width(),
         )
+        batch = page.label_embedding_batch_size
+        self.assertGreaterEqual(batch.width(), 88)
+        self.assertLessEqual(batch.fontMetrics().horizontalAdvance(batch.text()), batch.width())
+        page._show_model_profile_actions()
+        self.app.processEvents()
+        overflow = page.model_profile_actions.findChild(QPushButton, "SettingsActionOverflow")
+        manage_left = page.btn_manage_model_profile.mapTo(page, QPoint(0, 0)).x()
+        for button in (
+            page.btn_rediscover_models,
+            page.btn_download_runtime_resources,
+            page.btn_remove_model_profile,
+        ):
+            if button.isHidden():
+                continue
+            button_right = button.mapTo(page, button.rect().topLeft()).x() + button.width()
+            self.assertLess(button_right, manage_left)
+        if overflow is not None and overflow.isVisible():
+            overflow_right = overflow.mapTo(page, overflow.rect().topLeft()).x() + overflow.width()
+            self.assertLess(overflow_right, manage_left)
+            self.assertGreater(len(overflow.menu().actions()), 0)
+        page._hide_model_profile_actions()
+        self.app.processEvents()
         page.resize(1400, 720)
         self.app.processEvents()
         self.assertEqual(page.section_search_form.verticalSpacing(), 20)
