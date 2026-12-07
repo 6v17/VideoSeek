@@ -227,14 +227,14 @@ class SettingsFormRowTests(unittest.TestCase):
         ).x()
         combo_top = page.input_active_model_profile.mapTo(page, QPoint(0, 0)).y()
         combo_bottom = combo_top + page.input_active_model_profile.height()
-        action_top = page.btn_rediscover_models.mapTo(page, QPoint(0, 0)).y()
+        action_mid = page.btn_rediscover_models.mapTo(
+            page, QPoint(0, page.btn_rediscover_models.height() // 2)
+        ).y()
         self.assertEqual(page.btn_rediscover_models.width(), page.btn_rediscover_models.sizeHint().width())
         self.assertEqual(page.btn_remove_model_profile.width(), page.btn_remove_model_profile.sizeHint().width())
-        self.assertGreaterEqual(action_top, combo_bottom - 2)
-        self.assertLessEqual(
-            abs(right_edge(page.btn_remove_model_profile) - right_edge(page.input_active_model_profile)),
-            2,
-        )
+        self.assertGreater(action_mid, combo_top)
+        self.assertLess(action_mid, combo_bottom)
+        self.assertLess(remove_right, manage_left)
         self.assertLessEqual(
             abs(right_edge(page.input_active_model_profile) - right_edge(page.input_inference_ep)),
             1,
@@ -313,7 +313,7 @@ class SettingsFormRowTests(unittest.TestCase):
             page.deleteLater()
             self.app.setStyleSheet(previous)
 
-    def test_share_mode_actions_align_under_the_combo(self):
+    def test_share_mode_actions_stay_on_the_combo_row(self):
         previous = self.app.styleSheet()
         self.app.setStyleSheet(LIGHT_STYLE)
         page = SettingsPage()
@@ -357,7 +357,9 @@ class SettingsFormRowTests(unittest.TestCase):
             self.assertIs(page.btn_copy_mcp_config.parentWidget(), page.share_agent_panel)
             combo_top = page.input_team_mode.mapTo(page, QPoint(0, 0)).y()
             combo_bottom = combo_top + page.input_team_mode.height()
-            action_top = page.btn_copy_agent_api_url.mapTo(page, QPoint(0, 0)).y()
+            action_mid = page.btn_copy_agent_api_url.mapTo(
+                page, QPoint(0, page.btn_copy_agent_api_url.height() // 2)
+            ).y()
             self.assertEqual(
                 page.btn_copy_agent_api_url.width(),
                 page.btn_copy_agent_api_url.sizeHint().width(),
@@ -367,11 +369,9 @@ class SettingsFormRowTests(unittest.TestCase):
                 int(COMPONENT_SIZES["text_button_height"]),
             )
             self.assertLessEqual(page.btn_copy_agent_api_url.height(), 40)
-            self.assertGreaterEqual(action_top, combo_bottom - 2)
-            self.assertLessEqual(
-                abs(right_edge(page.btn_copy_mcp_config) - right_edge(page.input_team_mode)),
-                2,
-            )
+            self.assertGreater(action_mid, combo_top)
+            self.assertLess(action_mid, combo_bottom)
+            self.assertLess(right_edge(page.btn_copy_mcp_config), right_edge(page.input_team_mode))
             self.assertEqual(page.btn_share_mode_actions.width(), 32)
             self.assertLessEqual(
                 abs(right_edge(page.input_team_mode) - right_edge(page.input_close_window_action)),

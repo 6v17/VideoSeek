@@ -253,10 +253,9 @@ class _SettingsColumns(QWidget):
 class SettingValueRow(QWidget):
     """One settings value line, right edge aligned with the other fields.
 
-    Pass ``actions`` plus ``disclosure=True`` when those widgets open from
-    the circle chevron. The chevron and field stay on the first line, inside
-    the fixed field width. The actions open on the next line, right edge
-    aligned with the field, so they are not squeezed into the gap beside it.
+    Extra widgets sit on that same right edge. Pass ``actions`` plus
+    ``disclosure=True`` when those widgets open from the circle chevron:
+    actions on the left, chevron and field inside the fixed field width.
     """
 
     def __init__(self, *fields, actions: QWidget | None = None, disclosure: bool = False, parent=None):
@@ -265,17 +264,13 @@ class SettingValueRow(QWidget):
         self.fields = list(fields)
         self.actions = actions
         self.disclosure: ModelProfileDisclosure | None = None
-        layout = QVBoxLayout(self)
+        layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
-        line = QHBoxLayout()
-        line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(8)
-        line.addStretch(1)
-        layout.addLayout(line)
+        layout.setSpacing(8)
+        layout.addStretch(1)
         if actions is not None:
             actions.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-            layout.addWidget(actions, 0, Qt.AlignmentFlag.AlignRight)
+            layout.addWidget(actions, 0, Qt.AlignmentFlag.AlignVCenter)
             actions.hide()
         if disclosure:
             field = fields[0]
@@ -290,10 +285,10 @@ class SettingValueRow(QWidget):
             box_layout.addWidget(self.disclosure, 0, Qt.AlignmentFlag.AlignVCenter)
             self.relax_field()
             box_layout.addWidget(field, 1)
-            line.addWidget(box, 0, Qt.AlignmentFlag.AlignVCenter)
+            layout.addWidget(box, 0, Qt.AlignmentFlag.AlignVCenter)
         else:
             for field in fields:
-                line.addWidget(field, 0, Qt.AlignmentFlag.AlignVCenter)
+                layout.addWidget(field, 0, Qt.AlignmentFlag.AlignVCenter)
 
     def relax_field(self) -> None:
         """Let the field fill the fixed box after a later setFixedWidth."""
