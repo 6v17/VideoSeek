@@ -7,7 +7,10 @@ class SettingsChromeMixin:
         if page is None:
             return
         enabled = not bool(locked)
-        for name in ("btn_save", "btn_migrate_legacy_index"):
-            widget = getattr(page, name, None)
-            if widget is not None:
-                widget.setEnabled(enabled)
+        save = getattr(page, "btn_save", None)
+        if save is not None:
+            # Unlock runs after every launch check. Save stays off until the form is dirty.
+            save.setEnabled(enabled and bool(getattr(self, "_settings_dirty", False)))
+        migrate = getattr(page, "btn_migrate_legacy_index", None)
+        if migrate is not None:
+            migrate.setEnabled(enabled)

@@ -16,6 +16,7 @@ from ui.widgets.image_gallery_page import ImageGalleryPage
 from ui.widgets.settings.page import SettingsPage
 from ui.widgets.understanding_page import UnderstandingEvidencePage
 from ui.windows.gui_settings import SettingsActionsMixin
+from ui.windows.settings.chrome import SettingsChromeMixin
 
 
 class _DirtyHost:
@@ -36,6 +37,19 @@ class ButtonRoleTests(unittest.TestCase):
         self.assertFalse(host.settings_page.btn_save.isEnabled())
         SettingsActionsMixin._set_settings_dirty(host, True)
         self.assertEqual(host.settings_page.btn_save.objectName(), "PrimaryButton")
+        self.assertTrue(host.settings_page.btn_save.isEnabled())
+
+    def test_migration_unlock_does_not_light_a_clean_save_button(self):
+        host = _DirtyHost()
+        SettingsActionsMixin._set_settings_dirty(host, False)
+        SettingsChromeMixin.set_settings_migration_locked(host, True)
+        SettingsChromeMixin.set_settings_migration_locked(host, False)
+        self.assertFalse(host.settings_page.btn_save.isEnabled())
+        self.assertTrue(host.settings_page.btn_migrate_legacy_index.isEnabled())
+        SettingsActionsMixin._set_settings_dirty(host, True)
+        SettingsChromeMixin.set_settings_migration_locked(host, True)
+        self.assertFalse(host.settings_page.btn_save.isEnabled())
+        SettingsChromeMixin.set_settings_migration_locked(host, False)
         self.assertTrue(host.settings_page.btn_save.isEnabled())
 
     def test_main_pages_push_buttons_use_action_roles(self):
