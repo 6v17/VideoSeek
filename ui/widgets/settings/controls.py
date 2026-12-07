@@ -184,9 +184,10 @@ _FIELD_WIDTH = 200
 class _SettingsColumns(QWidget):
     """Two card columns on a wide settings page; one column when the page is narrow."""
 
-    # Two columns only when each side can hold the label, the field, and a
-    # row of action buttons. Splitting earlier crushes the model actions.
-    _SPLIT_AT = 1180
+    # 1920x1080 at 150% is about 1280 logical pixels. After the sidebar that
+    # is still two columns. Button height is locked separately; do not raise
+    # this just to hide the action buttons.
+    _SPLIT_AT = 880
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -195,6 +196,7 @@ class _SettingsColumns(QWidget):
         self._right_cards: list[QWidget] = []
         self._order: list[QWidget] = []
         self._wide = True
+        self._field_width_applied = _FIELD_WIDTH
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(int(COMPONENT_SIZES["card_gap"]))
@@ -226,6 +228,73 @@ class _SettingsColumns(QWidget):
         if wide != self._wide:
             self._wide = wide
             self._apply(wide)
+        self.fit_labels()
+
+    def fit_labels(self) -> None:
+        """Keep two columns on a 1920x1080 window.
+
+        Action buttons keep their text width. The label wraps down to 96,
+        then the value column narrows so the row still lines up.
+        """
+        labels = [label for label in self.findChildren(QLabel) if label.property("settingLabel")]
+        if not labels or self.left_column.width() <= 0:
+            return
+        action_width = 0
+        for button in self.findChildren(QPushButton):
+            if str(button.property("chrome") or "") != "settingsRow":
+                continue
+            row = button.parentWidget()
+            while row is not None and not isinstance(row, SettingValueRow):
+                row = row.parentWidget()
+            if not isinstance(row, SettingValueRow) or row.actions is None:
+                continue
+            action_width = max(action_width, _action_reserve(row.actions))
+        containers = [
+            container
+            for container in self.findChildren(QWidget, "SettingRowContainer")
+            if isinstance(container.layout(), QGridLayout)
+        ]
+        spacing = 16
+        if containers:
+            horizontal = containers[0].layout().horizontalSpacing()
+            if horizontal >= 0:
+                spacing = horizontal
+        inner = self.left_column.width() - 32
+        row_gap = 8
+        label_width = 180
+        field_width = _FIELD_WIDTH
+
+        def fits(label: int, field: int) -> bool:
+            return label + spacing + action_width + row_gap + field <= inner
+
+        if action_width and not fits(label_width, field_width):
+            label_width = max(96, inner - spacing - row_gap - action_width - field_width)
+            if not fits(label_width, field_width):
+                label_width = 96
+                field_width = max(120, inner - spacing - row_gap - action_width - label_width)
+        already = (
+            labels[0].width() == label_width
+            and all(container.layout().columnMinimumWidth(0) == label_width for container in containers)
+            and self._field_width_applied == field_width
+        )
+        if already:
+            return
+        self._field_width_applied = field_width
+        for label in labels:
+            label.setFixedWidth(label_width)
+        for container in containers:
+            container.layout().setColumnMinimumWidth(0, label_width)
+        self._apply_field_width(field_width)
+
+    def _apply_field_width(self, width: int) -> None:
+        for row in self.findChildren(SettingValueRow):
+            if row.field_box is not None:
+                row.field_box.setFixedWidth(width)
+                continue
+            for field in row.fields:
+                if isinstance(field, ToggleSwitch):
+                    continue
+                field.setFixedWidth(width)
 
     def _apply(self, wide: bool) -> None:
         self._take_cards()
@@ -264,6 +333,7 @@ class SettingValueRow(QWidget):
         self.fields = list(fields)
         self.actions = actions
         self.disclosure: ModelProfileDisclosure | None = None
+        self.field_box: QWidget | None = None
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
@@ -279,6 +349,7 @@ class SettingValueRow(QWidget):
             box = QWidget()
             box.setFixedWidth(_FIELD_WIDTH)
             box.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            self.field_box = box
             box_layout = QHBoxLayout(box)
             box_layout.setContentsMargins(0, 0, 0, 0)
             box_layout.setSpacing(8)
@@ -318,10 +389,40 @@ class SettingValueRow(QWidget):
             self.set_expanded(False)
 
 
+def _action_reserve(group: QWidget) -> int:
+    """Width the row must keep for the buttons that open beside one field.
+
+    A share row stacks alternative panels in one group. Only one panel is
+    open, so reserve the wider panel, not the sum.
+    """
+    layout = group.layout()
+    if layout is None:
+        return group.sizeHint().width()
+    panels: list[int] = []
+    inline = 0
+    inline_count = 0
+    for index in range(layout.count()):
+        item = layout.itemAt(index)
+        child = item.widget() if item is not None else None
+        if child is None or child.isHidden():
+            continue
+        nested = child.layout()
+        if nested is not None and not isinstance(child, QPushButton):
+            panels.append(_action_reserve(child))
+            continue
+        inline += child.sizeHint().width()
+        inline_count += 1
+    if panels:
+        return max(panels)
+    if inline_count:
+        return inline + max(0, inline_count - 1) * 6
+    return group.sizeHint().width()
+
+
 def setting_action_group(*widgets: QWidget) -> QWidget:
     """Buttons or panels that sit in a SettingValueRow's action slot."""
     group = QWidget()
-    group.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+    group.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
     # The style's sizeHint is shorter than the locked button height, so the
     # group would clip the buttons unless its own minimum matches them.
     group.setMinimumHeight(int(COMPONENT_SIZES["text_button_height"]))
@@ -329,6 +430,12 @@ def setting_action_group(*widgets: QWidget) -> QWidget:
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(6)
     for widget in widgets:
+        widget.setProperty("rowAction", True)
+        widget.setMinimumWidth(0)
+        style = widget.style()
+        if style is not None:
+            style.unpolish(widget)
+            style.polish(widget)
         layout.addWidget(widget)
     return group
 

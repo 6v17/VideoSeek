@@ -1081,6 +1081,13 @@ QPushButton::menu-indicator {
 #SuccessGhostButton[chrome="settingsRow"] {
     padding: 0 8px;
 }
+#PrimaryButton[chrome="settingsRow"][rowAction="true"],
+#GhostButton[chrome="settingsRow"][rowAction="true"],
+#AccentGhostButton[chrome="settingsRow"][rowAction="true"],
+#DangerGhostButton[chrome="settingsRow"][rowAction="true"],
+#SuccessGhostButton[chrome="settingsRow"][rowAction="true"] {
+    min-width: 0;
+}
 #PrimaryButton[chrome="settingsRow"]:pressed,
 #GhostButton[chrome="settingsRow"]:pressed,
 #AccentGhostButton[chrome="settingsRow"]:pressed,
@@ -1130,8 +1137,8 @@ QPushButton::menu-indicator {
 }
 """
 
-_STYLE_CONTROLS = """/* Sidebar bottom row + link-page file/cache utilities: visible on light panels (avoid four identical AccentGhost). */
-#GhostButton[chrome="sidebarFooter"], #NeutralToolButton {
+_STYLE_CONTROLS = """/* Link-page file/cache utilities stay filled. The sidebar footer is one flat tone. */
+#NeutralToolButton {
     border-radius: __RADIUS_MD__;
     border: 1px solid __LINE_STRONG__;
     background: __PANEL__;
@@ -1139,45 +1146,93 @@ _STYLE_CONTROLS = """/* Sidebar bottom row + link-page file/cache utilities: vis
     padding: __SPACE_2__ __SPACE_3__;
     font-weight: 600;
 }
-#GhostButton[chrome="sidebarFooter"]:hover, #NeutralToolButton:hover {
+#NeutralToolButton:hover {
     background: __BUTTON_SOFT_HOVER__;
     border-color: __LINE_STRONG__;
 }
-#GhostButton[chrome="sidebarFooter"]:pressed, #NeutralToolButton:pressed {
+#NeutralToolButton:pressed {
     background: __BUTTON_SOFT_PRESSED__;
     border-color: __LINE_STRONG__;
     padding-top: 8px;
     padding-bottom: 6px;
 }
-#GhostButton[chrome="sidebarFooter"]:disabled, #NeutralToolButton:disabled {
+#NeutralToolButton:disabled {
     color: __MUTED__;
     border-color: __LINE__;
     background: __FIELD__;
     font-weight: 600;
 }
-#GhostButton[chrome="sidebarFooterGhost"] {
+#GhostButton[chrome="sidebarFooter"] {
     border-radius: __RADIUS_MD__;
-    border: 1px solid __LINE_STRONG__;
-    background: __PANEL__;
+    border: 1px solid __LINE__;
+    background: transparent;
     color: __HEADLINE__;
     padding: __SPACE_2__ __SPACE_3__;
     font-weight: 600;
 }
+#GhostButton[chrome="sidebarFooter"]:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border-color: __LINE__;
+}
+#GhostButton[chrome="sidebarFooter"]:pressed {
+    background: __BUTTON_SOFT_PRESSED__;
+    border-color: __LINE__;
+    padding: __SPACE_2__ __SPACE_3__;
+}
+#GhostButton[chrome="sidebarFooter"]:disabled {
+    color: __MUTED__;
+    border-color: __LINE__;
+    background: transparent;
+    font-weight: 600;
+}
+#GhostButton[chrome="sidebarFooterGhost"] {
+    border-radius: __RADIUS_MD__;
+    border: none;
+    background: transparent;
+    color: __HEADLINE__;
+    padding: 0 __SPACE_2__;
+    font-weight: 600;
+}
 #GhostButton[chrome="sidebarFooterGhost"]:hover {
     background: __BUTTON_SOFT_HOVER__;
-    border-color: __LINE_STRONG__;
+    border: none;
+    color: __HEADLINE__;
 }
 #GhostButton[chrome="sidebarFooterGhost"]:pressed {
-    background: __TRACK__;
-    border-color: __LINE_STRONG__;
-    padding-top: 8px;
-    padding-bottom: 6px;
+    background: __BUTTON_SOFT_PRESSED__;
+    border: none;
+    color: __HEADLINE__;
+    padding: 0 __SPACE_2__;
 }
 #GhostButton[chrome="sidebarFooterGhost"]:disabled {
     color: __MUTED__;
-    border-color: __LINE__;
-    background: __FIELD__;
+    border: none;
+    background: transparent;
     font-weight: 600;
+}
+#SidebarFooterSplit {
+    background: __LINE__;
+    border: none;
+    min-width: 1px;
+    max-width: 1px;
+    min-height: 12px;
+    max-height: 12px;
+}
+#SidebarFooterIcons #SidebarIconButton,
+#SidebarFooterIcons #SidebarDonateButton {
+    background: transparent;
+    border: 1px solid __LINE__;
+    color: __HEADLINE__;
+}
+#SidebarFooterIcons #SidebarIconButton:hover,
+#SidebarFooterIcons #SidebarDonateButton:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border-color: __LINE__;
+}
+#SidebarFooterIcons #SidebarIconButton:pressed,
+#SidebarFooterIcons #SidebarDonateButton:pressed {
+    background: __BUTTON_SOFT_PRESSED__;
+    border-color: __LINE__;
 }
 #SidebarIconButton {
     border-radius: __RADIUS_MD__;
@@ -3774,9 +3829,12 @@ QScrollArea#PageScroll > QWidget > QWidget {
     font-weight: 400;
     text-align: left;
 }
-#NavSidebar #GhostButton[chrome="sidebarFooter"],
+#NavSidebar #GhostButton[chrome="sidebarFooter"] {
+    font-size: __FS_SM__;
+}
 #NavSidebar #GhostButton[chrome="sidebarFooterGhost"] {
     font-size: __FS_SM__;
+    font-weight: 600;
 }
 #NavSidebar #GhostButton[chrome="nav"]:hover {
     background: __BUTTON_SOFT_HOVER__;
@@ -4186,7 +4244,7 @@ THEME_COLORS_LIGHT_BASE = {
     "HERO_LINE": "#e7e7e7",
     "LINE": "#e7e7e7",
     "LINE_STRONG": "#d6d6d6",
-    "COMBO": "#e0e0e0",
+    "COMBO": "#f3f3f3",
     "TRACK": "#efefef",
     "SCROLL": "#c6c6c6",
     "BUTTON_SOFT": "#f3f3f3",

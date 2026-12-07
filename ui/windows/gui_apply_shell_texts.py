@@ -49,7 +49,7 @@ class ApplyShellTextsMixin:
         repolish_widget(self.sidebar.btn_notice)
         self.sidebar.btn_notice.update()
         self.sidebar.btn_about.setText(t["about_short"])
-        set_button_role(self.sidebar.btn_about, "GhostButton", chrome="sidebarFooter")
+        set_button_role(self.sidebar.btn_about, "GhostButton", chrome="sidebarFooterGhost")
         repolish_widget(self.sidebar.btn_about)
         self.sidebar.btn_about.update()
         self.sidebar.btn_language.setText(t["language_toggle"])

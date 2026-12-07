@@ -932,4 +932,8 @@ class SettingsSectionsMixin:
             self._configure_setting_label(label)
             label.setProperty("detailActive", False)
             repolish_widget(label)
+        self._sync_setting_hint_tooltips()
+        columns = getattr(self, "settings_columns", None)
+        if columns is not None:
+            columns.fit_labels()
         self._refresh_drill_summaries()

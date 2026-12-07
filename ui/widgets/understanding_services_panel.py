@@ -65,9 +65,12 @@ class UnderstandingServicesPanel(QWidget):
         self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.nav.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.nav.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
 
         self.pages = QStackedWidget()
+        self.pages.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.vlm_form = UnderstandingServiceForm()
         self.llm_form = UnderstandingLlmForm()
         self.asr_form = UnderstandingAsrForm()
@@ -77,13 +80,13 @@ class UnderstandingServicesPanel(QWidget):
 
         split_layout.addWidget(self.nav, 0, Qt.AlignmentFlag.AlignTop)
         split_layout.addWidget(self.pages, 1)
-        root.addWidget(split, 1)
+        root.addWidget(split, 0)
 
         self.actions_bar = QWidget()
         self.actions_bar.setObjectName("UnderstandingServicesActions")
         self.actions_bar.setMinimumHeight(44)
         actions = QHBoxLayout(self.actions_bar)
-        actions.setContentsMargins(0, 4, 0, 0)
+        actions.setContentsMargins(0, 16, 0, 0)
         actions.setSpacing(8)
         self.btn_test_vlm_connection = _action_button("GhostButton")
         self.btn_save_config = _action_button("GhostButton")
@@ -130,12 +133,25 @@ class UnderstandingServicesPanel(QWidget):
         self.nav.blockSignals(False)
         self._fit_nav_height()
 
+    def showEvent(self, event) -> None:  # noqa: N802 — Qt API
+        super().showEvent(event)
+        self._fit_nav_height()
+
     def _fit_nav_height(self) -> None:
-        """Keep the three service names as a short list, flush with the form."""
-        height = self.nav.frameWidth() * 2
+        """Three names, no scrollbar and no empty tail under them."""
+        self.nav.doItemsLayout()
+        bottom = 0
         for row in range(self.nav.count()):
-            height += max(28, self.nav.sizeHintForRow(row))
-        self.nav.setFixedHeight(max(height, 36))
+            rect = self.nav.visualItemRect(self.nav.item(row))
+            if rect.isValid():
+                bottom = max(bottom, rect.bottom())
+        if bottom <= 0:
+            bottom = self.nav.count() * 48
+        # List padding sits outside the viewport. Extra slack keeps the last
+        # name from overflowing into a scrollbar.
+        height = bottom + 20 + self.nav.frameWidth() * 2
+        self.nav.setFixedHeight(height)
+        self.nav.verticalScrollBar().setRange(0, 0)
 
     def _on_nav_changed(self, row: int) -> None:
         item = self.nav.item(max(0, row))

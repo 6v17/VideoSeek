@@ -175,14 +175,7 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self.lbl_legacy_migration_status.setVisible(not show_action)
 
     def refresh_active_setting_detail(self):
-        if self._active_setting_label is not None:
-            for label, hint_label, extra_hint_labels in self._setting_detail_bindings:
-                if label is self._active_setting_label:
-                    self._activate_setting_detail(label, hint_label, extra_hint_labels)
-                    return
-        if self._setting_detail_bindings:
-            label, hint_label, extra_hint_labels = self._setting_detail_bindings[0]
-            self._activate_setting_detail(label, hint_label, extra_hint_labels)
+        self._sync_setting_hint_tooltips()
 
     def set_runtime_status_texts(self, backend_text, ffmpeg_text, data_text=""):
         self.runtime_status_backend.setText(backend_text or "")
@@ -284,6 +277,7 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self.share_server_panel.setVisible(mode == "server")
         self.share_client_panel.setVisible(mode == "client")
         self.input_team_bundle.set_disclosure_visible(mode != "off")
+        self.settings_columns.fit_labels()
 
     def _toggle_share_mode_actions(self) -> None:
         self._set_share_mode_actions_expanded(not self.share_mode_actions.isVisible())

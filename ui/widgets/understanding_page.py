@@ -493,11 +493,10 @@ class UnderstandingEvidencePage(QWidget):
         return scroll
 
     def _mount_select_step(self, card: QWidget) -> QWidget:
-        """Model test/save stay inside the select card, under the form.
+        """Test and save stay under the model form. Empty space is below them.
 
         The wizard Previous/Next row is the only page-level action row.
         """
-        actions = self.services_panel.actions_bar
         form_host = QWidget()
         form_layout = QVBoxLayout(form_host)
         form_layout.setContentsMargins(0, 0, 0, 0)
@@ -511,12 +510,12 @@ class UnderstandingEvidencePage(QWidget):
                 form_layout.addWidget(widget)
             elif nested is not None:
                 form_layout.addLayout(nested)
+        form_layout.addStretch(1)
         scroll = self._make_step_scroll()
         scroll.setWidget(form_host)
         card.setGraphicsEffect(None)
         card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         card_layout.addWidget(scroll, 1)
-        card_layout.addWidget(actions, 0)
         self._step_scrolls[card] = scroll
         self._step_pages[card] = card
         return card
@@ -669,8 +668,8 @@ class UnderstandingEvidencePage(QWidget):
         layout.addWidget(self.lbl_understanding_hint)
 
         self.services_panel = UnderstandingServicesPanel()
-        self.services_panel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        layout.addWidget(self.services_panel, 1)
+        self.services_panel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.services_panel, 0)
 
     def _build_generate_step(self, layout: QVBoxLayout) -> None:
         self.vlm_prompt_label = _field_label()

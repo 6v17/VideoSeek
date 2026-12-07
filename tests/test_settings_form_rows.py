@@ -55,13 +55,16 @@ class SettingsFormRowTests(unittest.TestCase):
             self.app.setStyleSheet(previous)
 
     def test_boolean_settings_are_switches_on_a_shared_edge(self):
+        previous = self.app.styleSheet()
+        self.app.setStyleSheet(LIGHT_STYLE)
         page = SettingsPage()
         page.configure_form_labels(get_texts("zh"))
         page.resize(980, 720)
         page.show()
         self.app.processEvents()
         narrow = page.settings_columns
-        self.assertFalse(narrow.right_column.isVisible())
+        self.assertTrue(narrow.right_column.isVisible())
+        self.assertLessEqual(abs(narrow.left_column.width() - narrow.right_column.width()), 1)
         page.resize(1400, 720)
         self.app.processEvents()
         self.assertTrue(page.settings_columns.right_column.isVisible())
@@ -80,7 +83,8 @@ class SettingsFormRowTests(unittest.TestCase):
         )
         for switch in switches:
             self.assertIsInstance(switch, ToggleSwitch)
-        self.assertEqual(page.label_lance_ann_enabled.width(), 180)
+        self.assertLessEqual(page.label_lance_ann_enabled.width(), 180)
+        self.assertGreaterEqual(page.label_lance_ann_enabled.width(), 96)
         self.assertEqual(page.section_search_form.verticalSpacing(), 20)
         self.assertEqual(page.section_general_form.verticalSpacing(), 20)
         self.assertFalse(page.drill_chunk.dialog.isVisible())
@@ -267,7 +271,9 @@ class SettingsFormRowTests(unittest.TestCase):
         labels = [label for label in page.findChildren(QLabel) if label.property("settingLabel")]
         self.assertGreater(len(labels), 0)
         for label in labels:
-            self.assertEqual(label.width(), 180)
+            self.assertEqual(label.width(), labels[0].width())
+            self.assertLessEqual(label.width(), 180)
+            self.assertGreaterEqual(label.width(), 96)
         containers = [
             widget
             for widget in page.findChildren(QWidget)
@@ -279,6 +285,7 @@ class SettingsFormRowTests(unittest.TestCase):
                 continue
             self.assertGreaterEqual(container.height(), 56)
         page.hide()
+        self.app.setStyleSheet(previous)
 
     def test_model_profile_actions_use_the_button_height(self):
         previous = self.app.styleSheet()

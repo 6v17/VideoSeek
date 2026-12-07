@@ -146,9 +146,11 @@ class SettingsFormMixin:
 
     def _bind_setting_detail(self, label, hint_label, extra_hint_labels):
         self._setting_detail_bindings.append((label, hint_label, extra_hint_labels))
-        label.set_click_handler(
-            lambda lbl=label, h=hint_label, e=extra_hint_labels: self._activate_setting_detail(lbl, h, e)
-        )
+
+    def _sync_setting_hint_tooltips(self) -> None:
+        """The hint is the hover text. Clicking the label does not open a popup."""
+        for label, hint_label, extra_hint_labels in self._setting_detail_bindings:
+            label.setToolTip(self._build_setting_detail_text(hint_label, extra_hint_labels))
 
     def _activate_setting_detail(self, label, hint_label, extra_hint_labels):
         detail_text = self._build_setting_detail_text(hint_label, extra_hint_labels)

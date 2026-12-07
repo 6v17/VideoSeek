@@ -525,6 +525,10 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
 
     def test_sidebar_drops_hero_when_the_column_is_short(self):
         bar = NavigationSidebar()
+        self.assertIs(bar.btn_about.parentWidget(), bar.footer_meta_row)
+        self.assertIs(bar.btn_language.parentWidget(), bar.footer_meta_row)
+        self.assertEqual(bar.btn_about.property("chrome"), "sidebarFooterGhost")
+        self.assertEqual(bar.btn_language.property("chrome"), "sidebarFooterGhost")
         bar.resize(248, 900)
         bar.show()
         self.app.processEvents()

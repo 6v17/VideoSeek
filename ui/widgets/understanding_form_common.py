@@ -5,10 +5,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFormLayout,
-    QFrame,
     QLabel,
     QLineEdit,
-    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -79,20 +77,10 @@ def status_label() -> QLabel:
 
 
 def mount_service_form(host: QWidget) -> tuple[QVBoxLayout, QFormLayout]:
-    """Scroll and form shared by the VLM, LLM, and ASR service pages."""
-    root = QVBoxLayout(host)
-    root.setContentsMargins(0, 0, 0, 0)
-    root.setSpacing(10)
-
-    scroll = QScrollArea()
-    scroll.setObjectName("DialogScroll")
-    scroll.setWidgetResizable(True)
-    scroll.setFrameShape(QFrame.Shape.NoFrame)
-    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
-    inner = QWidget()
-    inner_layout = QVBoxLayout(inner)
-    inner_layout.setContentsMargins(0, 0, 4, 0)
+    """Fields sit in the page. Save and test live outside this layout."""
+    host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+    inner_layout = QVBoxLayout(host)
+    inner_layout.setContentsMargins(0, 0, 0, 0)
     inner_layout.setSpacing(10)
 
     form_host = QWidget()
@@ -105,9 +93,6 @@ def mount_service_form(host: QWidget) -> tuple[QVBoxLayout, QFormLayout]:
     config_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
     config_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.DontWrapRows)
     inner_layout.addWidget(form_host)
-
-    scroll.setWidget(inner)
-    root.addWidget(scroll, 1)
     return inner_layout, config_form
 
 

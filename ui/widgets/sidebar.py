@@ -151,11 +151,12 @@ class NavigationSidebar(QWidget):
         self.btn_notice = QPushButton("Notes")
         set_button_role(self.btn_notice, "GhostButton", chrome="sidebarFooter")
         self.btn_about = QPushButton("About")
-        set_button_role(self.btn_about, "GhostButton", chrome="sidebarFooter")
+        set_button_role(self.btn_about, "GhostButton", chrome="sidebarFooterGhost")
         self.btn_language = QPushButton("EN")
         set_button_role(self.btn_language, "GhostButton", chrome="sidebarFooterGhost")
 
         self.footer_icon_row = QWidget()
+        self.footer_icon_row.setObjectName("SidebarFooterIcons")
         footer_icon_layout = QHBoxLayout(self.footer_icon_row)
         footer_icon_layout.setContentsMargins(0, 0, 0, 0)
         footer_icon_layout.setSpacing(6)
@@ -172,10 +173,25 @@ class NavigationSidebar(QWidget):
         footer_layout = QVBoxLayout(self._footer_host)
         footer_layout.setContentsMargins(12, 8, 12, 0)
         footer_layout.setSpacing(8)
-        for button in [self.btn_notice, self.btn_about, self.btn_language]:
+        self.btn_notice.setCursor(Qt.PointingHandCursor)
+        self.btn_notice.setFixedHeight(COMPONENT_SIZES["sidebar_action_height"])
+        footer_layout.addWidget(self.btn_notice)
+
+        self.footer_meta_row = QWidget()
+        meta_layout = QHBoxLayout(self.footer_meta_row)
+        meta_layout.setContentsMargins(0, 0, 0, 0)
+        meta_layout.setSpacing(0)
+        footer_split = QFrame(self.footer_meta_row)
+        footer_split.setObjectName("SidebarFooterSplit")
+        footer_split.setFrameShape(QFrame.Shape.NoFrame)
+        for button in (self.btn_about, self.btn_language):
             button.setCursor(Qt.PointingHandCursor)
             button.setFixedHeight(COMPONENT_SIZES["sidebar_action_height"])
-            footer_layout.addWidget(button)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        meta_layout.addWidget(self.btn_about, 1)
+        meta_layout.addWidget(footer_split, 0, Qt.AlignmentFlag.AlignVCenter)
+        meta_layout.addWidget(self.btn_language, 1)
+        footer_layout.addWidget(self.footer_meta_row)
 
         for button in self._footer_icon_buttons:
             button.setCursor(Qt.PointingHandCursor)
