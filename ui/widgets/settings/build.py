@@ -88,16 +88,8 @@ class SettingsBuildMixin:
         self.runtime_status_backend.setOpenExternalLinks(True)
         self.btn_show_runtime_diagnostics = QPushButton()
         self.btn_show_runtime_diagnostics.setObjectName("AccentGhostButton")
-        self.btn_show_runtime_diagnostics.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
-        self.btn_show_runtime_diagnostics.setSizePolicy(
-            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
-        )
         self.btn_export_logs = QPushButton()
         self.btn_export_logs.setObjectName("AccentGhostButton")
-        self.btn_export_logs.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
-        self.btn_export_logs.setSizePolicy(
-            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
-        )
         self.runtime_status_ffmpeg = QLabel()
         self.runtime_status_ffmpeg.setObjectName("StatusHint")
         self.runtime_status_ffmpeg.setWordWrap(False)
@@ -108,6 +100,8 @@ class SettingsBuildMixin:
             QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred
         )
         runtime_status_header_layout.addWidget(self.runtime_status_title, 1)
+        _compact_action_button(self.btn_show_runtime_diagnostics)
+        _compact_action_button(self.btn_export_logs)
         runtime_status_header_layout.addWidget(self.btn_show_runtime_diagnostics, 0)
         runtime_status_header_layout.addWidget(self.btn_export_logs, 0)
 
@@ -125,10 +119,7 @@ class SettingsBuildMixin:
         search_telemetry_header_layout.setSpacing(8)
         self.btn_refresh_search_telemetry = QPushButton(self)
         self.btn_refresh_search_telemetry.setObjectName("AccentGhostButton")
-        self.btn_refresh_search_telemetry.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
-        self.btn_refresh_search_telemetry.setSizePolicy(
-            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
-        )
+        _compact_action_button(self.btn_refresh_search_telemetry)
         self.search_telemetry_body = QLabel()
         self.search_telemetry_body.setObjectName("StatusHint")
         self.search_telemetry_body.setWordWrap(True)
@@ -234,15 +225,15 @@ class SettingsBuildMixin:
         self.lbl_team_status.hide()
         # Mode actions sit on this row, left of the circle disclosure.
         self.input_team_server_url.setParent(self)
+        set_button_role(self.btn_copy_agent_api_url, "AccentGhostButton")
+        set_button_role(self.btn_copy_agent_starter, "SuccessGhostButton")
+        set_button_role(self.btn_copy_mcp_config, "AccentGhostButton")
         for copy_button in (
             self.btn_copy_agent_api_url,
             self.btn_copy_agent_starter,
             self.btn_copy_mcp_config,
         ):
             _compact_action_button(copy_button)
-        set_button_role(self.btn_copy_agent_api_url, "AccentGhostButton")
-        set_button_role(self.btn_copy_agent_starter, "SuccessGhostButton")
-        set_button_role(self.btn_copy_mcp_config, "AccentGhostButton")
         self.share_agent_panel = setting_action_group(
             self.btn_copy_agent_api_url,
             self.btn_copy_agent_starter,
@@ -569,6 +560,12 @@ class SettingsBuildMixin:
         set_button_role(self.btn_rediscover_models, "GhostButton")
         set_button_role(self.btn_download_runtime_resources, "GhostButton")
         set_button_role(self.btn_remove_model_profile, "DangerGhostButton")
+        for model_button in (
+            self.btn_rediscover_models,
+            self.btn_download_runtime_resources,
+            self.btn_remove_model_profile,
+        ):
+            _compact_action_button(model_button)
         self.model_profile_actions = setting_action_group(
             self.btn_rediscover_models,
             self.btn_download_runtime_resources,
@@ -602,6 +599,7 @@ class SettingsBuildMixin:
         self.btn_open_sampling.setObjectName("AccentGhostButton")
         self.btn_open_sampling.setFixedWidth(_FIELD_WIDTH)
         self.btn_open_sampling.setCursor(Qt.CursorShape.PointingHandCursor)
+        _compact_action_button(self.btn_open_sampling)
         self.input_sampling_bundle = SettingValueRow(self.btn_open_sampling)
         self.input_sampling_bundle.setObjectName("SamplingBundle")
 

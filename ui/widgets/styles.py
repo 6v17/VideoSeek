@@ -1072,6 +1072,22 @@ QPushButton::menu-indicator {
     color: __MUTED__;
     font-weight: 600;
 }
+/* Settings row actions stay the field height. Default button padding plus a
+   larger font makes them tower over the combo and crowd the row. */
+#PrimaryButton[chrome="settingsRow"],
+#GhostButton[chrome="settingsRow"],
+#AccentGhostButton[chrome="settingsRow"],
+#DangerGhostButton[chrome="settingsRow"],
+#SuccessGhostButton[chrome="settingsRow"] {
+    padding: 0 8px;
+}
+#PrimaryButton[chrome="settingsRow"]:pressed,
+#GhostButton[chrome="settingsRow"]:pressed,
+#AccentGhostButton[chrome="settingsRow"]:pressed,
+#DangerGhostButton[chrome="settingsRow"]:pressed,
+#SuccessGhostButton[chrome="settingsRow"]:pressed {
+    padding: 0 8px;
+}
 #ToolbarDivider {
     color: __LINE__;
     background: __LINE__;
@@ -3992,7 +4008,13 @@ def _font_family_tokens() -> dict:
 
 
 def font_scale_for_screen(screen=None) -> float:
-    """Logical DPI relative to 96. Qt 6 already scales paint by devicePixelRatio."""
+    """Extra type scale only when Qt is not already drawing that big.
+
+    Qt 6 paints in device-independent pixels, so a 14px font is already
+    ``14 * devicePixelRatio`` on screen. Some machines also report a logical
+    DPI above 96. Scaling by that DPI again makes settings buttons huge and
+    crowds them against the field.
+    """
     if screen is None:
         try:
             from PySide6.QtGui import QGuiApplication
@@ -4002,7 +4024,13 @@ def font_scale_for_screen(screen=None) -> float:
     if screen is None:
         return 1.0
     dpi = float(screen.logicalDotsPerInch() or 96.0)
-    return max(0.8, min(2.0, dpi / 96.0))
+    if dpi <= 96.5:
+        return 1.0
+    dpr = float(screen.devicePixelRatio() or 1.0)
+    logical = dpi / 96.0
+    if dpr >= logical - 0.08:
+        return 1.0
+    return max(1.0, min(2.0, logical / max(dpr, 1.0)))
 
 
 def _font_size_tokens(scale: float = 1.0) -> dict:

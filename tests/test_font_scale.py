@@ -77,6 +77,25 @@ class FontScaleTests(unittest.TestCase):
         self.assertNotIn("__RADIUS_", style)
         self.assertNotIn("__SPACE_", style)
 
+    def test_font_scale_does_not_stack_on_the_device_pixel_ratio(self):
+        from ui.widgets.styles import font_scale_for_screen
+
+        class Screen:
+            def __init__(self, dpi, dpr):
+                self._dpi = dpi
+                self._dpr = dpr
+
+            def logicalDotsPerInch(self):
+                return self._dpi
+
+            def devicePixelRatio(self):
+                return self._dpr
+
+        self.assertEqual(font_scale_for_screen(Screen(96, 1.5)), 1.0)
+        self.assertEqual(font_scale_for_screen(Screen(144, 1.5)), 1.0)
+        self.assertEqual(font_scale_for_screen(Screen(144, 1.0)), 1.5)
+        self.assertEqual(font_scale_for_screen(Screen(120, 1.0)), 1.25)
+
     def test_font_scale_125_uses_logical_steps(self):
         from ui.widgets.styles import THEME_COLORS_LIGHT, _font_size_tokens
 

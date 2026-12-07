@@ -184,7 +184,9 @@ _FIELD_WIDTH = 200
 class _SettingsColumns(QWidget):
     """Two card columns on a wide settings page; one column when the page is narrow."""
 
-    _SPLIT_AT = 880
+    # Two columns only when each side can hold the label, the field, and a
+    # row of action buttons. Splitting earlier crushes the model actions.
+    _SPLIT_AT = 1180
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -251,9 +253,10 @@ class _SettingsColumns(QWidget):
 class SettingValueRow(QWidget):
     """One settings value line, right edge aligned with the other fields.
 
-    Extra widgets sit on that same right edge. Pass ``actions`` plus
-    ``disclosure=True`` when those widgets open from the circle chevron:
-    actions on the left, chevron and field inside the fixed field width.
+    Pass ``actions`` plus ``disclosure=True`` when those widgets open from
+    the circle chevron. The chevron and field stay on the first line, inside
+    the fixed field width. The actions open on the next line, right edge
+    aligned with the field, so they are not squeezed into the gap beside it.
     """
 
     def __init__(self, *fields, actions: QWidget | None = None, disclosure: bool = False, parent=None):
@@ -262,13 +265,17 @@ class SettingValueRow(QWidget):
         self.fields = list(fields)
         self.actions = actions
         self.disclosure: ModelProfileDisclosure | None = None
-        layout = QHBoxLayout(self)
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
-        layout.addStretch(1)
+        layout.setSpacing(6)
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(8)
+        line.addStretch(1)
+        layout.addLayout(line)
         if actions is not None:
             actions.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-            layout.addWidget(actions, 0, Qt.AlignmentFlag.AlignVCenter)
+            layout.addWidget(actions, 0, Qt.AlignmentFlag.AlignRight)
             actions.hide()
         if disclosure:
             field = fields[0]
@@ -283,10 +290,10 @@ class SettingValueRow(QWidget):
             box_layout.addWidget(self.disclosure, 0, Qt.AlignmentFlag.AlignVCenter)
             self.relax_field()
             box_layout.addWidget(field, 1)
-            layout.addWidget(box, 0, Qt.AlignmentFlag.AlignVCenter)
+            line.addWidget(box, 0, Qt.AlignmentFlag.AlignVCenter)
         else:
             for field in fields:
-                layout.addWidget(field, 0, Qt.AlignmentFlag.AlignVCenter)
+                line.addWidget(field, 0, Qt.AlignmentFlag.AlignVCenter)
 
     def relax_field(self) -> None:
         """Let the field fill the fixed box after a later setFixedWidth."""
@@ -320,9 +327,12 @@ def setting_action_group(*widgets: QWidget) -> QWidget:
     """Buttons or panels that sit in a SettingValueRow's action slot."""
     group = QWidget()
     group.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+    # The style's sizeHint is shorter than the locked button height, so the
+    # group would clip the buttons unless its own minimum matches them.
+    group.setMinimumHeight(int(COMPONENT_SIZES["text_button_height"]))
     layout = QHBoxLayout(group)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(8)
+    layout.setSpacing(6)
     for widget in widgets:
         layout.addWidget(widget)
     return group
@@ -358,9 +368,20 @@ class ModelProfileDisclosure(QToolButton):
 
 
 def _compact_action_button(button: QPushButton) -> None:
-    """Keep a settings action at its text width instead of stretching with the row."""
+    """Keep a settings action at the field height and its own text width.
+
+    A later ``set_button_role`` without chrome clears this. Call it after the role.
+    Icon chrome (the pencil) keeps its own square size.
+    """
     button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-    button.setMinimumHeight(COMPONENT_SIZES["text_button_height"])
+    chrome = str(button.property("chrome") or "").strip()
+    if chrome in {"", "settingsRow"}:
+        button.setFixedHeight(int(COMPONENT_SIZES["text_button_height"]))
+        button.setProperty("chrome", "settingsRow")
+        style = button.style()
+        if style is not None:
+            style.unpolish(button)
+            style.polish(button)
 
 
 class _DrillHeader(QWidget):

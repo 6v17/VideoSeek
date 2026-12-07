@@ -61,10 +61,14 @@ class SettingsFormRowTests(unittest.TestCase):
         page.show()
         self.app.processEvents()
         narrow = page.settings_columns
-        self.assertTrue(narrow.right_column.isVisible())
-        self.assertLessEqual(abs(narrow.left_column.width() - narrow.right_column.width()), 1)
+        self.assertFalse(narrow.right_column.isVisible())
         page.resize(1400, 720)
         self.app.processEvents()
+        self.assertTrue(page.settings_columns.right_column.isVisible())
+        self.assertLessEqual(
+            abs(page.settings_columns.left_column.width() - page.settings_columns.right_column.width()),
+            1,
+        )
         switches = (
             page.input_lance_ann_enabled,
             page.input_frame_neighbor_rerank_enabled,
@@ -223,13 +227,14 @@ class SettingsFormRowTests(unittest.TestCase):
         ).x()
         combo_top = page.input_active_model_profile.mapTo(page, QPoint(0, 0)).y()
         combo_bottom = combo_top + page.input_active_model_profile.height()
-        action_mid = page.btn_rediscover_models.mapTo(
-            page, QPoint(0, page.btn_rediscover_models.height() // 2)
-        ).y()
+        action_top = page.btn_rediscover_models.mapTo(page, QPoint(0, 0)).y()
         self.assertEqual(page.btn_rediscover_models.width(), page.btn_rediscover_models.sizeHint().width())
         self.assertEqual(page.btn_remove_model_profile.width(), page.btn_remove_model_profile.sizeHint().width())
-        self.assertGreater(action_mid, combo_top)
-        self.assertLess(action_mid, combo_bottom)
+        self.assertGreaterEqual(action_top, combo_bottom - 2)
+        self.assertLessEqual(
+            abs(right_edge(page.btn_remove_model_profile) - right_edge(page.input_active_model_profile)),
+            2,
+        )
         self.assertLessEqual(
             abs(right_edge(page.input_active_model_profile) - right_edge(page.input_inference_ep)),
             1,
@@ -290,6 +295,8 @@ class SettingsFormRowTests(unittest.TestCase):
                 page.btn_rediscover_models.height(),
                 int(COMPONENT_SIZES["text_button_height"]),
             )
+            self.assertLessEqual(page.btn_rediscover_models.height(), 40)
+            self.assertEqual(page.btn_rediscover_models.property("chrome"), "settingsRow")
             self.assertGreaterEqual(
                 page.model_profile_actions.height(),
                 int(COMPONENT_SIZES["text_button_height"]),
@@ -306,7 +313,7 @@ class SettingsFormRowTests(unittest.TestCase):
             page.deleteLater()
             self.app.setStyleSheet(previous)
 
-    def test_share_mode_actions_stay_on_the_combo_row(self):
+    def test_share_mode_actions_align_under_the_combo(self):
         previous = self.app.styleSheet()
         self.app.setStyleSheet(LIGHT_STYLE)
         page = SettingsPage()
@@ -350,9 +357,7 @@ class SettingsFormRowTests(unittest.TestCase):
             self.assertIs(page.btn_copy_mcp_config.parentWidget(), page.share_agent_panel)
             combo_top = page.input_team_mode.mapTo(page, QPoint(0, 0)).y()
             combo_bottom = combo_top + page.input_team_mode.height()
-            action_mid = page.btn_copy_agent_api_url.mapTo(
-                page, QPoint(0, page.btn_copy_agent_api_url.height() // 2)
-            ).y()
+            action_top = page.btn_copy_agent_api_url.mapTo(page, QPoint(0, 0)).y()
             self.assertEqual(
                 page.btn_copy_agent_api_url.width(),
                 page.btn_copy_agent_api_url.sizeHint().width(),
@@ -361,8 +366,12 @@ class SettingsFormRowTests(unittest.TestCase):
                 page.btn_copy_agent_api_url.height(),
                 int(COMPONENT_SIZES["text_button_height"]),
             )
-            self.assertGreater(action_mid, combo_top)
-            self.assertLess(action_mid, combo_bottom)
+            self.assertLessEqual(page.btn_copy_agent_api_url.height(), 40)
+            self.assertGreaterEqual(action_top, combo_bottom - 2)
+            self.assertLessEqual(
+                abs(right_edge(page.btn_copy_mcp_config) - right_edge(page.input_team_mode)),
+                2,
+            )
             self.assertEqual(page.btn_share_mode_actions.width(), 32)
             self.assertLessEqual(
                 abs(right_edge(page.input_team_mode) - right_edge(page.input_close_window_action)),
