@@ -1,6 +1,6 @@
 """Search page: query card, docked preview, and the result list."""
 
-from PySide6.QtCore import QSize, QTimer, Qt, Signal
+from PySide6.QtCore import QPoint, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -296,10 +296,9 @@ class SearchPage(QWidget):
         self.btn_results_overflow.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_results_overflow.setFixedSize(28, 28)
         self.btn_results_overflow.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        self.btn_results_overflow.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._results_overflow_menu = QMenu(self.btn_results_overflow)
         self._results_overflow_menu.aboutToShow.connect(self._fill_results_overflow_menu)
-        self.btn_results_overflow.setMenu(self._results_overflow_menu)
+        self.btn_results_overflow.clicked.connect(self._open_results_overflow)
         self.btn_results_overflow.hide()
         self._results_actions_compact = False
 
@@ -626,6 +625,11 @@ class SearchPage(QWidget):
                 button.setMinimumSize(0, 0)
                 button.setMaximumSize(16777215, 16777215)
             repolish_widget(button)
+
+    def _open_results_overflow(self) -> None:
+        """Pop the folded actions. No menu arrow: the three dots are the whole control."""
+        button = self.btn_results_overflow
+        self._results_overflow_menu.exec(button.mapToGlobal(QPoint(0, button.height())))
 
     def _fill_results_overflow_menu(self) -> None:
         menu = self._results_overflow_menu

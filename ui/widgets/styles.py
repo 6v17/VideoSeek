@@ -1314,6 +1314,13 @@ _STYLE_CONTROLS = """/* Link-page file/cache utilities stay filled. The sidebar 
     font-weight: 700;
     padding: 0;
 }
+#SidebarIconButton::menu-indicator,
+#SidebarIconButton::menu-button {
+    image: none;
+    width: 0px;
+    height: 0px;
+    border: none;
+}
 #SidebarIconButton:hover {
     background: __BUTTON_SOFT_HOVER__;
     border-color: __LINE_STRONG__;
