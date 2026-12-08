@@ -648,7 +648,6 @@ class SearchPage(QWidget):
         actions_full = self._results_actions_width(compact=False)
         actions_compact = self._results_actions_width(compact=True)
         base = back_w + stop_w + gaps + cluster_fixed + status_w
-        need_full = base + actions_full + slider_max
         need_buttons = base + actions_full + slider_min
         if self._gallery_results_active or width >= need_buttons:
             compact = False
