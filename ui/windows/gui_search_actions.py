@@ -99,6 +99,12 @@ class SearchActionsGuiMixin:
             self.search_page.lbl_status.setText(self.texts.get("search_scope_none_selected", ""))
             return False
 
+        if self.search_controller.try_narrow_condition(query):
+            if sync_ui:
+                self.switch_page("search")
+                self._set_search_query_tab(self.SEARCH_TAB_TEXT)
+            return True
+
         if sync_ui:
             self.switch_page("search")
             self._set_search_query_tab(self.SEARCH_TAB_TEXT)
@@ -985,6 +991,13 @@ class SearchActionsGuiMixin:
     def _bind_search_session(self):
         """Create the search controller and restore the search chrome."""
         self.search_controller = SearchController(self)
+        bar = getattr(self.search_page, "condition_bar", None)
+        if bar is not None:
+            bar.remove_requested.connect(self.search_controller.remove_condition)
+            bar.override_requested.connect(self.search_controller.set_condition_layer_tau)
+            bar.global_tau_changed.connect(self.search_controller.set_condition_global_tau)
+            bar.restore_requested.connect(self.search_controller.restore_condition_defaults)
+            bar.relax_requested.connect(self.search_controller.relax_condition)
         self.search_page.search_collapsed_changed.connect(self._on_search_card_collapsed)
         self.search_page.preview_collapsed_changed.connect(self._on_preview_card_collapsed)
         self.search_page.results_scale_settled.connect(self._on_results_display_scale_settled)

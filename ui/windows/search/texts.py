@@ -46,6 +46,9 @@ class SearchTextsMixin:
         self.search_page.btn_results_view_table.setAccessibleName(t.get("results_view_table", "列表"))
         self.search_page.btn_results_view_grid.setAccessibleName(t.get("results_view_grid", "网格"))
         self.search_page._apply_search_collapse_label()
+        condition_bar = getattr(self.search_page, "condition_bar", None)
+        if condition_bar is not None and hasattr(condition_bar, "set_texts"):
+            condition_bar.set_texts(t)
         self.search_page.results_size_label.setText(t.get("results_size_label", "大小"))
         size_tip = t.get("results_size_tip", "调整每条结果的展示尺寸")
         self.search_page.results_size_label.setToolTip(size_tip)
@@ -56,7 +59,12 @@ class SearchTextsMixin:
         if stop_export is not None:
             stop_export.setText(t.get("stop", "停止"))
         self._update_shot_list_button()
-        self.search_page.text_search.setPlaceholderText(t["search_placeholder"])
+        placeholder = t.get("search_placeholder", "")
+        field = getattr(self.search_page, "text_query_field", None)
+        if field is not None and hasattr(field, "set_placeholder"):
+            field.set_placeholder(placeholder)
+        else:
+            self.search_page.text_search.setPlaceholderText(placeholder)
         dialogue = getattr(self.search_page, "dialogue_search", None)
         if dialogue is not None:
             dialogue.setPlaceholderText(t.get("search_dialogue_placeholder", "输入字幕里出现过的词或短句..."))

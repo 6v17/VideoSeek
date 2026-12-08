@@ -271,8 +271,14 @@ class SearchPanel(VSCard, SearchPanelBuildMixin):
         # Use the card's leftover height so the field is at least two lines tall.
         height = available if available >= two_lines else max(36, available)
         self.query_stack.setFixedHeight(height)
+        field = getattr(self, "text_query_field", None)
+        if field is not None:
+            field.setFixedHeight(height)
+            self.text_search.setFixedHeight(max(24, height - 4))
+        else:
+            self.text_search.setFixedHeight(height)
+        self.dialogue_search.setFixedHeight(height)
         for editor in (self.text_search, self.dialogue_search):
-            editor.setFixedHeight(height)
             editor.document().setDocumentMargin(2)
             editor.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
             editor.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)

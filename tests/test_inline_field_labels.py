@@ -55,7 +55,8 @@ class InlineFieldLabelLayoutTests(unittest.TestCase):
         panel = SearchPanel()
         self.assertEqual(panel.search_query_tabs.currentIndex(), 1)
         self.assertEqual(panel.search_query_tabs.objectName(), "SearchModeSegment")
-        self.assertIs(panel.query_stack.currentWidget(), panel.text_search)
+        self.assertIs(panel.query_stack.currentWidget(), panel.text_query_field)
+        self.assertIs(panel.text_query_field.editor, panel.text_search)
         self.assertEqual(panel.search_query_tabs.count(), 6)
         panel.search_query_tabs.setTabText(2, "组合")
         self.assertEqual(panel.search_query_tabs.tabText(2), "组合")
@@ -68,7 +69,7 @@ class InlineFieldLabelLayoutTests(unittest.TestCase):
         self.assertEqual(panel.height(), int(COMPONENT_SIZES["search_panel_open_height"]))
         self.assertLessEqual(panel.height(), 100)
         two_lines = panel.fontMetrics().lineSpacing() * 2 + 14
-        self.assertGreaterEqual(panel.text_search.height(), two_lines)
+        self.assertGreaterEqual(panel.text_query_field.height(), two_lines)
 
 
 if __name__ == "__main__":

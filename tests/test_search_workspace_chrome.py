@@ -611,6 +611,22 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         self.assertIn("导出任务", labels)
         page.hide()
 
+    def test_results_status_keeps_its_full_text(self):
+        page = SearchPage()
+        page.btn_shot_list.setText("素材篮")
+        page.btn_export_tasks.setText("导出任务")
+        page.resize(1100, 760)
+        page.show()
+        self.app.processEvents()
+        page.results_card.resize(640, 240)
+        self.app.processEvents()
+        full = "完成 12.34s · 10000 条"
+        page.lbl_status.setText(full)
+        self.app.processEvents()
+        self.assertEqual(page.lbl_status.text(), full)
+        self.assertGreaterEqual(page.lbl_status.width(), page.lbl_status.sizeHint().width())
+        page.hide()
+
     def test_compare_columns_share_a_narrow_splitter(self):
         page = SearchPage()
         scroll = QScrollArea()

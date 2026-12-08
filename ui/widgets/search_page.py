@@ -104,9 +104,15 @@ class _ElidedStatusLabel(QLabel):
         self.setMinimumWidth(0)
         self._full = ""
 
+    def _horizontal_inset(self) -> int:
+        margins = self.contentsMargins()
+        inset = int(margins.left() + margins.right())
+        # Padding and the border land after the stylesheet is applied.
+        return inset if inset >= 16 else 28
+
     def sizeHint(self):  # noqa: N802
         text = self._full or " "
-        return QSize(self.fontMetrics().horizontalAdvance(text) + 28, 28)
+        return QSize(self.fontMetrics().horizontalAdvance(text) + self._horizontal_inset() + 4, 28)
 
     def minimumSizeHint(self):  # noqa: N802
         return QSize(0, 28)
@@ -116,13 +122,18 @@ class _ElidedStatusLabel(QLabel):
         self.setToolTip(self._full)
         self.updateGeometry()
         self._elide()
+        host = self.parent()
+        while host is not None and not hasattr(host, "fit_results_toolbar"):
+            host = host.parent()
+        if host is not None:
+            host.fit_results_toolbar()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._elide()
 
     def _elide(self) -> None:
-        width = max(0, int(self.width()) - 16)
+        width = max(0, int(self.width()) - self._horizontal_inset())
         if width <= 1:
             super().setText(self._full)
             return
@@ -164,6 +175,8 @@ class SearchPage(QWidget):
         self.search_query_tabs = self.search_panel.search_query_tabs
         self.img_label = self.search_panel.img_label
         self.text_search = self.search_panel.text_search
+        self.text_query_field = self.search_panel.text_query_field
+        self.condition_bar = self.search_panel.condition_bar
         self.dialogue_search = self.search_panel.dialogue_search
         self.tags_search = self.search_panel.tags_search
         self.search_mode = self.search_panel.search_mode
@@ -611,7 +624,7 @@ class SearchPage(QWidget):
             copy.setIconSize(size)
 
     def fit_results_toolbar(self) -> None:
-        """Shrink the size slider, then fold 素材篮 / 导出任务 into …, as the card narrows."""
+        """Keep the status chip whole. Shrink the slider, then fold actions, before cutting its text."""
         card = getattr(self, "results_card", None)
         if card is None:
             return
@@ -623,24 +636,34 @@ class SearchPage(QWidget):
         slider_min = int(COMPONENT_SIZES["results_size_slider_width_floor"])
         back_visible = self.btn_group_back.isVisible()
         back_w = int(self.btn_group_back.sizeHint().width()) if back_visible else 0
-        # Hidden widgets drop out of the row. Stretch and status stay, at zero width.
+        stop_w = int(self.btn_stop_shot_list_export.sizeHint().width()) if self.btn_stop_shot_list_export.isVisible() else 0
+        # Hidden widgets drop out of the row. The stretch keeps whatever is left.
         gaps = 40 if back_visible else 30
+        if stop_w:
+            gaps += 10
         label_w = int(self.results_size_label.sizeHint().width())
         value_w = max(int(self.results_size_value.sizeHint().width()), 36)
         cluster_fixed = label_w + 12 + value_w
+        status_w = int(self.lbl_status.sizeHint().width())
         actions_full = self._results_actions_width(compact=False)
-        chrome = back_w + gaps + cluster_fixed + actions_full
-        need_full = chrome + slider_max
-        need_buttons = chrome + slider_min
+        actions_compact = self._results_actions_width(compact=True)
+        base = back_w + stop_w + gaps + cluster_fixed + status_w
+        need_full = base + actions_full + slider_max
+        need_buttons = base + actions_full + slider_min
         if self._gallery_results_active or width >= need_buttons:
             compact = False
-            slider = slider_max if width >= need_full else max(slider_min, width - chrome)
+            actions_w = 0 if self._gallery_results_active else actions_full
+            room = width - (base - status_w + actions_w)
+            slider = slider_max if room >= slider_max else max(slider_min, room)
             slider = min(slider_max, max(slider_min, slider))
         else:
             compact = True
+            actions_w = actions_compact
             slider = slider_min
         self.results_size_slider.setFixedWidth(slider)
         self._set_results_actions_compact(compact)
+        status_room = width - (back_w + stop_w + gaps + cluster_fixed + slider + actions_w)
+        self.lbl_status.setMinimumWidth(max(0, min(status_w, status_room)))
 
     def _fit_compare_columns(self) -> None:
         """Let results and preview share whatever width the splitter actually has."""

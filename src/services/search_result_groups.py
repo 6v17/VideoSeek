@@ -51,6 +51,7 @@ def group_search_hits(
     *,
     enabled: bool = True,
     sensitivity: str = "standard",
+    order: str = "score",
 ) -> list[ResultGroup]:
     rows = [hit for hit in (hits or []) if isinstance(hit, SearchHit)]
     if not rows:
@@ -118,8 +119,12 @@ def group_search_hits(
         member_indexes: list[int] = []
         for part in parts:
             member_indexes.extend(preliminary[part].member_indexes)
-        groups.append(_finish_group(rows, member_indexes))
-    groups.sort(key=lambda group: (-float(group.representative.score), float(group.representative.start_sec), group.lead_name))
+        groups.append(_finish_group(rows, member_indexes, prefer_input=order == "input"))
+    if order == "input":
+        position = {id(hit): pos for pos, hit in enumerate(rows)}
+        groups.sort(key=lambda group: min(position[id(member)] for member in group.members))
+    else:
+        groups.sort(key=lambda group: (-float(group.representative.score), float(group.representative.start_sec), group.lead_name))
     return groups
 
 
@@ -129,6 +134,7 @@ def group_hit_batches(
     *,
     enabled: bool = True,
     sensitivity: str = "standard",
+    order: str = "score",
 ) -> list[ResultGroup]:
     """Group each fetched batch on its own and keep arrival order.
 
@@ -142,7 +148,7 @@ def group_hit_batches(
         vec = vectors[index] if index < len(vectors) else None
         if not isinstance(vec, list) or len(vec) != len(rows):
             vec = None
-        groups.extend(group_search_hits(rows, vec, enabled=enabled, sensitivity=sensitivity))
+        groups.extend(group_search_hits(rows, vec, enabled=enabled, sensitivity=sensitivity, order=order))
     return groups
 
 
@@ -332,9 +338,12 @@ def _cluster_group(rows: list[SearchHit], units, member_indexes: list[int]) -> _
     return _Cluster(member_indexes, units[best], _video_key(rows[best]))
 
 
-def _finish_group(rows: list[SearchHit], member_indexes: list[int]) -> ResultGroup:
+def _finish_group(rows: list[SearchHit], member_indexes: list[int], *, prefer_input: bool = False) -> ResultGroup:
     members = tuple(rows[index] for index in member_indexes)
-    representative = max(members, key=lambda hit: (float(hit.score), -float(hit.start_sec)))
+    if prefer_input:
+        representative = rows[min(member_indexes)]
+    else:
+        representative = max(members, key=lambda hit: (float(hit.score), -float(hit.start_sec)))
     names: list[str] = []
     seen: set[str] = set()
     for hit in sorted(members, key=lambda item: os.path.normcase(str(item.video_path or ""))):

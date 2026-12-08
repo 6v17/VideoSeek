@@ -958,6 +958,78 @@ QPushButton::menu-indicator {
     font-weight: 400;
     background: transparent;
 }
+#ConditionChip {
+    background: __SELECTION_BG__;
+    border: 1px solid __ACCENT__;
+    border-radius: __RADIUS_PILL__;
+}
+#ConditionChip:hover {
+    background: __SELECTION_BG__;
+    border-color: __ACCENT_HOVER__;
+}
+#ConditionChip[override="true"] {
+    background: __SELECTION_BG__;
+    border: 2px solid __ACCENT__;
+}
+#ConditionChip[anchor="true"] {
+    background: __ACCENT__;
+    border: 1px solid __ACCENT__;
+}
+#ConditionChip[anchor="true"]:hover {
+    background: __ACCENT_HOVER__;
+    border-color: __ACCENT_HOVER__;
+}
+#ConditionChipLabel {
+    color: __ACCENT__;
+    font-size: __FS_XS__;
+    font-weight: 600;
+    background: transparent;
+}
+#ConditionChip[override="true"] #ConditionChipLabel {
+    font-weight: 700;
+}
+#ConditionChip[anchor="true"] #ConditionChipLabel,
+#ConditionChip[anchor="true"] #ConditionChipMark {
+    color: __INVERSE_TEXT__;
+    font-weight: 700;
+}
+#ConditionChip[anchor="true"] #GhostButton[chrome="conditionClose"] {
+    color: __INVERSE_TEXT__;
+}
+#ConditionChip[anchor="true"] #GhostButton[chrome="conditionClose"]:hover {
+    color: __INVERSE_TEXT__;
+}
+#ConditionChipMark {
+    color: __ACCENT__;
+    font-size: __FS_XS__;
+    font-weight: 700;
+    background: transparent;
+}
+#ConditionChipScroll, #ConditionChipHost, #ConditionRelaxHost {
+    background: transparent;
+    border: none;
+}
+#GhostButton[chrome="conditionClose"] {
+    background: transparent;
+    border: none;
+    color: __ACCENT__;
+    min-width: 16px;
+    max-width: 16px;
+    min-height: 16px;
+    max-height: 16px;
+    padding: 0;
+    font-size: __FS_SM__;
+}
+#GhostButton[chrome="conditionClose"]:hover {
+    background: transparent;
+    color: __ACCENT_HOVER__;
+    border: none;
+}
+#GhostButton[chrome="conditionClose"]:pressed {
+    background: transparent;
+    border: none;
+    padding: 0;
+}
 #PresetTrackEmpty {
     color: __MUTED__;
     font-size: __FS_XS__;
@@ -1327,6 +1399,25 @@ QTextEdit#SearchInput, QPlainTextEdit#SearchInput {
 }
 QTextEdit#SearchInput:focus, QPlainTextEdit#SearchInput:focus {
     border: 1px solid __ACCENT__;
+}
+#TextQueryField {
+    background: __FIELD__;
+    border: 1px solid __LINE__;
+    border-radius: __RADIUS_MD__;
+}
+#TextQueryField[focused="true"] {
+    border: 1px solid __ACCENT__;
+}
+QTextEdit#SearchInput[embedded="true"] {
+    background: transparent;
+    border: none;
+    padding: 0 __SPACE_1__;
+}
+QTextEdit#SearchInput[embedded="true"]:focus {
+    border: none;
+}
+#ConditionTrailing {
+    background: transparent;
 }
 #SearchModeSelect {
     background: __COMBO__;

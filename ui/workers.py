@@ -292,7 +292,11 @@ class SearchWorker(QThread):
         rows = list(results or [])
         self.hit_vectors = None
         visual = str(kind or "").strip().lower() not in {"dialogue", "tags"}
-        if visual and rows and bool(app_cfg.get("search_result_grouping_enabled", True)):
+        # Text search keeps the vectors even when grouping is off, so later conditions can score this window.
+        keep_vectors = bool(app_cfg.get("search_result_grouping_enabled", True)) or bool(
+            getattr(self.config, "is_text", False)
+        )
+        if visual and rows and keep_vectors:
             if isinstance(vectors, list) and len(vectors) == len(rows):
                 # User machines get these from the server. There is no local frame index to read.
                 self.hit_vectors = list(vectors)

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.button_roles import set_button_role
+from ui.widgets.condition_bar import TextQueryField
 
 
 class SearchModeSegment(QFrame):
@@ -147,6 +148,9 @@ class SearchPanelBuildMixin:
         self.text_search.setFixedHeight(32)
         self.text_search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.text_search.setAcceptRichText(False)
+        self.text_query_field = TextQueryField(self.text_search)
+        self.text_query_field.setFixedHeight(34)
+        self.condition_bar = self.text_query_field.condition_bar
 
         self.lbl_active_model = _ElidedHint()
         self.lbl_cloud_embedding = QLabel()
@@ -275,7 +279,7 @@ class SearchPanelBuildMixin:
         self.query_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         for editor in (
             self._image_query_slot,
-            self.text_search,
+            self.text_query_field,
             self.compose_form,
             self.gallery_form,
             self.dialogue_search,

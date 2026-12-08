@@ -95,6 +95,9 @@ class SearchController(QObject):
         self._pin_top_on_resume = False
         self._thumb_loading_indices: set[int] = set()
         self._thumb_scroll_timer = None
+        self.condition_layers = None
+        self._condition_add_epoch = 0
+        self._condition_narrow_pending = False
 
     def _result_view(self):
         return self.parent_window.search_page.result_view
@@ -141,6 +144,7 @@ class SearchController(QObject):
     ):
         self._stop_active_search_worker()
         self._stop_more_worker()
+        self._clear_condition_session()
         self._window_epoch += 1
         self._window_limit = 0
         self._window_exhausted = True
@@ -306,7 +310,9 @@ class SearchController(QObject):
         self._grid_group_focus = None
         self._group_return = None
         self._result_display_context = {}
+        self._clear_condition_session()
         self._result_view().clear()
+        self._restore_search_examples()
         self._set_group_return(None)
         self._pin_top_guard = True
         self._reset_result_scroll()
@@ -438,7 +444,16 @@ class SearchController(QObject):
         self._window_ended = False
         self._prefetch_hold = False
 
+    def _is_narrowing(self) -> bool:
+        """Any chip after the original search freezes the window and cuts."""
+        session = self.condition_layers
+        if session is None or not session.layers:
+            return False
+        return any(not getattr(layer, "anchor", False) for layer in session.layers)
+
     def _maybe_grow_window(self, *, ignore_worker=None) -> None:
+        if self._is_narrowing() or getattr(self, "_condition_narrow_pending", False):
+            return
         if self._suppress_window_growth or self._is_shutdown or self._window_exhausted or self._prefetch_hold:
             return
         if self._search_config is None or self._search_config.top_k is not None:
@@ -504,6 +519,17 @@ class SearchController(QObject):
             self._window_ended = True
         if hit_cap:
             self._window_capped = True
+        if self._is_narrowing():
+            if extra:
+                vectors = _vectors_for_unseen(prior, incoming, getattr(worker, "hit_vectors", None))
+                self.condition_layers.extend(extra, vectors)
+            if requested > 0:
+                self._window_limit = requested
+            self._present_conditions(pin_top=False)
+            return
+        if self.condition_layers is not None and extra:
+            vectors = _vectors_for_unseen(prior, incoming, getattr(worker, "hit_vectors", None))
+            self.condition_layers.extend(extra, vectors)
         appended = False
         if extra:
             vectors = _vectors_for_unseen(prior, incoming, getattr(worker, "hit_vectors", None))
@@ -768,18 +794,13 @@ class SearchController(QObject):
         self._source_hits = list(results or [])
         vectors = getattr(self.worker, "hit_vectors", None)
         aligned = list(vectors) if isinstance(vectors, list) and len(vectors) == len(self._source_hits) else None
-        self._result_batches = [list(self._source_hits)]
-        self._result_batch_vectors = [aligned]
-        self._expanded_group_ids = set()
-        self._grid_group_focus = None
-        self._group_return = None
-        self._all_results = list(self._source_hits)
         self._last_search_duration = max(0.0, time.time() - self.start_time)
         self._search_config = getattr(self.worker, "config", None)
         self._arm_result_window()
+        self._open_condition_session(self._source_hits, aligned)
 
         result_view = self._result_view()
-        if not self._all_results:
+        if not self._source_hits:
             self._result_display_context = {}
             result_view.clear()
             self._set_group_return(None)
@@ -825,6 +846,16 @@ class SearchController(QObject):
             "highlight_query": highlight_query,
             "dialogue_match_mode": dialogue_match_mode,
         }
+        if self._is_narrowing():
+            self._present_conditions(pin_top=True)
+            return
+        self._sync_condition_bar()
+        self._result_batches = [list(self._source_hits)]
+        self._result_batch_vectors = [aligned]
+        self._expanded_group_ids = set()
+        self._grid_group_focus = None
+        self._group_return = None
+        self._all_results = list(self._source_hits)
         self._ensure_result_scroll_hooks()
         self._ensure_group_hooks()
         self.rebuild_grouped_results(pin_top=True)
@@ -850,6 +881,7 @@ class SearchController(QObject):
             batch_vectors,
             enabled=enabled,
             sensitivity=sensitivity,
+            order="input" if self._is_narrowing() else "score",
         )
         self._result_groups = groups
         self._expanded_group_ids = {
@@ -1078,6 +1110,12 @@ class SearchController(QObject):
         label.setText(f"{current} · {hint}")
 
     def _update_results_status_text(self, results, context: dict) -> None:
+        if self._is_narrowing():
+            self._write_condition_status(len(results or []))
+            self._sync_condition_bar()
+            return
+        if self.condition_layers is not None:
+            self._sync_condition_bar()
         texts = self.parent_window.texts
         duration = float(self._last_search_duration or 0.0)
         total_count = len(results or [])
@@ -1380,3 +1418,310 @@ class SearchController(QObject):
                 )
             return
         self.parent_window.show_error_dialog(self.parent_window.texts["search_failed"], error_text)
+
+    def try_narrow_condition(self, query: str) -> bool:
+        """Add a condition on the current window. False means this search should hit the library again."""
+        session = self.condition_layers
+        text = str(query or "").strip()
+        if session is None or not text or not session.layers:
+            return False
+        anchor_text = str(getattr(session, "anchor_text", "") or session.layers[0].text)
+        if self._condition_cache_key(anchor_text, libraries=None) != session.cache_key:
+            return False
+        texts = getattr(self.parent_window, "texts", {}) or {}
+        if any(layer.text.casefold() == text.casefold() for layer in session.layers):
+            self.parent_window.search_page.lbl_status.setText(
+                str(texts.get("condition_duplicate") or "这个条件已经在了。")
+            )
+            return True
+        self._stop_more_worker()
+        self._condition_narrow_pending = True
+        self._condition_add_epoch += 1
+        epoch = int(self._condition_add_epoch)
+        self.parent_window.search_page.lbl_status.setText(
+            str(texts.get("condition_narrowing") or "正在当前结果里收窄…")
+        )
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(0, lambda: self._commit_condition(text, epoch))
+        return True
+
+    def _commit_condition(self, text: str, epoch: int) -> None:
+        if int(epoch) != int(self._condition_add_epoch) or self.condition_layers is None:
+            return
+        self._condition_narrow_pending = False
+        texts = getattr(self.parent_window, "texts", {}) or {}
+        try:
+            from src.core.clip_embedding import get_text_embedding
+
+            self.condition_layers.add_layer(text, get_text_embedding(text))
+        except Exception as exc:
+            from src.app.logging_utils import note_swallowed
+
+            note_swallowed(exc, "ui/controllers/search_controller.py:condition")
+            self._condition_narrow_pending = False
+            self.parent_window.search_page.lbl_status.setText(
+                str(texts.get("condition_encode_failed") or "这个条件没能算出来，请再试一次。")
+            )
+            return
+        panel = getattr(getattr(self.parent_window, "search_page", None), "search_panel", None)
+        if panel is not None and hasattr(panel, "set_text_query"):
+            panel.set_text_query("")
+        self._present_conditions(pin_top=True)
+
+    def remove_condition(self, index: int) -> None:
+        session = self.condition_layers
+        if session is None or not 0 <= int(index) < len(session.layers):
+            return
+        if getattr(session.layers[int(index)], "anchor", False):
+            self._clear_scoped_search()
+            return
+        del session.layers[int(index)]
+        if session.layers:
+            self._present_conditions(pin_top=True)
+            return
+        hits = list(session.hits)
+        raw = list(session.raw)
+        self.condition_layers = None
+        self._source_hits = hits
+        self._result_batches = [hits]
+        self._result_batch_vectors = [raw if len(raw) == len(hits) else None]
+        self._expanded_group_ids = set()
+        self._grid_group_focus = None
+        self._group_return = None
+        self._sync_condition_bar()
+        self._restore_search_examples()
+        if not hits:
+            self._result_view().clear()
+            return
+        self.rebuild_grouped_results(pin_top=True)
+        self._maybe_grow_window()
+
+    def _clear_scoped_search(self) -> None:
+        """The first chip is the fetched window. Removing it drops the whole search."""
+        self.clear_results()
+        texts = getattr(self.parent_window, "texts", {}) or {}
+        page = getattr(self.parent_window, "search_page", None)
+        ready = str(texts.get("ready") or "").strip()
+        if page is not None and ready:
+            page.lbl_status.setText(ready)
+        view = self._result_view()
+        idle = str(texts.get("search_idle_hint") or "").strip()
+        if idle and hasattr(view, "set_empty_message"):
+            view.set_empty_message(idle)
+
+    def set_condition_global_tau(self, tau: str) -> None:
+        from ui.controllers.condition_layers import TAU_QUANTILE
+
+        session = self.condition_layers
+        chosen = str(tau or "").strip()
+        if session is None or chosen not in TAU_QUANTILE:
+            return
+        session.global_tau = chosen
+        self._present_conditions(pin_top=True)
+
+    def set_condition_layer_tau(self, index: int, tau: str) -> None:
+        from ui.controllers.condition_layers import TAU_QUANTILE
+
+        session = self.condition_layers
+        if session is None or not 0 <= int(index) < len(session.layers):
+            return
+        chosen = str(tau or "").strip()
+        if chosen and chosen not in TAU_QUANTILE:
+            return
+        session.layers[int(index)].tau = chosen or None
+        self._present_conditions(pin_top=True)
+
+    def relax_condition(self, index: int) -> None:
+        from ui.controllers.condition_layers import TAU_WIDE
+
+        self.set_condition_layer_tau(int(index), TAU_WIDE)
+
+    def restore_condition_defaults(self) -> None:
+        session = self.condition_layers
+        if session is None:
+            return
+        for layer in session.layers:
+            layer.tau = None
+        self._present_conditions(pin_top=True)
+
+    def _clear_condition_session(self) -> None:
+        self._condition_add_epoch = int(getattr(self, "_condition_add_epoch", 0)) + 1
+        self._condition_narrow_pending = False
+        self.condition_layers = None
+        self._sync_condition_bar()
+
+    def _condition_anchor_query(self) -> str:
+        if getattr(self.worker, "preview_anchor_sec", None) is not None:
+            return ""
+        config = getattr(self.worker, "config", None)
+        if config is None or not bool(getattr(config, "is_text", False)):
+            return ""
+        kind = str(getattr(config, "search_kind", "") or "").strip().lower()
+        if kind in {"dialogue", "tags"}:
+            return ""
+        if getattr(config, "compose_text", None):
+            return ""
+        if getattr(config, "required_tags", None):
+            return ""
+        if getattr(config, "preview_anchor_sec", None) is not None:
+            return ""
+        return str(getattr(config, "query", "") or "").strip()
+
+    def _condition_cache_key(self, anchor_query: str, *, libraries=None) -> tuple:
+        from ui.controllers.condition_layers import make_cache_key
+
+        if libraries is None:
+            libraries = list(self._scope_library_paths or [])
+            try:
+                from src.services.search_scope import resolve_default_active_search_scope
+
+                _videos, resolved = resolve_default_active_search_scope()
+                libraries = list(resolved or [])
+            except Exception as exc:
+                from src.app.logging_utils import note_swallowed
+
+                note_swallowed(exc, "ui/controllers/search_controller.py:condition_scope")
+        profile = ""
+        mode = ""
+        enhance = False
+        try:
+            from src.storage.config_store import (
+                get_active_model_profile,
+                get_search_mode,
+                get_text_search_enhance_enabled,
+            )
+
+            profile = str(get_active_model_profile().get("id") or "")
+            mode = get_search_mode()
+            enhance = bool(get_text_search_enhance_enabled())
+        except Exception as exc:
+            from src.app.logging_utils import note_swallowed
+
+            note_swallowed(exc, "ui/controllers/search_controller.py:condition_key")
+        return make_cache_key(
+            libraries=libraries,
+            anchor_query=anchor_query,
+            model_profile=profile,
+            mode=mode,
+            search_kind="visual",
+            text_enhance=enhance,
+        )
+
+    def _open_condition_session(self, hits, vectors) -> None:
+        from ui.controllers.condition_layers import ConditionSession
+
+        self.condition_layers = None
+        query = self._condition_anchor_query()
+        if not query or not hits:
+            self._sync_condition_bar()
+            return
+        session = ConditionSession.open(
+            cache_key=self._condition_cache_key(query, libraries=list(self._scope_library_paths or [])),
+            hits=list(hits),
+            vectors=vectors,
+            anchor_text=query,
+        )
+        self.condition_layers = session
+        if session is None:
+            self._sync_condition_bar()
+            return
+        panel = getattr(getattr(self.parent_window, "search_page", None), "search_panel", None)
+        if panel is not None and hasattr(panel, "set_text_query"):
+            panel.set_text_query("")
+
+    def _present_conditions(self, *, pin_top: bool) -> None:
+        from ui.controllers.condition_layers import select_indices
+
+        session = self.condition_layers
+        if session is None or not session.layers:
+            self._sync_condition_bar()
+            return
+        indexes, diagnosis = select_indices(session)
+        session.diagnosis = diagnosis
+        shown = [session.hits[pos] for pos in indexes]
+        shown_vectors = [session.raw[pos] for pos in indexes] if len(session.raw) == len(session.hits) else None
+        self._source_hits = list(session.hits)
+        self._result_batches = [shown]
+        self._result_batch_vectors = [shown_vectors]
+        self._expanded_group_ids = set()
+        self._grid_group_focus = None
+        self._group_return = None
+        self._all_results = list(shown)
+        if not shown:
+            self._show_condition_empty()
+            return
+        self._restore_search_examples()
+        self._ensure_result_scroll_hooks()
+        self._ensure_group_hooks()
+        self.rebuild_grouped_results(pin_top=pin_top)
+
+    def _show_condition_empty(self) -> None:
+        view = self._result_view()
+        message = self._condition_diagnosis_text()
+        view.clear()
+        if hasattr(view, "set_empty_message"):
+            view.set_empty_message(message)
+        if hasattr(view, "set_empty_examples"):
+            view.set_empty_examples([])
+        self._set_group_return(None)
+        self._write_condition_status(0)
+        self._sync_condition_bar()
+
+    def _condition_diagnosis_text(self) -> str:
+        texts = getattr(self.parent_window, "texts", {}) or {}
+        session = self.condition_layers
+        diagnosis = getattr(session, "diagnosis", None) if session is not None else None
+        if session is None or diagnosis is None or diagnosis.left is None or diagnosis.right is None:
+            return str(texts.get("condition_empty_together") or "这几条条件一起没有重合。")
+        left = session.layers[int(diagnosis.left)].text
+        right = session.layers[int(diagnosis.right)].text
+        template = str(texts.get("condition_empty_pair") or "「{a}」和「{b}」没有重合。")
+        return template.format(a=left, b=right)
+
+    def _write_condition_status(self, count: int) -> None:
+        texts = getattr(self.parent_window, "texts", {}) or {}
+        page = self.parent_window.search_page
+        session = self.condition_layers
+        if int(count) <= 0 and session is not None and session.diagnosis is not None:
+            page.lbl_status.setText(self._condition_diagnosis_text())
+            return
+        template = str(texts.get("condition_narrow_status") or "在当前结果里继续收窄 · {count}")
+        page.lbl_status.setText(template.format(count=int(count)))
+
+    def _sync_condition_bar(self) -> None:
+        from ui.controllers.condition_layers import resolve_tau
+
+        page = getattr(self.parent_window, "search_page", None)
+        bar = getattr(page, "condition_bar", None)
+        if bar is None or not hasattr(bar, "set_state"):
+            return
+        session = self.condition_layers
+        if session is None or not session.layers:
+            bar.set_state(layers=[], global_tau="default", diagnosis=None)
+            return
+        layers = [
+            {
+                "text": layer.text,
+                "override": layer.tau or "",
+                "resolved": resolve_tau(layer.tau, session.global_tau),
+                "anchor": bool(getattr(layer, "anchor", False)),
+            }
+            for layer in session.layers
+        ]
+        diagnosis = None
+        if session.diagnosis is not None:
+            diagnosis = {"left": session.diagnosis.left, "right": session.diagnosis.right}
+        bar.set_state(layers=layers, global_tau=session.global_tau, diagnosis=diagnosis)
+
+    def _restore_search_examples(self) -> None:
+        view = self._result_view()
+        texts = getattr(self.parent_window, "texts", {}) or {}
+        if not hasattr(view, "set_empty_examples"):
+            return
+        examples = []
+        for key in ("search_example_1", "search_example_2", "search_example_3"):
+            label = str(texts.get(key) or "").strip()
+            if label:
+                examples.append(label)
+        view.set_empty_examples(examples)

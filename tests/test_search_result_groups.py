@@ -27,6 +27,19 @@ def _unit(cosine: float) -> np.ndarray:
 
 
 class SearchResultGroupTests(unittest.TestCase):
+    def test_input_order_keeps_the_narrowed_ranking(self):
+        hits = [_hit("a.mp4", 1.0, 0.2), _hit("b.mp4", 5.0, 0.9)]
+        by_score = group_search_hits(hits, enabled=True, order="score")
+        by_input = group_search_hits(hits, enabled=True, order="input")
+        self.assertEqual(float(by_score[0].representative.score), 0.9)
+        self.assertEqual(float(by_input[0].representative.score), 0.2)
+        near = group_search_hits(
+            [_hit("a.mp4", 10.0, 0.4), _hit("a.mp4", 12.0, 0.9)],
+            enabled=True,
+            order="input",
+        )
+        self.assertEqual(float(near[0].representative.start_sec), 10.0)
+
     def test_disabled_keeps_every_hit(self):
         hits = [_hit("a.mp4", 1.0, 0.9), _hit("a.mp4", 2.0, 0.8)]
         groups = group_search_hits(hits, enabled=False)
