@@ -303,6 +303,8 @@ class ConditionBar(QWidget):
         targets = []
         if isinstance(left, int) and isinstance(right, int):
             targets = [left, right]
+        elif isinstance(left, int):
+            targets = [left]
         elif self._layers:
             targets = [len(self._layers) - 1]
         template = str(self._texts.get("condition_relax") or "")

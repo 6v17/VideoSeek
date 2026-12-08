@@ -1672,9 +1672,12 @@ class SearchController(QObject):
         texts = getattr(self.parent_window, "texts", {}) or {}
         session = self.condition_layers
         diagnosis = getattr(session, "diagnosis", None) if session is not None else None
-        if session is None or diagnosis is None or diagnosis.left is None or diagnosis.right is None:
+        if session is None or diagnosis is None or diagnosis.left is None:
             return str(texts.get("condition_empty_together") or "这几条条件一起没有重合。")
         left = session.layers[int(diagnosis.left)].text
+        if diagnosis.right is None:
+            template = str(texts.get("condition_empty_strict") or "「{name}」这条太严了。")
+            return template.format(name=left)
         right = session.layers[int(diagnosis.right)].text
         template = str(texts.get("condition_empty_pair") or "「{a}」和「{b}」没有重合。")
         return template.format(a=left, b=right)

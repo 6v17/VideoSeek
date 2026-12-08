@@ -2,8 +2,8 @@
 
 The first search is an ordinary library search. Later conditions score that
 fetched window and intersect. Quantiles are taken on the whole window, so
-condition order does not change who stays. The first search's scores sort
-the list. Later scores only decide the cut.
+who stays does not depend on condition order. The list is ordered by the
+latest narrowing condition, strongest first.
 """
 
 from __future__ import annotations
@@ -26,7 +26,11 @@ TAU_QUANTILE = {
 
 @dataclass(frozen=True)
 class EmptyDiagnosis:
-    """Which two conditions have nothing in common. Both None means only the full set is empty."""
+    """Why the window is empty.
+
+    ``left`` and ``right`` name a pair with nothing in common. ``left`` alone
+    means that one condition kept nobody. Both None means only the whole set is empty.
+    """
 
     left: int | None
     right: int | None
@@ -230,8 +234,10 @@ def select_indices(session: ConditionSession) -> tuple[list[int], EmptyDiagnosis
     picked = np.flatnonzero(keep)
     order = np.argsort(-sort_scores[picked], kind="mergesort")
     indexes = [int(picked[pos]) for pos in order]
-    if indexes or len(masks) < 2:
+    if indexes:
         return indexes, None
+    if len(masks) < 2:
+        return [], EmptyDiagnosis(cut_indexes[0], None)
     for left in range(len(masks)):
         for right in range(left + 1, len(masks)):
             if not np.any(masks[left] & masks[right]):

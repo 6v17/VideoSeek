@@ -192,6 +192,24 @@ class ConditionLayerTests(unittest.TestCase):
         self.assertIsNone(diagnosis)
         self.assertEqual(indexes, [9, 8, 7])
 
+    def test_one_narrow_that_keeps_nobody_names_that_condition(self):
+        hits = _hits(4)
+        session = ConditionSession(
+            cache_key=("a",),
+            hits=hits,
+            raw=[],
+            matrix=np.eye(4),
+            sort_scores=np.arange(4, dtype=float),
+            layers=[
+                ConditionLayer("人物", np.arange(4, dtype=float), anchor=True),
+                ConditionLayer("夜景", np.full(4, np.nan)),
+            ],
+        )
+        indexes, diagnosis = select_indices(session)
+        self.assertEqual(indexes, [])
+        self.assertIsNotNone(diagnosis)
+        self.assertEqual((diagnosis.left, diagnosis.right), (1, None))
+
     def test_extend_scores_new_rows_with_the_stored_query(self):
         hits = _hits(2)
         vectors = [[1.0, 0.0], [0.0, 1.0]]
