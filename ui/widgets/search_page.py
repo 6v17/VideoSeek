@@ -573,26 +573,59 @@ class SearchPage(QWidget):
             int(sizes["preview_column_min_width"]),
         )
 
-    def _results_actions_width(self, *, compact: bool) -> int:
+    def _action_label(self, button) -> str:
+        text = str(button.text() or "").strip()
+        if text:
+            button.setProperty("actionLabel", text)
+            return text
+        stored = button.property("actionLabel")
+        return str(stored or button.toolTip() or "")
+
+    def _labeled_action_width(self, button) -> int:
+        if str(button.text() or "").strip():
+            return max(int(button.sizeHint().width()), int(button.width()) if button.isVisible() else 0)
+        label = self._action_label(button)
+        return int(button.fontMetrics().horizontalAdvance(label)) + 48
+
+    def _results_actions_width(self, mode: str) -> int:
         if self._gallery_results_active:
             return 0
         spacing = 6
         segment = int(self.results_view_segment.sizeHint().width())
-        if compact:
+        if mode == "overflow":
             more = max(28, int(self.btn_results_overflow.sizeHint().width()))
             return segment + spacing + more
-        shot = int(self.btn_shot_list.sizeHint().width())
-        export = int(self.btn_export_tasks.sizeHint().width())
+        if mode == "icons":
+            return segment + spacing + 28 + spacing + 28
+        shot = self._labeled_action_width(self.btn_shot_list)
+        export = self._labeled_action_width(self.btn_export_tasks)
         return segment + spacing + shot + spacing + export
 
-    def _set_results_actions_compact(self, compact: bool) -> None:
+    def _set_results_actions_mode(self, mode: str) -> None:
+        """labels, icons, or overflow. Icons keep 素材篮 / 导出任务 as glyphs."""
+        from ui.widgets.button_roles import set_button_role
+        from ui.widgets.styles import repolish_widget
+
         gallery = bool(self._gallery_results_active)
-        self._results_actions_compact = bool(compact) and not gallery
+        self._results_actions_compact = mode == "overflow" and not gallery
         self.results_view_segment.setVisible(not gallery)
-        show_labels = not gallery and not self._results_actions_compact
-        self.btn_shot_list.setVisible(show_labels)
-        self.btn_export_tasks.setVisible(show_labels)
         self.btn_results_overflow.setVisible(self._results_actions_compact)
+        icon_only = mode == "icons" and not gallery
+        show = mode == "labels" and not gallery
+        for button in (self.btn_shot_list, self.btn_export_tasks):
+            label = self._action_label(button)
+            button.setToolTip(label)
+            button.setVisible(show or icon_only)
+            if icon_only:
+                button.setText("")
+                set_button_role(button, "GhostButton", chrome="viewIcon")
+                button.setFixedSize(28, 28)
+            elif show:
+                button.setText(label)
+                set_button_role(button, "GhostButton", chrome="")
+                button.setMinimumSize(0, 0)
+                button.setMaximumSize(16777215, 16777215)
+            repolish_widget(button)
 
     def _fill_results_overflow_menu(self) -> None:
         menu = self._results_overflow_menu
@@ -645,24 +678,25 @@ class SearchPage(QWidget):
         value_w = max(int(self.results_size_value.sizeHint().width()), 36)
         cluster_fixed = label_w + 12 + value_w
         status_w = int(self.lbl_status.sizeHint().width())
-        actions_full = self._results_actions_width(compact=False)
-        actions_compact = self._results_actions_width(compact=True)
         base = back_w + stop_w + gaps + cluster_fixed + status_w
-        need_buttons = base + actions_full + slider_min
-        if self._gallery_results_active or width >= need_buttons:
-            compact = False
-            actions_w = 0 if self._gallery_results_active else actions_full
-            room = width - (base - status_w + actions_w)
-            slider = slider_max if room >= slider_max else max(slider_min, room)
-            slider = min(slider_max, max(slider_min, slider))
-        else:
-            compact = True
-            actions_w = actions_compact
-            slider = slider_min
+        # Words stay only while the slider can keep its full width. A narrower card
+        # drops 素材篮 / 导出任务 to icons before it cuts the status sentence.
+        chosen = "overflow"
+        actions_w = self._results_actions_width("overflow")
+        slider = slider_min
+        for mode in ("labels", "icons", "overflow"):
+            candidate = self._results_actions_width(mode)
+            room = width - base - candidate
+            need = slider_max + 24 if mode == "labels" else slider_min
+            if room >= need:
+                chosen = mode
+                actions_w = candidate
+                slider = min(slider_max, room)
+                break
         self.results_size_slider.setFixedWidth(slider)
-        self._set_results_actions_compact(compact)
+        self._set_results_actions_mode(chosen)
         status_room = width - (back_w + stop_w + gaps + cluster_fixed + slider + actions_w)
-        self.lbl_status.setMinimumWidth(max(0, min(status_w, status_room)))
+        self.lbl_status.setMinimumWidth(status_w if status_room >= status_w else max(0, status_room))
 
     def _fit_compare_columns(self) -> None:
         """Let results and preview share whatever width the splitter actually has."""

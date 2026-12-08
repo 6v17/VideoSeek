@@ -625,6 +625,11 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(page.lbl_status.text(), full)
         self.assertGreaterEqual(page.lbl_status.width(), page.lbl_status.sizeHint().width())
+        self.assertTrue(page.btn_shot_list.isVisible())
+        self.assertEqual(page.btn_shot_list.text(), "")
+        self.assertEqual(page.btn_shot_list.toolTip(), "素材篮")
+        self.assertEqual(page.btn_export_tasks.toolTip(), "导出任务")
+        self.assertFalse(page.btn_results_overflow.isVisible())
         page.hide()
 
     def test_compare_columns_share_a_narrow_splitter(self):
