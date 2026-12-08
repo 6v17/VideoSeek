@@ -18,6 +18,17 @@ if not os.environ.get("VIDEOSEEK_CONFIG_PATH", "").strip():
     _pytest_config_dir = Path(tempfile.mkdtemp(prefix="videoseek-pytest-config-"))
     os.environ["VIDEOSEEK_CONFIG_PATH"] = str(_pytest_config_dir / "config.json")
 
+
+class _QuietTemporaryDirectory(tempfile.TemporaryDirectory):
+    """A slow SQLite or thread must not fail the test by losing the rmdir race."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ignore_cleanup_errors", True)
+        super().__init__(*args, **kwargs)
+
+
+tempfile.TemporaryDirectory = _QuietTemporaryDirectory
+
 # Real packages must not remain replaced by lightweight import stubs.
 _PROTECTED_MODULES = frozenset({"numpy", "cv2", "onnxruntime", "faiss", "PySide6"})
 _UI_STUB_MODULES = frozenset({"ui.dialogs", "ui.workers", "ui.views.table_views"})
