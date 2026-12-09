@@ -1509,8 +1509,6 @@ class SearchController(QObject):
             return False
         if not self.condition_settings_stale():
             return True
-        session.drop_narrowing_layers()
-        self._sync_condition_bar()
         parent = self.parent_window
         runner = getattr(parent, "_run_text_search", None)
         if callable(runner):

@@ -670,18 +670,33 @@ class SearchControllerTests(unittest.TestCase):
         layer = MagicMock()
         layer.anchor = True
         layer.text = "室内"
+        cut = MagicMock(anchor=False, text="人物")
         session = MagicMock()
-        session.layers = [layer, MagicMock(anchor=False, text="夜景")]
+        session.layers = [layer, cut]
         session.anchor_text = "室内"
         session.cache_key = ("old",)
-        session.drop_narrowing_layers = MagicMock()
         controller.condition_layers = session
         controller._condition_cache_key = MagicMock(return_value=("new",))
-        controller._sync_condition_bar = MagicMock()
 
         self.assertTrue(controller.replay_anchor())
-        session.drop_narrowing_layers.assert_called_once()
+        self.assertEqual(session.layers, [layer, cut])
         parent._run_text_search.assert_called_once_with("室内", sync_ui=True)
+
+    def test_replay_anchor_keeps_cuts_when_search_does_not_start(self):
+        parent = _make_parent_window()
+        parent._run_text_search = MagicMock(return_value=False)
+        controller = SearchController(parent)
+        layer = MagicMock(anchor=True, text="室内")
+        cut = MagicMock(anchor=False, text="人物")
+        session = MagicMock()
+        session.layers = [layer, cut]
+        session.anchor_text = "室内"
+        session.cache_key = ("old",)
+        controller.condition_layers = session
+        controller._condition_cache_key = MagicMock(return_value=("new",))
+
+        self.assertFalse(controller.replay_anchor())
+        self.assertEqual(session.layers, [layer, cut])
 
     def test_replay_anchor_stays_put_when_settings_match(self):
         parent = _make_parent_window()
@@ -691,12 +706,10 @@ class SearchControllerTests(unittest.TestCase):
         session.layers = [MagicMock(anchor=True, text="室内")]
         session.anchor_text = "室内"
         session.cache_key = ("same",)
-        session.drop_narrowing_layers = MagicMock()
         controller.condition_layers = session
         controller._condition_cache_key = MagicMock(return_value=("same",))
 
         self.assertTrue(controller.replay_anchor())
-        session.drop_narrowing_layers.assert_not_called()
         parent._run_text_search.assert_not_called()
 
     def test_replay_anchor_false_without_a_chip(self):

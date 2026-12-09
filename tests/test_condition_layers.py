@@ -246,26 +246,6 @@ class ConditionLayerTests(unittest.TestCase):
         self.assertNotEqual(left, other_mode)
         self.assertEqual(left[0], ("a", "b"))
 
-    def test_drop_narrowing_layers_keeps_the_anchor(self):
-        hits = _hits(4)
-        scores = np.arange(4, dtype=float)
-        session = ConditionSession(
-            cache_key=("a",),
-            hits=hits,
-            raw=[],
-            matrix=np.eye(4),
-            sort_scores=scores.copy(),
-            layers=[
-                ConditionLayer("人物", scores.copy(), anchor=True),
-                ConditionLayer("室内", scores.copy()),
-                ConditionLayer("夜景", scores[::-1].copy()),
-            ],
-        )
-        session.drop_narrowing_layers()
-        self.assertEqual([layer.text for layer in session.layers], ["人物"])
-        self.assertTrue(session.layers[0].anchor)
-        self.assertIsNone(session.diagnosis)
-
 
 class ConditionBarTests(unittest.TestCase):
     @classmethod
