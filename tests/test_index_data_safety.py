@@ -400,5 +400,80 @@ class UpsertPathPreserveTests(unittest.TestCase):
             self.assertIn("refusing path overwrite", str(result.get("error") or ""))
 
 
+class UppercaseVideoPathNeighborTests(unittest.TestCase):
+    def test_neighbor_fetch_matches_phone_style_filename_case(self):
+        """Stored ``VID_001.mp4`` must still score when the hit path differs only by case."""
+        try:
+            import lancedb  # noqa: F401
+        except ImportError:
+            self.skipTest("lancedb not installed")
+
+        from src.domain.search_hit import SearchHit
+        from src.services.search_result_groups import fetch_hit_frame_vectors
+        from src.storage.lance_search_index import LanceTableSearchIndex
+        from src.storage.lance_store import (
+            FRAMES_TABLE_NAME,
+            _connect_lance,
+            _list_table_names,
+            upsert_profile_video_vectors_from_arrays,
+        )
+
+        vectors = np.eye(3, dtype=np.float32)
+        timestamps = np.asarray([0.0, 1.0, 2.0], dtype=np.float32)
+        with tempfile.TemporaryDirectory() as tmp:
+            profile_dir = os.path.join(tmp, "profile")
+            os.makedirs(profile_dir, exist_ok=True)
+            stored_path = os.path.join(tmp, "VID_001.mp4")
+            query_path = os.path.join(tmp, "vid_001.mp4")
+            self.assertNotEqual(stored_path, query_path)
+            # Keep the original filename casing in Lance, the way older indexes did,
+            # so the neighbor read has to match case-insensitively.
+            with patch(
+                "src.storage.config_store.get_local_model_asset_dirs",
+                return_value={"base_dir": profile_dir, "vector_dir": os.path.join(profile_dir, "vector")},
+            ), patch(
+                "src.storage.lance_store.canonicalize_video_path",
+                side_effect=lambda path: os.path.normpath(str(path or "").strip()),
+            ), patch(
+                "src.storage.lance_store.normalize_lance_video_path_case",
+                return_value={"ok": True, "updates": 0, "skipped": "test"},
+            ):
+                result = upsert_profile_video_vectors_from_arrays(
+                    "vid_phone",
+                    vectors,
+                    timestamps,
+                    config={},
+                    library_path=tmp,
+                    video_path=stored_path,
+                    chunks=[],
+                )
+            self.assertFalse(result.get("error"), result)
+            db = _connect_lance(profile_dir)
+            self.assertIn(FRAMES_TABLE_NAME, _list_table_names(db))
+            index = LanceTableSearchIndex(db.open_table(FRAMES_TABLE_NAME), config={"lance_ann_enabled": False})
+            neighbors = index.fetch_neighbor_rows(
+                video_path=query_path,
+                center_sec=1.0,
+                window_sec=0.5,
+                video_id="vid_phone",
+            )
+            self.assertTrue(neighbors)
+            grouped = index.fetch_neighbor_rows_grouped(
+                [(query_path, 1.0, "vid_phone")],
+                window_sec=0.5,
+            )
+            self.assertTrue(grouped[0])
+            with patch(
+                "src.services.search_assets.load_search_assets",
+                return_value=(index, timestamps, [stored_path] * 3),
+            ):
+                found = fetch_hit_frame_vectors(
+                    [SearchHit(1.0, 1.0, 0.9, query_path, video_id="vid_phone")],
+                    {},
+                )
+            self.assertEqual(len(found), 1)
+            self.assertIsNotNone(found[0])
+
+
 if __name__ == "__main__":
     unittest.main()

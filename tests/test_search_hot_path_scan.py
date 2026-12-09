@@ -129,7 +129,8 @@ class SearchHotPathScanTests(unittest.TestCase):
         self.assertEqual(len(table.where_sql), 1)
         self.assertNotIn("v0", table.where_sql[0])
         self.assertIn("video_id = 'v3'", table.where_sql[0])
-        self.assertIn("video_path = 'D:/a.mp4'", table.where_sql[0])
+        self.assertIn("lower(video_path) =", table.where_sql[0])
+        self.assertIn("a.mp4", table.where_sql[0].lower())
 
     def test_chunk_time_ranges_reuse_the_library_token(self):
         invalidate_lance_runtime_caches("D:/profile")

@@ -16,6 +16,7 @@ from src.app.logging_utils import get_logger
 from src.storage.asset_store import load_metadata
 from src.storage.video_identity import (
     canonicalize_library_path,
+    canonicalize_video_path,
     rewrite_path_under_library_root,
 )
 
@@ -65,7 +66,9 @@ LANCE_ANN_ENABLED = None
 _INDEX_BATCH_DEPTH: dict[str, int] = {}
 _INDEX_BATCH_PROGRESS: dict[str, ProgressCallback | None] = {}
 _UPSERT_JOURNAL_NAME = "upsert_journal.json"
+_VIDEO_PATH_CASE_MARKER = "video_path_case_v1"
 _RECOVERED_UPSERT_PROFILES: set[str] = set()
+_VIDEO_PATH_CASE_PROFILES: set[str] = set()
 # Compact meta flushes during scan; larger interval cuts I/O at 10k+ libraries.
 META_PERSIST_INTERVAL = 100
 
@@ -663,6 +666,15 @@ def _connect_lance(profile_base_dir: str):
                 exc,
                 exc_info=True,
             )
+        try:
+            normalize_lance_video_path_case(profile_base_dir)
+        except Exception as exc:
+            logger.error(
+                "Lance video_path case normalize failed for %s: %s",
+                profile_base_dir,
+                exc,
+                exc_info=True,
+            )
     return lancedb.connect(lance_dir)
 
 
@@ -880,7 +892,7 @@ def build_video_lookup(meta: dict) -> dict[str, dict[str, str]]:
             video_id = str(info.get("vid", "") or "").strip()
             if not video_id:
                 continue
-            abs_path = os.path.normpath(os.path.join(root_path, rel_path))
+            abs_path = canonicalize_video_path(os.path.join(root_path, rel_path))
             lookup[video_id] = {
                 "library_path": library_path,
                 "video_path": abs_path,
@@ -1323,7 +1335,7 @@ def upsert_profile_video_vectors(
     if library_path and video_path:
         video_lookup[video_id] = {
             "library_path": canonicalize_library_path(library_path),
-            "video_path": os.path.normpath(video_path),
+            "video_path": canonicalize_video_path(video_path),
         }
 
     db = _connect_lance(profile_base_dir)
@@ -1524,7 +1536,7 @@ def upsert_profile_dialogue_segments(
 
     spec_json = serialize_embedding_spec(spec)
     lib_path = canonicalize_library_path(library_path) if library_path else ""
-    media_path = os.path.normpath(str(video_path or ""))
+    media_path = canonicalize_video_path(video_path)
     rows: list[dict] = []
     for item in segments or []:
         if not isinstance(item, dict):
@@ -1624,6 +1636,88 @@ def _lance_one_video_path(db, existing: set[str], video_id: str) -> str:
     return str(arrow["video_path"][0].as_py() or "").strip()
 
 
+def normalize_lance_video_path_case(profile_base_dir: str) -> dict:
+    """Rewrite stored ``video_path`` values to the same case fold as library roots.
+
+    Older rows kept the original filename casing (``VID_001.mp4``). Neighbor
+    fetches then missed those rows after hits were enriched to the on-disk name.
+    Safe to call repeatedly; a marker skips work after the first pass.
+    """
+    profile_base_dir = os.path.normpath(str(profile_base_dir or ""))
+    if not profile_base_dir:
+        return {"ok": True, "updates": 0, "skipped": "empty"}
+    if profile_base_dir in _VIDEO_PATH_CASE_PROFILES:
+        return {"ok": True, "updates": 0, "skipped": "session"}
+    lance_dir = get_lance_dir(profile_base_dir)
+    marker = os.path.join(lance_dir, _VIDEO_PATH_CASE_MARKER)
+    if os.path.isfile(marker):
+        _VIDEO_PATH_CASE_PROFILES.add(profile_base_dir)
+        return {"ok": True, "updates": 0, "skipped": "marker"}
+    if not os.path.isdir(lance_dir):
+        _VIDEO_PATH_CASE_PROFILES.add(profile_base_dir)
+        return {"ok": True, "updates": 0, "skipped": "no_lance"}
+
+    updates = 0
+    with _profile_mutation_lock(profile_base_dir):
+        if os.path.isfile(marker):
+            _VIDEO_PATH_CASE_PROFILES.add(profile_base_dir)
+            return {"ok": True, "updates": 0, "skipped": "marker"}
+        db = _connect_lance(profile_base_dir)
+        existing = set(_list_table_names(db))
+        table_names = (FRAMES_TABLE_NAME, CHUNKS_TABLE_NAME, DIALOGUE_SEGMENTS_TABLE_NAME)
+        by_video: dict[str, str] = {}
+        if FRAMES_TABLE_NAME in existing:
+            try:
+                table = db.open_table(FRAMES_TABLE_NAME)
+                arrow = table.search().select(["video_id", "video_path"]).to_arrow()
+                if arrow.num_rows > 0 and "video_id" in arrow.column_names:
+                    for index in range(arrow.num_rows):
+                        video_id = str(arrow["video_id"][index].as_py() or "").strip()
+                        if not video_id or video_id in by_video:
+                            continue
+                        raw = ""
+                        if "video_path" in arrow.column_names:
+                            raw = str(arrow["video_path"][index].as_py() or "").strip()
+                        by_video[video_id] = raw
+            except Exception as exc:
+                logger.warning(
+                    "Failed scanning Lance frames for video_path case normalize under %s: %s",
+                    profile_base_dir,
+                    exc,
+                )
+        for video_id, raw_path in by_video.items():
+            folded = canonicalize_video_path(raw_path)
+            if not folded or folded == raw_path:
+                continue
+            where = f"video_id = {_sql_string_literal(video_id)}"
+            for table_name in table_names:
+                if table_name not in existing:
+                    continue
+                try:
+                    table = db.open_table(table_name)
+                    if not hasattr(table, "update"):
+                        raise RuntimeError("lancedb Table.update unavailable")
+                    table.update(where=where, values={"video_path": folded})
+                    updates += 1
+                except Exception as exc:
+                    logger.warning(
+                        "Lance video_path case normalize failed for %s in %s/%s: %s",
+                        video_id,
+                        profile_base_dir,
+                        table_name,
+                        exc,
+                    )
+        try:
+            with open(marker, "w", encoding="utf-8") as handle:
+                handle.write("1\n")
+        except OSError as exc:
+            logger.warning("Could not write video_path case marker under %s: %s", lance_dir, exc)
+    _VIDEO_PATH_CASE_PROFILES.add(profile_base_dir)
+    if updates:
+        _invalidate_lance_search_caches(profile_base_dir)
+    return {"ok": True, "updates": updates}
+
+
 def remap_lance_library_roots(
     profile_base_dir: str,
     remaps: dict[str, str],
@@ -1719,7 +1813,7 @@ def remap_lance_library_roots(
                     where = f"video_id = {_sql_string_literal(video_id)}"
                     values = {"library_path": new_stored}
                     if new_video_path:
-                        values["video_path"] = os.path.normpath(new_video_path)
+                        values["video_path"] = canonicalize_video_path(new_video_path)
                     touched_this_video = False
                     for table_name in table_names:
                         if table_name not in existing:
@@ -1814,7 +1908,7 @@ def upsert_profile_video_vectors_from_arrays(
 
     location = {
         "library_path": canonicalize_library_path(library_path) if library_path else "",
-        "video_path": os.path.normpath(video_path) if video_path else "",
+        "video_path": canonicalize_video_path(video_path),
     }
     # Chunk rebuild callers often omit paths; never wipe stored location to "".
     if not location["library_path"] or not location["video_path"]:

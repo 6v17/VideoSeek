@@ -104,6 +104,18 @@ def _sql_literal(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _video_path_predicate(path: str) -> str:
+    """Match a stored video_path without caring about letter case.
+
+    Frames used to keep the original filename casing. Hits then come back with the
+    real on-disk name (``VID_001.mp4``), so an exact equality misses the row.
+    """
+    text = str(path or "").strip()
+    if not text:
+        return "1 = 0"
+    return f"lower(video_path) = {_sql_literal(os.path.normpath(text).lower())}"
+
+
 def _normalize_video_ids(video_ids: Sequence[str] | None) -> list[str]:
     if video_ids is None:
         return []
@@ -529,7 +541,7 @@ class LanceTableSearchIndex:
         lo = center - window
         hi = center + window
         predicates = [
-            f"video_path = {_sql_literal(normalized_path)}",
+            _video_path_predicate(normalized_path),
             f"timestamp >= {lo}",
             f"timestamp <= {hi}",
         ]
@@ -572,7 +584,7 @@ class LanceTableSearchIndex:
             grouped.setdefault(key, []).append((index, float(seed[1])))
         for (path, video_id), items in grouped.items():
             scope = self._neighbor_scope_predicates(video_id)
-            path_sql = f"video_path = {_sql_literal(path)}"
+            path_sql = _video_path_predicate(path)
             for batch in _neighbor_clause_batches(items, window):
                 clauses = [
                     f"(timestamp >= {lo} AND timestamp <= {hi})"
@@ -768,8 +780,10 @@ def get_lance_video_location(
         if "library_path" in arrow.column_names:
             library_path = canonicalize_library_path(str(arrow["library_path"][0].as_py() or ""))
         if "video_path" in arrow.column_names:
+            from src.storage.video_identity import canonicalize_video_path
+
             raw = str(arrow["video_path"][0].as_py() or "").strip()
-            video_path = os.path.normpath(raw) if raw else ""
+            video_path = canonicalize_video_path(raw) if raw else ""
         return library_path, video_path
     except Exception as exc:
         from src.app.logging_utils import note_swallowed
@@ -1119,8 +1133,10 @@ def lance_cache_key_for_profile(profile_base_dir: str, *, library_path: str = ""
 
 
 def _accumulate_video_ends(lookup: dict[str, float], pairs) -> None:
+    from src.storage.video_identity import canonicalize_video_path
+
     for raw_path, raw_value in pairs:
-        path = str(raw_path or "").strip()
+        path = canonicalize_video_path(raw_path)
         if not path:
             continue
         try:

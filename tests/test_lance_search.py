@@ -107,7 +107,12 @@ class LanceSearchTests(unittest.TestCase):
                 top_k=3,
             )
             self.assertTrue(hits)
-            self.assertEqual(hits[0].video_path, os.path.join(tmp, "clip.mp4"))
+            from src.storage.video_identity import canonicalize_video_path
+
+            self.assertEqual(
+                canonicalize_video_path(hits[0].video_path),
+                canonicalize_video_path(os.path.join(tmp, "clip.mp4")),
+            )
 
     def test_upsert_profile_video_vectors_updates_lance(self):
         if importlib.util.find_spec("lancedb") is None:
@@ -273,7 +278,9 @@ class LanceSearchTests(unittest.TestCase):
 
             ends = get_lance_video_end_lookup(profile_dir)
             again = get_lance_video_end_lookup(profile_dir)
-            self.assertEqual(ends.get(video_path), 12.5)
+            from src.storage.video_identity import canonicalize_video_path
+
+            self.assertEqual(ends.get(canonicalize_video_path(video_path)), 12.5)
             self.assertIs(ends, again)
 
 

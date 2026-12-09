@@ -16,6 +16,14 @@ def canonicalize_library_path(path):
     return os.path.normcase(os.path.normpath(os.path.abspath(os.path.expanduser(text))))
 
 
+def canonicalize_video_path(path: str) -> str:
+    """Absolute, case-folded media path. Empty stays empty (unlike library roots)."""
+    text = str(path or "").strip()
+    if not text:
+        return ""
+    return canonicalize_library_path(text)
+
+
 def rewrite_path_under_library_root(path: str, old_root: str, new_root: str) -> str | None:
     """If ``path`` is under ``old_root``, return the same relative path under ``new_root``.
 
