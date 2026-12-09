@@ -89,7 +89,28 @@ _LATIN_STOP = frozenset(
     }
 )
 
-_CJK_STOP = frozenset("的了吗呢啊吧嘛在是和与或及就都很也又被把给让向对从到着过上下中里外前后")
+# Function words only; keep directional/scene nouns like 外/前/后/上/下/中/里 intact.
+_CJK_SPLIT_STOP = frozenset("的了吗呢啊吧嘛在是和与或及就都很也又被把给让向对从到着过")
+_CJK_QUANTIFIER_PREFIXES = frozenset(
+    {
+        "一个",
+        "一位",
+        "一名",
+        "一只",
+        "一辆",
+        "一群",
+        "一条",
+        "一张",
+        "一把",
+        "几个",
+        "几位",
+        "几只",
+        "几辆",
+        "两个",
+        "两位",
+        "两只",
+    }
+)
 
 # Small visual-concept table (CN/EN). Keep tight to limit sense drift.
 VISUAL_SYNONYM_MAP: dict[str, tuple[str, ...]] = {
@@ -178,7 +199,14 @@ VISUAL_SYNONYM_MAP: dict[str, tuple[str, ...]] = {
 
 _SPLIT_RE = re.compile(r"[\s,，。.!！？?；;：:、/\\|+\-_=()（）\[\]【】{}<>《》\"'‘’“”…]+")
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
+_CJK_STOP_RE = re.compile("[" + "".join(sorted(_CJK_SPLIT_STOP)) + "]+")
 _LATIN_RE = re.compile(r"[A-Za-z0-9]+")
+_CJK_KNOWN_TERMS = tuple(
+    sorted(
+        (term for term in VISUAL_SYNONYM_MAP if _CJK_RE.fullmatch(term) and len(term) >= 2),
+        key=lambda term: (-len(term), term),
+    )
+)
 
 
 def normalize_text_search_query(text: str) -> str:
@@ -186,7 +214,7 @@ def normalize_text_search_query(text: str) -> str:
 
 
 def extract_text_search_phrases(query: str) -> list[str]:
-    """Rule phrases: Latin tokens + CJK segments/n-grams. No jieba."""
+    """Rule phrases: Latin tokens + stop-split CJK segments/known words. No jieba."""
     body = normalize_text_search_query(query)
     if not body:
         return []
@@ -208,6 +236,36 @@ def extract_text_search_phrases(query: str) -> list[str]:
         seen.add(key)
         out.append(token)
 
+    def _extract_cjk_segment(seg: str) -> None:
+        _add(seg)
+        matched_known = False
+        for term in _CJK_KNOWN_TERMS:
+            if term == seg or term not in seg:
+                continue
+            matched_known = True
+            _add(term)
+            for rem in seg.split(term):
+                if 2 <= len(rem) <= MAX_CJK_NGRAM and rem not in _CJK_QUANTIFIER_PREFIXES:
+                    _add(rem)
+        length = len(seg)
+        if length == 4:
+            left, right = seg[:2], seg[2:]
+            if left not in _CJK_QUANTIFIER_PREFIXES:
+                _add(left)
+            if right not in _CJK_QUANTIFIER_PREFIXES:
+                _add(right)
+        elif length >= 5:
+            if seg[:2] in _CJK_QUANTIFIER_PREFIXES:
+                tail = seg[2:]
+                if len(tail) == 4:
+                    _add(tail[:2])
+                    _add(tail[2:])
+                elif len(tail) >= 2:
+                    _add(tail[-2:])
+            elif not matched_known:
+                _add(seg[:2])
+                _add(seg[-2:])
+
     for chunk in _SPLIT_RE.split(body):
         chunk = chunk.strip()
         if not chunk:
@@ -217,21 +275,17 @@ def extract_text_search_phrases(query: str) -> list[str]:
                 continue
             _add(latin)
         for cjk in _CJK_RE.findall(chunk):
-            cleaned = "".join(ch for ch in cjk if ch not in _CJK_STOP)
-            if cleaned:
-                _add(cleaned)
-            elif len(cjk) >= MIN_PHRASE_CHARS:
-                _add(cjk)
-            span = cleaned or cjk
-            if len(span) >= 4:
-                for n in (2, 3, min(MAX_CJK_NGRAM, len(span))):
-                    if n > len(span):
+            parts = [part for part in _CJK_STOP_RE.split(cjk) if part]
+            added_any = False
+            for part in parts:
+                if len(part) == 1 and part not in VISUAL_SYNONYM_MAP:
+                    # Keep standalone single-char chunks (e.g. "车"), drop fragments left by stop-splitting.
+                    if len(parts) > 1 or len(cjk) > 1:
                         continue
-                    for index in range(0, len(span) - n + 1):
-                        gram = span[index : index + n]
-                        if any(ch in _CJK_STOP for ch in gram):
-                            continue
-                        _add(gram)
+                _extract_cjk_segment(part)
+                added_any = True
+            if not added_any and len(cjk) >= MIN_PHRASE_CHARS:
+                _add(cjk)
     return out
 
 
@@ -410,17 +464,53 @@ def rrf_fuse_search_hits(
     if not clusters:
         return []
     clusters.sort(key=lambda item: (-float(item["rrf"]), -float(item["cosine"])))
-    top_rrf = float(clusters[0]["rrf"]) or 1.0
-    top_cosine = max(0.0, float(clusters[0]["cosine"]))
+    selected = clusters[:keep]
+    primary_hits = route_hit_lists[0] if route_hit_lists else ()
+    ref_scores = sorted(
+        (max(0.0, float(hit.score or 0.0)) for hit in (primary_hits or ()) if isinstance(hit, SearchHit)),
+        reverse=True,
+    )
+    if not ref_scores:
+        ref_scores = sorted((max(0.0, float(c["cosine"])) for c in clusters), reverse=True)
+
+    top_cosine = max(0.0, float(selected[0]["cosine"]))
+    align_ratio = (
+        (top_cosine / ref_scores[0])
+        if (ref_scores and ref_scores[0] > 0.0 and top_cosine < ref_scores[0])
+        else 1.0
+    )
+
     out: list[SearchHit] = []
-    for cluster in clusters[:keep]:
+    mapped_scores: list[float] = []
+    prev_score = top_cosine
+    prev_rrf = float(selected[0]["rrf"])
+    for rank_idx, cluster in enumerate(selected):
+        rrf_val = float(cluster["rrf"])
+        if rank_idx == 0:
+            mapped = top_cosine
+        elif rank_idx < len(ref_scores):
+            mapped = ref_scores[rank_idx] * align_ratio
+        else:
+            anchor_idx = len(ref_scores) - 1
+            anchor_score = mapped_scores[anchor_idx] if anchor_idx >= 0 else top_cosine
+            anchor_rrf = float(selected[anchor_idx]["rrf"]) if anchor_idx >= 0 else (prev_rrf or 1.0)
+            mapped = anchor_score * (rrf_val / (anchor_rrf or 1.0))
+
+        if rank_idx > 0:
+            mapped = min(mapped, prev_score)
+            if rrf_val < prev_rrf and round(mapped, 6) >= round(prev_score, 6):
+                mapped = max(0.0, round(prev_score, 6) - 1e-6)
+        mapped = round(max(0.0, mapped), 6)
+        mapped_scores.append(mapped)
+        prev_score = mapped
+        prev_rrf = rrf_val
+
         hit = cluster["hit"]
-        scaled = top_cosine * (float(cluster["rrf"]) / top_rrf)
         out.append(
             SearchHit(
                 start_sec=hit.start_sec,
                 end_sec=hit.end_sec,
-                score=round(scaled, 6),
+                score=mapped,
                 video_path=hit.video_path,
                 match_kind=hit.match_kind,
                 video_id=hit.video_id,

@@ -30,6 +30,26 @@ class TextSearchEnhanceTests(unittest.TestCase):
         joined = "".join(zh)
         self.assertIn("柜台", joined)
 
+    def test_extract_phrases_avoids_cjk_fragments_and_preserves_directional_nouns(self):
+        self.assertEqual(extract_text_search_phrases("户外"), ["户外"])
+        self.assertEqual(extract_text_search_phrases("向前"), ["向前"])
+
+        car = extract_text_search_phrases("汽车行驶")
+        self.assertIn("汽车", car)
+        self.assertIn("行驶", car)
+        self.assertNotIn("车行驶", car)
+        self.assertNotIn("车行", car)
+
+        girl = extract_text_search_phrases("女孩微笑")
+        self.assertIn("女孩", girl)
+        self.assertIn("微笑", girl)
+        self.assertNotIn("孩微笑", girl)
+
+        walk = extract_text_search_phrases("一个人走路")
+        self.assertIn("走路", walk)
+        self.assertNotIn("一个", walk)
+        self.assertNotIn("个人走", walk)
+
     def test_expand_synonyms_cn_en(self):
         expanded = expand_text_search_synonyms(["狗", "car"])
         self.assertIn("狗", expanded)
@@ -113,6 +133,25 @@ class TextSearchEnhanceTests(unittest.TestCase):
         single_route = rrf_fuse_search_hits([[lead, neighbor, neighbor_next]], top_k=2)
         self.assertEqual(single_route[0].video_id, "v2")
         self.assertEqual(sum(1 for hit in single_route if hit.video_id == "v1"), 1)
+
+    def test_rrf_preserves_primary_cosine_scale_and_monotonic_order(self):
+        # Primary hits sit in a flat CLIP band [0.05..0.10]; RRF must not collapse them to ~0.01.
+        primary = [
+            SearchHit(float(i * 5), float(i * 5 + 1), 0.10 - 0.0001 * i, f"v{i}.mp4", video_id=f"v{i}")
+            for i in range(400)
+        ]
+        extra = [
+            SearchHit(float(i * 5), float(i * 5 + 1), 0.095 - 0.0001 * i, f"v{i}.mp4", video_id=f"v{i}")
+            for i in range(5, 405)
+        ]
+        fused = rrf_fuse_search_hits([primary, extra], top_k=400)
+        self.assertEqual(len(fused), 400)
+        scores = [h.score for h in fused]
+        # Strictly non-increasing so downstream score sorts keep the RRF order.
+        self.assertTrue(all(scores[i] >= scores[i + 1] for i in range(len(scores) - 1)))
+        # Median stays on the primary cosine scale (~0.08), nowhere near 0.01.
+        self.assertGreater(float(np.median(scores)), 0.065)
+        self.assertGreater(scores[-1], 0.05)
 
     def test_should_enhance_gates(self):
         self.assertFalse(
