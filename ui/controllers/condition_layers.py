@@ -128,6 +128,11 @@ class ConditionSession:
         self.hits.extend(rows)
         return len(rows)
 
+    def drop_narrowing_layers(self) -> None:
+        """Keep the fetched-window chip. Later Enter with an empty box re-searches it."""
+        self.layers = [layer for layer in self.layers if layer.anchor]
+        self.diagnosis = None
+
 
 def make_cache_key(
     *,

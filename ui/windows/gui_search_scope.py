@@ -253,6 +253,9 @@ class SearchScopeGuiMixin:
             save_search_scope(normalized_mode, video_paths=paths)
             self._search_scope_mode = get_search_scope_mode()
             self._search_scope_video_paths = get_search_scope_video_paths()
+        controller = getattr(self, "search_controller", None)
+        if controller is not None and hasattr(controller, "_sync_condition_bar"):
+            controller._sync_condition_bar()
 
     def _known_scope_paths(self, cache: list) -> set[str]:
         known_paths: set[str] = set()

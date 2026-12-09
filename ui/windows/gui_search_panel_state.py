@@ -895,10 +895,16 @@ class SearchPanelStateMixin:
     def _on_search_mode_changed(self) -> None:
         self._save_search_mode()
         self._refresh_search_panel_state()
+        controller = getattr(self, "search_controller", None)
+        if controller is not None and hasattr(controller, "_sync_condition_bar"):
+            controller._sync_condition_bar()
 
     def _on_text_search_enhance_changed(self) -> None:
         self._save_text_search_enhance()
         self._refresh_search_panel_state()
+        controller = getattr(self, "search_controller", None)
+        if controller is not None and hasattr(controller, "_sync_condition_bar"):
+            controller._sync_condition_bar()
 
     def _on_image_search_mode_changed(self) -> None:
         self._save_image_search_mode()

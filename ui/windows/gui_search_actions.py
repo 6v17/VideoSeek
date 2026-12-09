@@ -66,9 +66,6 @@ class SearchActionsGuiMixin:
 
         text_query = self.search_page.search_panel.text_query()
         if active_tab == self.SEARCH_TAB_TEXT:
-            if not text_query:
-                self.search_page.lbl_status.setText(self.texts.get("search_empty_text", self.texts["empty_query"]))
-                return
             self._run_text_search(text_query)
             return
 
@@ -82,6 +79,15 @@ class SearchActionsGuiMixin:
             self.ensure_runtime_warmup(lambda: self._run_text_search(raw_query, sync_ui=sync_ui))
             return False
         query_info = prepare_text_query(str(raw_query or ""))
+        query = str(query_info["normalized"] or "").strip()
+        if not query:
+            if self.search_controller.replay_anchor():
+                if sync_ui:
+                    self.switch_page("search")
+                    self._set_search_query_tab(self.SEARCH_TAB_TEXT)
+                return True
+            self.search_page.lbl_status.setText(self.texts.get("search_empty_text", self.texts["empty_query"]))
+            return False
         if query_info["too_short"]:
             self.search_page.lbl_status.setText(self.texts["query_too_short"])
             return False
@@ -91,10 +97,6 @@ class SearchActionsGuiMixin:
                 self.texts["query_generic_hint"],
                 kind="info",
             )
-        query = str(query_info["normalized"] or "").strip()
-        if not query:
-            self.search_page.lbl_status.setText(self.texts.get("search_empty_text", self.texts["empty_query"]))
-            return False
         if not self._validate_search_scope():
             self.search_page.lbl_status.setText(self.texts.get("search_scope_none_selected", ""))
             return False

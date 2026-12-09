@@ -1481,6 +1481,43 @@ class SearchController(QObject):
             return
         self.parent_window.show_error_dialog(self.parent_window.texts["search_failed"], error_text)
 
+    def condition_anchor_text(self) -> str:
+        session = self.condition_layers
+        if session is None or not session.layers:
+            return ""
+        text = str(getattr(session, "anchor_text", "") or "").strip()
+        if text:
+            return text
+        for layer in session.layers:
+            if getattr(layer, "anchor", False):
+                return str(layer.text or "").strip()
+        return str(session.layers[0].text or "").strip()
+
+    def condition_settings_stale(self) -> bool:
+        """True when model/mode/enhance/scope no longer match the fetched window."""
+        session = self.condition_layers
+        anchor = self.condition_anchor_text()
+        if session is None or not anchor:
+            return False
+        return self._condition_cache_key(anchor, libraries=None) != session.cache_key
+
+    def replay_anchor(self) -> bool:
+        """Empty box + Enter: re-search the first chip when settings changed."""
+        session = self.condition_layers
+        anchor = self.condition_anchor_text()
+        if session is None or not anchor:
+            return False
+        if not self.condition_settings_stale():
+            return True
+        session.drop_narrowing_layers()
+        self._sync_condition_bar()
+        parent = self.parent_window
+        runner = getattr(parent, "_run_text_search", None)
+        if callable(runner):
+            return bool(runner(anchor, sync_ui=True))
+        self.start_search(anchor, True)
+        return True
+
     def try_narrow_condition(self, query: str) -> bool:
         """Add a condition on the current window. False means this search should hit the library again."""
         session = self.condition_layers
@@ -1763,7 +1800,7 @@ class SearchController(QObject):
             return
         session = self.condition_layers
         if session is None or not session.layers:
-            bar.set_state(layers=[], global_tau="default", diagnosis=None)
+            bar.set_state(layers=[], global_tau="default", diagnosis=None, settings_stale=False)
             return
         layers = [
             {
@@ -1777,7 +1814,12 @@ class SearchController(QObject):
         diagnosis = None
         if session.diagnosis is not None:
             diagnosis = {"left": session.diagnosis.left, "right": session.diagnosis.right}
-        bar.set_state(layers=layers, global_tau=session.global_tau, diagnosis=diagnosis)
+        bar.set_state(
+            layers=layers,
+            global_tau=session.global_tau,
+            diagnosis=diagnosis,
+            settings_stale=self.condition_settings_stale(),
+        )
 
     def _restore_search_examples(self) -> None:
         view = self._result_view()

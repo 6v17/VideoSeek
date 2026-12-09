@@ -133,6 +133,7 @@ class ConditionBar(QWidget):
         self._layers: list[dict] = []
         self._global_tau = TAU_DEFAULT
         self._diagnosis = None
+        self._settings_stale = False
         self._syncing = False
         self._embedded = False
         self._chips: list[ConditionChip] = []
@@ -215,14 +216,20 @@ class ConditionBar(QWidget):
             button = self._tau_buttons[tier]
             button.setText(str(self._texts.get(key) or ""))
             button.setToolTip(str(self._texts.get(key.replace("_short", "")) or ""))
-        self.set_state(layers=self._layers, global_tau=self._global_tau, diagnosis=self._diagnosis)
+        self.set_state(
+            layers=self._layers,
+            global_tau=self._global_tau,
+            diagnosis=self._diagnosis,
+            settings_stale=self._settings_stale,
+        )
 
-    def set_state(self, *, layers, global_tau: str, diagnosis) -> None:
+    def set_state(self, *, layers, global_tau: str, diagnosis, settings_stale: bool = False) -> None:
         self._layers = [dict(item) for item in layers or []]
         self._global_tau = str(global_tau or TAU_DEFAULT)
         if self._global_tau not in TAU_QUANTILE_SAFE:
             self._global_tau = TAU_DEFAULT
         self._diagnosis = diagnosis
+        self._settings_stale = bool(settings_stale)
         self._rebuild_chips()
         self._sync_tau()
         self._rebuild_relax()
@@ -244,6 +251,10 @@ class ConditionBar(QWidget):
         if editor is None or not hasattr(editor, "setPlaceholderText"):
             return
         hint = str(getattr(field, "_placeholder", "") or "")
+        stale = str(self._texts.get("condition_settings_stale") or "").strip()
+        if self._layers and self._settings_stale and stale:
+            editor.setPlaceholderText(stale)
+            return
         editor.setPlaceholderText("" if self._layers else hint)
 
     def _emit_global_tau(self, tier: str) -> None:
@@ -266,19 +277,30 @@ class ConditionBar(QWidget):
             if widget is not None:
                 widget.deleteLater()
         self._chips = []
+        stale_tip = str(self._texts.get("condition_settings_stale") or "").strip()
+        stale_mark = str(self._texts.get("condition_settings_stale_mark") or "⚠")
         for index, layer in enumerate(self._layers):
             override = str(layer.get("override") or "")
             mark = ""
             if override in _TIERS:
                 mark = str(self._texts.get(f"condition_tau_{override}_short") or "")
+            is_anchor = bool(layer.get("anchor"))
+            if is_anchor and self._settings_stale:
+                mark = stale_mark
             chip = ConditionChip(
                 index,
                 str(layer.get("text") or ""),
                 override=override if override in _TIERS else "",
                 mark=mark,
                 texts=self._texts,
-                anchor=bool(layer.get("anchor")),
+                anchor=is_anchor,
             )
+            chip.setProperty("stale", "true" if is_anchor and self._settings_stale else "false")
+            if is_anchor and self._settings_stale and stale_tip:
+                chip.setToolTip(stale_tip)
+                label = chip.findChild(QLabel, "ConditionChipLabel")
+                if label is not None:
+                    label.setToolTip(stale_tip)
             chip.remove_requested.connect(self.remove_requested.emit)
             chip.override_requested.connect(self._forward_override)
             self._chip_layout.addWidget(chip, 0, Qt.AlignmentFlag.AlignVCenter)

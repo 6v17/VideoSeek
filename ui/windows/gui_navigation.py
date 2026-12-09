@@ -146,6 +146,10 @@ class NavigationGuiMixin:
                     from src.app.logging_utils import note_swallowed
 
                     note_swallowed(exc, "ui/windows/gui_navigation.py:switch_page")
+        if page_name == "search":
+            controller = getattr(self, "search_controller", None)
+            if controller is not None and hasattr(controller, "_sync_condition_bar"):
+                controller._sync_condition_bar()
         if page_name == "search" and embedded_preview and hasattr(self, "_restore_embedded_preview_surface"):
             QTimer.singleShot(0, self._restore_embedded_preview_surface)
         if (

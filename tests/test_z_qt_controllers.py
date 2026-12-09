@@ -663,6 +663,47 @@ class SearchControllerTests(unittest.TestCase):
         self.assertEqual(config.scope_video_paths, [])
         worker.start.assert_called_once()
 
+    def test_replay_anchor_researches_when_settings_changed(self):
+        parent = _make_parent_window()
+        parent._run_text_search = MagicMock(return_value=True)
+        controller = SearchController(parent)
+        layer = MagicMock()
+        layer.anchor = True
+        layer.text = "室内"
+        session = MagicMock()
+        session.layers = [layer, MagicMock(anchor=False, text="夜景")]
+        session.anchor_text = "室内"
+        session.cache_key = ("old",)
+        session.drop_narrowing_layers = MagicMock()
+        controller.condition_layers = session
+        controller._condition_cache_key = MagicMock(return_value=("new",))
+        controller._sync_condition_bar = MagicMock()
+
+        self.assertTrue(controller.replay_anchor())
+        session.drop_narrowing_layers.assert_called_once()
+        parent._run_text_search.assert_called_once_with("室内", sync_ui=True)
+
+    def test_replay_anchor_stays_put_when_settings_match(self):
+        parent = _make_parent_window()
+        parent._run_text_search = MagicMock(return_value=True)
+        controller = SearchController(parent)
+        session = MagicMock()
+        session.layers = [MagicMock(anchor=True, text="室内")]
+        session.anchor_text = "室内"
+        session.cache_key = ("same",)
+        session.drop_narrowing_layers = MagicMock()
+        controller.condition_layers = session
+        controller._condition_cache_key = MagicMock(return_value=("same",))
+
+        self.assertTrue(controller.replay_anchor())
+        session.drop_narrowing_layers.assert_not_called()
+        parent._run_text_search.assert_not_called()
+
+    def test_replay_anchor_false_without_a_chip(self):
+        parent = _make_parent_window()
+        controller = SearchController(parent)
+        self.assertFalse(controller.replay_anchor())
+
     @patch("ui.controllers.search_controller.shutdown_thread")
     @patch("ui.controllers.search_controller.SearchWorker")
     def test_start_search_stops_previous_worker(self, mock_worker_cls, mock_shutdown_thread):

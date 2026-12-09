@@ -8,7 +8,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from src.domain.search_hit import SearchHit
 from ui.controllers.condition_layers import (
@@ -246,6 +246,26 @@ class ConditionLayerTests(unittest.TestCase):
         self.assertNotEqual(left, other_mode)
         self.assertEqual(left[0], ("a", "b"))
 
+    def test_drop_narrowing_layers_keeps_the_anchor(self):
+        hits = _hits(4)
+        scores = np.arange(4, dtype=float)
+        session = ConditionSession(
+            cache_key=("a",),
+            hits=hits,
+            raw=[],
+            matrix=np.eye(4),
+            sort_scores=scores.copy(),
+            layers=[
+                ConditionLayer("人物", scores.copy(), anchor=True),
+                ConditionLayer("室内", scores.copy()),
+                ConditionLayer("夜景", scores[::-1].copy()),
+            ],
+        )
+        session.drop_narrowing_layers()
+        self.assertEqual([layer.text for layer in session.layers], ["人物"])
+        self.assertTrue(session.layers[0].anchor)
+        self.assertIsNone(session.diagnosis)
+
 
 class ConditionBarTests(unittest.TestCase):
     @classmethod
@@ -277,6 +297,39 @@ class ConditionBarTests(unittest.TestCase):
         )
         self.assertEqual(page.condition_bar._chips[0].property("anchor"), "true")
         self.assertEqual(page.condition_bar._chips[1].property("anchor"), "false")
+
+    def test_stale_settings_mark_the_anchor_and_fill_the_placeholder(self):
+        page = SearchPage()
+        page.condition_bar.set_texts(
+            {
+                "condition_settings_stale": "设置已变更，下次搜索将只保留主搜索词",
+                "condition_settings_stale_mark": "⚠",
+            }
+        )
+        page.text_query_field.set_placeholder("输入你想找的画面描述...")
+        page.condition_bar.set_state(
+            layers=[
+                {"text": "人物", "override": "", "resolved": TAU_DEFAULT, "anchor": True},
+                {"text": "室内", "override": "", "resolved": TAU_DEFAULT, "anchor": False},
+            ],
+            global_tau=TAU_DEFAULT,
+            diagnosis=None,
+            settings_stale=True,
+        )
+        self.assertEqual(page.condition_bar._chips[0].property("stale"), "true")
+        marks = page.condition_bar._chips[0].findChildren(QLabel, "ConditionChipMark")
+        self.assertEqual([item.text() for item in marks], ["⚠"])
+        self.assertEqual(page.text_search.placeholderText(), "设置已变更，下次搜索将只保留主搜索词")
+        page.condition_bar.set_state(
+            layers=[
+                {"text": "人物", "override": "", "resolved": TAU_DEFAULT, "anchor": True},
+            ],
+            global_tau=TAU_DEFAULT,
+            diagnosis=None,
+            settings_stale=False,
+        )
+        self.assertEqual(page.condition_bar._chips[0].property("stale"), "false")
+        self.assertEqual(page.text_search.placeholderText(), "")
 
     def test_override_is_marked_and_removal_is_signaled(self):
         bar = ConditionBar()
