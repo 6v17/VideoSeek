@@ -493,16 +493,21 @@ class LanceTableSearchIndex:
         return rows
 
     def _neighbor_scope_predicates(self, video_id: str = "") -> list[str]:
-        """Scope a neighbor read without repeating a library-sized video_id IN list."""
+        """Scope a neighbor read without repeating a library-sized video_id IN list.
+
+        A seed ``video_id`` is always pinned. Two files that fold to the same
+        path (``VID_001.mp4`` vs ``vid_001.mp4``) must not share vectors.
+        """
         where = str(self._where or "")
+        vid = str(video_id or "").strip()
         if "video_id IN (" in where:
-            normalized = str(video_id or "").strip()
-            if not normalized:
-                return []
-            return [f"video_id = {_sql_literal(normalized)}"]
+            return [f"video_id = {_sql_literal(vid)}"] if vid else []
+        predicates = []
         if where:
-            return [f"({where})"]
-        return []
+            predicates.append(f"({where})")
+        if vid:
+            predicates.append(f"video_id = {_sql_literal(vid)}")
+        return predicates
 
     def search(self, query_vector, top_k: int):
         rows = self.search_rows(query_vector, top_k)
@@ -572,7 +577,6 @@ class LanceTableSearchIndex:
         """Neighbor rows for each seed. One video is read in small OR batches."""
         window = max(0.0, float(window_sec))
         per_seed = max(int(limit_per_seed), 1)
-        restrict_by_seed_id = "video_id IN (" in str(self._where or "")
         grouped: dict[tuple[str, str], list[tuple[int, float]]] = {}
         results: list[list[LanceSearchRow]] = [[] for _ in seeds]
         for index, seed in enumerate(seeds):
@@ -580,8 +584,7 @@ class LanceTableSearchIndex:
             if not path:
                 continue
             video_id = str(seed[2] or "").strip() if len(seed) > 2 else ""
-            key = (path, video_id if restrict_by_seed_id else "")
-            grouped.setdefault(key, []).append((index, float(seed[1])))
+            grouped.setdefault((path, video_id), []).append((index, float(seed[1])))
         for (path, video_id), items in grouped.items():
             scope = self._neighbor_scope_predicates(video_id)
             path_sql = _video_path_predicate(path)

@@ -132,6 +132,22 @@ class SearchHotPathScanTests(unittest.TestCase):
         self.assertIn("lower(video_path) =", table.where_sql[0])
         self.assertIn("a.mp4", table.where_sql[0].lower())
 
+    def test_same_folded_path_keeps_two_video_ids_apart(self):
+        table = _Table()
+        with patch.object(LanceTableSearchIndex, "_count_rows", return_value=2):
+            with patch.object(LanceTableSearchIndex, "_read_dimension", return_value=2):
+                with patch.object(LanceTableSearchIndex, "_detect_vector_index", return_value=False):
+                    index = LanceTableSearchIndex(table, config={"lance_ann_enabled": False})
+        index.fetch_neighbor_rows_grouped(
+            [("D:/VID_001.mp4", 1.0, "phone"), ("D:/vid_001.mp4", 1.0, "gopro")],
+            window_sec=2.0,
+        )
+        self.assertEqual(len(table.where_sql), 2)
+        self.assertIn("video_id = 'phone'", table.where_sql[0])
+        self.assertIn("video_id = 'gopro'", table.where_sql[1])
+        self.assertNotIn("video_id = 'gopro'", table.where_sql[0])
+        self.assertNotIn("video_id = 'phone'", table.where_sql[1])
+
     def test_chunk_time_ranges_reuse_the_library_token(self):
         invalidate_lance_runtime_caches("D:/profile")
         arrow = _Arrow([{"video_path": "D:/a.mp4", "start": 0.0, "end": 4.0}])
