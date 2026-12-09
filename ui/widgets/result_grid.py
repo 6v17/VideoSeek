@@ -574,7 +574,6 @@ class ResultGridCard(QFrame):
         for button in buttons:
             button.setParent(self.action_buttons)
             button.setIconSize(QSize(icon, icon))
-            repolish_widget(button)
         block_w = side * len(buttons) + gap * max(0, len(buttons) - 1)
         left = max(margin, place_w - block_w - margin)
         top = max(margin, place_h - side - margin)
@@ -828,6 +827,7 @@ class ResultGrid(QScrollArea):
         self._scale_percent = RESULT_SCALE_DEFAULT
         self._syncing = False
         self._pending_restore: tuple[int, int | None] | None = None
+        self._visible_span: tuple[int, int] | None = None
 
         self.verticalScrollBar().valueChanged.connect(self._on_scroll)
 
@@ -846,6 +846,7 @@ class ResultGrid(QScrollArea):
     def clear(self) -> None:
         self._items = []
         self._bound.clear()
+        self._visible_span = None
         self._selected_index = None
         self._selected = None
         for card in self._cards:
@@ -1288,6 +1289,7 @@ class ResultGrid(QScrollArea):
                     if isValid(card):
                         self._unbind_card(card)
                 self._bound.clear()
+                self._visible_span = None
                 return
             first, last = self._visible_index_range()
             if last < first:
@@ -1295,7 +1297,14 @@ class ResultGrid(QScrollArea):
                     if isValid(card):
                         self._unbind_card(card)
                 self._bound.clear()
+                self._visible_span = None
                 return
+            span = (first, last)
+            # Absolute card y is independent of the scrollbar. Pixel-scrolling
+            # inside the same index window must not move or rebind widgets.
+            if not force_rebind and span == self._visible_span:
+                return
+            self._visible_span = span
             need = last - first + 1
             self._ensure_pool(need)
 
@@ -1324,7 +1333,8 @@ class ResultGrid(QScrollArea):
             for idx in range(first, last + 1):
                 if idx in self._bound and isValid(self._bound[idx]):
                     card = self._bound[idx]
-                    self._place_card(card, idx)
+                    if force_rebind:
+                        self._place_card(card, idx)
                     card.show()
                     continue
                 if not free:

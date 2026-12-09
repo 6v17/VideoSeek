@@ -348,3 +348,15 @@ class ResultView(QWidget):
             self.table.set_thumbnail(int(row), None)
         else:
             self.table.set_thumbnail(int(row), pixmap)
+
+    def has_thumbnail(self, row: int) -> bool:
+        """True when this hit already has a decoded preview frame."""
+        row = int(row)
+        if self._mode == VIEW_GRID:
+            items = getattr(self.grid, "_items", None) or []
+            if row < 0 or row >= len(items):
+                return False
+            pix = items[row].get("pixmap")
+            return pix is not None and not (isinstance(pix, QPixmap) and pix.isNull())
+        pix = self.table.thumbnail_pixmap(row)
+        return pix is not None and not pix.isNull()

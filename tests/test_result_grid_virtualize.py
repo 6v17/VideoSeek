@@ -101,6 +101,28 @@ class ResultGridVirtualizeTests(unittest.TestCase):
         self.assertGreater(len(card._overlay_buttons), 0)
         grid.hide()
 
+    def test_pixel_scroll_inside_the_window_does_not_rebind(self):
+        grid = self._show_grid(80, height=360)
+        before = {
+            id(c): c._logical_index
+            for c in grid._cards
+            if c.isVisible() and c._logical_index is not None
+        }
+        self.assertGreater(len(before), 0)
+        span = grid._visible_span
+        bar = grid.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 8)
+        bar.setValue(min(8, bar.maximum()))
+        self.app.processEvents()
+        after = {
+            id(c): c._logical_index
+            for c in grid._cards
+            if c.isVisible() and c._logical_index is not None
+        }
+        self.assertEqual(grid._visible_span, span)
+        self.assertEqual(after, before)
+        grid.hide()
+
     def test_scroll_rebinds_different_logical_indices(self):
         grid = self._show_grid(120, height=360)
         before = {

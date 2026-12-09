@@ -313,6 +313,23 @@ class SearchResultTableModelTests(unittest.TestCase):
         self.assertEqual(table.hover_row, 1)
         table.hide()
 
+    def test_scroll_keeps_hover_on_the_same_row(self):
+        table = ResultTable()
+        table.resize(900, 400)
+        table.show()
+        self.app.processEvents()
+        table.populate_results(_hits(40), lambda *_a: None, lambda *_a: None, lambda *_a: None, _texts())
+        self.app.processEvents()
+        action = table.visualRect(table.result_model.index(0, int(LocalSearchCol.ACTIONS))).center()
+        table._update_hover_from_pos(action)
+        self.assertEqual(table.hover_row, 0)
+        step = max(40, int(table.verticalHeader().defaultSectionSize() or 88) * 2)
+        table.verticalScrollBar().setValue(min(int(table.verticalScrollBar().maximum()), step))
+        table._on_vertical_scroll()
+        self.app.processEvents()
+        self.assertEqual(table.hover_row, 0)
+        table.hide()
+
     def test_result_view_apis_table_and_grid(self):
         view = ResultView()
         self.assertEqual(view.view_mode, VIEW_TABLE)

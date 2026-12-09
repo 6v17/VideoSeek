@@ -551,8 +551,9 @@ class ResultTable(QTableView):
 
     def _on_vertical_scroll(self, *_args) -> None:
         self._schedule_sync_action_editors()
-        if self._hover_viewport_pos is not None:
-            self._update_hover_from_pos(self._hover_viewport_pos)
+        # Keep the open strip on the same row. Retargeting under a still
+        # pointer rebuilds buttons on every pixel and feels like the list stutters.
+        self._place_hover_bar()
 
     def _row_for_action_lane(self, viewport_pos: QPoint) -> int:
         """Follow the pointer up and down the action column, and across the open strip."""

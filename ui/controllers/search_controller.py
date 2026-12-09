@@ -12,7 +12,7 @@ from src.storage.config_store import (
     next_result_window,
     result_window_loaded_count,
 )
-from ui.threading_utils import shutdown_thread
+from ui.threading_utils import park_running_thread, shutdown_thread
 from ui.workers import SearchConfig, SearchWarmupWorker, SearchWorker, ThumbLoader
 
 logger = get_logger("search_controller")
@@ -95,6 +95,8 @@ class SearchController(QObject):
         self._pin_top_on_resume = False
         self._thumb_loading_indices: set[int] = set()
         self._thumb_scroll_timer = None
+        self._thumb_pending_restart = False
+        self._thumb_cfg_size: tuple[int, int] | None = None
         self.condition_layers = None
         self._condition_add_epoch = 0
         self._condition_narrow_pending = False
@@ -153,6 +155,7 @@ class SearchController(QObject):
         self._prefetch_hold = False
         self._search_config = None
         self.stop_thumbnail_loading()
+        self._thumb_cfg_size = None
         self.start_time = time.time()
         self._scope_library_paths = list(scope_library_paths or [])
 
@@ -301,6 +304,7 @@ class SearchController(QObject):
         self._window_limit = 0
         self._search_config = None
         self.stop_thumbnail_loading()
+        self._thumb_cfg_size = None
         self._all_results = []
         self._source_hits = []
         self._result_batches = []
@@ -389,8 +393,11 @@ class SearchController(QObject):
         if view.view_mode == "grid":
             grid = view.grid
             count = int(grid.count())
-            cards = list(getattr(grid, "_cards", None) or [])
-            card_h = int(cards[0].sizeHint().height()) + 12 if cards else 192
+            pitch = int(getattr(grid, "_row_pitch", 0) or 0)
+            if pitch <= 0:
+                cards = list(getattr(grid, "_cards", None) or [])
+                pitch = int(cards[0].sizeHint().height()) + 12 if cards else 192
+            card_h = pitch
             cols = max(1, int(getattr(grid, "_cols", 1) or 1))
             bar = grid.verticalScrollBar()
             return visible_end_index(
@@ -662,6 +669,11 @@ class SearchController(QObject):
         timer = self._thumb_scroll_timer
         if timer is not None:
             timer.stop()
+        self._thumb_pending_restart = False
+        self._release_thumb_thread()
+
+    def _release_thumb_thread(self) -> None:
+        """Drop the current decoder without stalling the GUI on an ffmpeg seek."""
         self._thumb_loading_indices = set()
         thread = self.thumb_thread
         self.thumb_thread = None
@@ -671,7 +683,30 @@ class SearchController(QObject):
             thread.thumb_ready.disconnect(self._on_thumb_ready)
         except (RuntimeError, TypeError):
             pass
-        shutdown_thread(thread, stop_first=True, allow_terminate=False, wait_ms=1500)
+        try:
+            thread.finished.disconnect(self._on_thumb_thread_finished)
+        except (RuntimeError, TypeError):
+            pass
+        if hasattr(thread, "stop"):
+            thread.stop()
+        try:
+            thread.requestInterruption()
+            thread.quit()
+        except (RuntimeError, TypeError):
+            pass
+        park_running_thread(thread)
+
+    def _on_thumb_thread_finished(self) -> None:
+        worker = self.sender()
+        if worker is not self.thumb_thread:
+            return
+        self.thumb_thread = None
+        self._thumb_loading_indices = set()
+        pending = self._thumb_pending_restart
+        self._thumb_pending_restart = False
+        if self._is_shutdown or not pending:
+            return
+        self._ensure_visible_thumbnails()
 
     def _on_thumb_ready(self, row, image):
         if self._is_shutdown:
@@ -1238,9 +1273,11 @@ class SearchController(QObject):
         if view.view_mode == "grid":
             grid = view.grid
             cols = max(1, int(getattr(grid, "_cols", 1) or 1))
-            cards = list(getattr(grid, "_cards", None) or [])
-            card_h = int(cards[0].sizeHint().height()) if cards else 180
-            row_h = max(1, card_h + 12)
+            pitch = int(getattr(grid, "_row_pitch", 0) or 0)
+            if pitch <= 0:
+                cards = list(getattr(grid, "_cards", None) or [])
+                pitch = int(cards[0].sizeHint().height()) + 12 if cards else 192
+            row_h = max(1, pitch)
             rows = max(1, int(grid.viewport().height()) // row_h)
             return max(1, cols * rows)
         header = view.table.verticalHeader()
@@ -1281,21 +1318,32 @@ class SearchController(QObject):
         jobs = [(index, rows[index]) for index in self._visible_thumb_indices(len(rows))]
         self._start_page_thumbnails(jobs)
 
+    def _thumb_config_size(self) -> tuple[int, int]:
+        cached = self._thumb_cfg_size
+        if cached is not None:
+            return cached
+        from src.app.config import load_config
+
+        config = load_config()
+        size = (
+            int(config.get("thumb_width", 130) or 130),
+            int(config.get("thumb_height", 75) or 75),
+        )
+        self._thumb_cfg_size = size
+        return size
+
     def _start_page_thumbnails(self, page_results) -> None:
         rows = list(page_results or [])
         if not rows:
             return
-        from src.app.config import load_config
         from ui.thumb_cache import get_thumb_cache, result_thumb_key
 
-        config = load_config()
-        cfg_w = int(config.get("thumb_width", 130) or 130)
-        cfg_h = int(config.get("thumb_height", 75) or 75)
         view = self._result_view()
-        from ui.widgets.result_view import shared_result_thumb_size
+        from ui.widgets.result_view import ResultView, shared_result_thumb_size
 
         percent = int(getattr(view, "display_scale_percent", 100) or 100)
         disp_w, disp_h = shared_result_thumb_size(percent)
+        cfg_w, cfg_h = self._thumb_config_size()
         thumb_width = max(cfg_w, disp_w)
         thumb_height = max(cfg_h, disp_h)
         cache = get_thumb_cache()
@@ -1308,6 +1356,8 @@ class SearchController(QObject):
                 and not isinstance(raw[0], bool)
             ):
                 index, raw = int(raw[0]), raw[1]
+            if isinstance(view, ResultView) and view.has_thumbnail(index):
+                continue
             hit = coerce_search_hit(raw)
             cached = cache.get(
                 result_thumb_key(
@@ -1321,7 +1371,7 @@ class SearchController(QObject):
             )
             pixmap = self._pixmap_from_cached_thumb(cached)
             if pixmap is not None:
-                self._result_view().set_thumbnail(index, pixmap)
+                view.set_thumbnail(index, pixmap)
             else:
                 misses.append((index, raw))
         if not misses:
@@ -1337,7 +1387,18 @@ class SearchController(QObject):
             and int(getattr(active, "_thumb_height", 0) or 0) == int(thumb_height)
         ):
             return
-        self.stop_thumbnail_loading()
+        if active is not None and active.isRunning():
+            # Let the current ffmpeg seek finish, then decode the new viewport.
+            # Waiting here froze the list for up to three seconds per flick.
+            if hasattr(active, "stop"):
+                active.stop()
+            try:
+                active.requestInterruption()
+            except (RuntimeError, TypeError):
+                pass
+            self._thumb_pending_restart = True
+            return
+        self._thumb_pending_restart = False
         self._thumb_loading_indices = miss_indices
         self.thumb_thread = ThumbLoader(
             misses,
@@ -1346,6 +1407,7 @@ class SearchController(QObject):
             thumb_height=thumb_height,
         )
         self.thumb_thread.thumb_ready.connect(self._on_thumb_ready)
+        self.thumb_thread.finished.connect(self._on_thumb_thread_finished)
         self.thumb_thread.start()
 
     def _pixmap_from_cached_thumb(self, image):
