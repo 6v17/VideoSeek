@@ -474,6 +474,111 @@ class UppercaseVideoPathNeighborTests(unittest.TestCase):
             self.assertEqual(len(found), 1)
             self.assertIsNotNone(found[0])
 
+    def test_neighbor_path_case_variants_across_move_and_copy(self):
+        """Case variants (lower / original / upper / mixed) × moved / copied."""
+        try:
+            import lancedb  # noqa: F401
+        except ImportError:
+            self.skipTest("lancedb not installed")
+
+        from src.storage.lance_search_index import LanceTableSearchIndex
+        from src.storage.lance_store import (
+            FRAMES_TABLE_NAME,
+            _connect_lance,
+            remap_lance_library_roots,
+            upsert_profile_video_vectors_from_arrays,
+        )
+
+        # (label, stored filename, query filename)
+        variants = [
+            ("all_lower", "clip_001.mp4", "CLIP_001.MP4"),
+            ("original", "Clip_001.mp4", "clip_001.mp4"),
+            ("all_upper", "VID_001.MP4", "vid_001.mp4"),
+            ("mixed", "MyTrip_01.Mov", "mytrip_01.mov"),
+        ]
+        vectors = np.eye(3, dtype=np.float32)
+        timestamps = np.asarray([0.0, 1.0, 2.0], dtype=np.float32)
+
+        for label, stored_name, query_name in variants:
+            with self.subTest(case=label, scenario="moved"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    profile_dir = os.path.join(tmp, "profile")
+                    old_lib = os.path.join(tmp, "LibA")
+                    new_lib = os.path.join(tmp, "LibB")
+                    os.makedirs(profile_dir, exist_ok=True)
+                    os.makedirs(old_lib, exist_ok=True)
+                    os.makedirs(new_lib, exist_ok=True)
+                    stored_path = os.path.join(old_lib, stored_name)
+                    moved_query = os.path.join(new_lib, query_name)
+                    with patch(
+                        "src.storage.config_store.get_local_model_asset_dirs",
+                        return_value={"base_dir": profile_dir, "vector_dir": os.path.join(profile_dir, "vector")},
+                    ):
+                        res = upsert_profile_video_vectors_from_arrays(
+                            "vid_same",
+                            vectors,
+                            timestamps,
+                            config={},
+                            library_path=old_lib,
+                            video_path=stored_path,
+                            chunks=[],
+                        )
+                        self.assertFalse(res.get("error"), res)
+                        remapped = remap_lance_library_roots(profile_dir, {old_lib: new_lib})
+                        self.assertTrue(remapped.get("ok"), remapped)
+                    db = _connect_lance(profile_dir)
+                    index = LanceTableSearchIndex(db.open_table(FRAMES_TABLE_NAME), config={"lance_ann_enabled": False})
+                    # Same video_id after move.
+                    self.assertTrue(
+                        index.fetch_neighbor_rows(
+                            video_path=moved_query,
+                            center_sec=1.0,
+                            window_sec=0.5,
+                            video_id="vid_same",
+                        )
+                    )
+                    grouped = index.fetch_neighbor_rows_grouped([(moved_query, 1.0, "vid_same")], window_sec=0.5)
+                    self.assertTrue(grouped[0])
+
+            with self.subTest(case=label, scenario="copied"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    profile_dir = os.path.join(tmp, "profile")
+                    lib_dir = os.path.join(tmp, "LibCopy")
+                    os.makedirs(profile_dir, exist_ok=True)
+                    os.makedirs(lib_dir, exist_ok=True)
+                    stored_path = os.path.join(lib_dir, stored_name)
+                    query_path = os.path.join(lib_dir, query_name)
+                    with patch(
+                        "src.storage.config_store.get_local_model_asset_dirs",
+                        return_value={"base_dir": profile_dir, "vector_dir": os.path.join(profile_dir, "vector")},
+                    ):
+                        res = upsert_profile_video_vectors_from_arrays(
+                            "vid_original",
+                            vectors,
+                            timestamps,
+                            config={},
+                            library_path=lib_dir,
+                            video_path=stored_path,
+                            chunks=[],
+                        )
+                        self.assertFalse(res.get("error"), res)
+                    db = _connect_lance(profile_dir)
+                    index = LanceTableSearchIndex(db.open_table(FRAMES_TABLE_NAME), config={"lance_ann_enabled": False})
+                    # Copied file gets a new mtime -> new video_id; path fallback must still recover vectors.
+                    self.assertTrue(
+                        index.fetch_neighbor_rows(
+                            video_path=query_path,
+                            center_sec=1.0,
+                            window_sec=0.5,
+                            video_id="vid_copied_new_mtime",
+                        )
+                    )
+                    grouped = index.fetch_neighbor_rows_grouped(
+                        [(query_path, 1.0, "vid_copied_new_mtime")],
+                        window_sec=0.5,
+                    )
+                    self.assertTrue(grouped[0])
+
 
 if __name__ == "__main__":
     unittest.main()
