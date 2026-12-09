@@ -133,7 +133,14 @@ class SearchHotPathScanTests(unittest.TestCase):
         self.assertIn("a.mp4", table.where_sql[0].lower())
 
     def test_same_folded_path_keeps_two_video_ids_apart(self):
-        table = _Table()
+        class _Always:
+            def __init__(self):
+                self.where_sql = []
+
+            def search(self, *_args, **_kwargs):
+                return _Query(self, [{"timestamp": 1.0, "video_path": "D:/VID_001.mp4", "vector": [1.0, 0.0]}])
+
+        table = _Always()
         with patch.object(LanceTableSearchIndex, "_count_rows", return_value=2):
             with patch.object(LanceTableSearchIndex, "_read_dimension", return_value=2):
                 with patch.object(LanceTableSearchIndex, "_detect_vector_index", return_value=False):
@@ -147,6 +154,43 @@ class SearchHotPathScanTests(unittest.TestCase):
         self.assertIn("video_id = 'gopro'", table.where_sql[1])
         self.assertNotIn("video_id = 'gopro'", table.where_sql[0])
         self.assertNotIn("video_id = 'phone'", table.where_sql[1])
+
+    def test_stale_video_id_falls_back_to_the_path(self):
+        class _ByFilter:
+            def __init__(self):
+                self.where_sql = []
+
+            def search(self, *_args, **_kwargs):
+                return _Query(self, [])
+
+            def to_rows(self, sql):
+                if "video_id = 'stale'" in sql:
+                    return []
+                return [{"timestamp": 1.0, "video_path": "D:/a.mp4", "vector": [1.0, 0.0]}]
+
+        class _FilterQuery(_Query):
+            def to_arrow(self):
+                rows = self.owner.to_rows(self.owner.where_sql[-1]) if self.owner.where_sql else []
+                return _Arrow(rows)
+
+        class _FilterTable(_ByFilter):
+            def search(self, *_args, **_kwargs):
+                return _FilterQuery(self, [])
+
+        table = _FilterTable()
+        with patch.object(LanceTableSearchIndex, "_count_rows", return_value=2):
+            with patch.object(LanceTableSearchIndex, "_read_dimension", return_value=2):
+                with patch.object(LanceTableSearchIndex, "_detect_vector_index", return_value=False):
+                    index = LanceTableSearchIndex(table, config={"lance_ann_enabled": False})
+        grouped = index.fetch_neighbor_rows_grouped(
+            [("D:/a.mp4", 1.0, "stale")],
+            window_sec=2.0,
+        )
+        self.assertEqual(len(grouped[0]), 1)
+        self.assertEqual(grouped[0][0].timestamp, 1.0)
+        self.assertEqual(len(table.where_sql), 2)
+        self.assertIn("video_id = 'stale'", table.where_sql[0])
+        self.assertNotIn("video_id = 'stale'", table.where_sql[1])
 
     def test_chunk_time_ranges_reuse_the_library_token(self):
         invalidate_lance_runtime_caches("D:/profile")

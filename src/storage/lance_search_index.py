@@ -529,6 +529,25 @@ class LanceTableSearchIndex:
             raise IndexError(index_value)
         return np.asarray(vector, dtype=np.float32)
 
+    def _read_neighbor_rows(self, predicates: list[str], limit: int) -> list[LanceSearchRow]:
+        where = " AND ".join(item for item in predicates if item)
+        if not where:
+            return []
+        try:
+            arrow = (
+                self._table.search()
+                .where(where)
+                .select(["timestamp", "video_path", "vector"])
+                .limit(max(int(limit), 1))
+                .to_arrow()
+            )
+        except Exception as exc:
+            from src.app.logging_utils import note_swallowed
+
+            note_swallowed(exc, "src/storage/lance_search_index.py:neighbor_fetch")
+            return []
+        return _neighbor_rows_from_arrow(arrow)
+
     def fetch_neighbor_rows(
         self,
         *,
@@ -545,27 +564,21 @@ class LanceTableSearchIndex:
         window = max(0.0, float(window_sec))
         lo = center - window
         hi = center + window
-        predicates = [
+        path_and_time = [
             _video_path_predicate(normalized_path),
             f"timestamp >= {lo}",
             f"timestamp <= {hi}",
         ]
-        predicates[0:0] = self._neighbor_scope_predicates(video_id)
-        where = " AND ".join(predicates)
-        try:
-            arrow = (
-                self._table.search()
-                .where(where)
-                .select(["timestamp", "video_path", "vector"])
-                .limit(max(int(limit), 1))
-                .to_arrow()
-            )
-        except Exception as exc:
-            from src.app.logging_utils import note_swallowed
-
-            note_swallowed(exc, "src/storage/lance_search_index.py:neighbor_fetch")
-            return []
-        return _neighbor_rows_from_arrow(arrow)
+        rows = self._read_neighbor_rows(
+            self._neighbor_scope_predicates(video_id) + path_and_time,
+            limit,
+        )
+        if rows or not str(video_id or "").strip():
+            return rows
+        return self._read_neighbor_rows(
+            self._neighbor_scope_predicates("") + path_and_time,
+            limit,
+        )
 
     def fetch_neighbor_rows_grouped(
         self,
@@ -586,26 +599,22 @@ class LanceTableSearchIndex:
             video_id = str(seed[2] or "").strip() if len(seed) > 2 else ""
             grouped.setdefault((path, video_id), []).append((index, float(seed[1])))
         for (path, video_id), items in grouped.items():
-            scope = self._neighbor_scope_predicates(video_id)
             path_sql = _video_path_predicate(path)
             for batch in _neighbor_clause_batches(items, window):
                 clauses = [
                     f"(timestamp >= {lo} AND timestamp <= {hi})"
                     for _index, lo, hi in batch
                 ]
-                predicates = scope + [path_sql, "(" + " OR ".join(clauses) + ")"]
-                try:
-                    arrow = (
-                        self._table.search()
-                        .where(" AND ".join(predicates))
-                        .select(["timestamp", "video_path", "vector"])
-                        .limit(per_seed * len(batch))
-                        .to_arrow()
+                time_sql = "(" + " OR ".join(clauses) + ")"
+                rows = self._read_neighbor_rows(
+                    self._neighbor_scope_predicates(video_id) + [path_sql, time_sql],
+                    per_seed * len(batch),
+                )
+                if not rows and video_id:
+                    rows = self._read_neighbor_rows(
+                        self._neighbor_scope_predicates("") + [path_sql, time_sql],
+                        per_seed * len(batch),
                     )
-                except Exception as exc:
-                    logger.debug("Lance neighbor fetch failed for %s: %s", path, exc)
-                    continue
-                rows = _neighbor_rows_from_arrow(arrow)
                 for seed_index, lo, hi in batch:
                     results[seed_index] = [
                         row
