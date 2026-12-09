@@ -109,7 +109,7 @@ DEFAULT_CONFIG = {
     "search_top_k": 100,
     "search_min_score_image": 0.12,
     "search_min_score_image_chunk": 0.12,
-    "search_min_score_text": 0.08,
+    "search_min_score_text": 0.03,
     "search_min_score_compose": 0.08,
     "search_min_score_dialogue": 0.0,
     "text_search_enhance_enabled": False,

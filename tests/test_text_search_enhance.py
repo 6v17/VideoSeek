@@ -57,6 +57,31 @@ class TextSearchEnhanceTests(unittest.TestCase):
         self.assertEqual(routes[0], query)
         self.assertLessEqual(len(routes), 4)
 
+    def test_select_routes_keeps_close_paraphrase_and_dedupes_among_extras(self):
+        query = "跑步"
+        base = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+
+        def embed_fn(text: str):
+            body = str(text)
+            if body == query:
+                return base
+            if body == "奔跑":
+                # Very close to query (~0.985 cosine); must still be kept.
+                return np.array([0.985, 0.172, 0.0], dtype=np.float32)
+            if body == "慢跑":
+                # Nearly identical to 奔跑; diversity between extras should drop it.
+                return np.array([0.984, 0.178, 0.0], dtype=np.float32)
+            if body.casefold() == "run":
+                return np.array([0.908, 0.0, 0.419], dtype=np.float32)
+            return np.array([0.0, 0.0, 1.0], dtype=np.float32)
+
+        with mock.patch(
+            "src.services.text_search_enhance.expand_text_search_synonyms",
+            return_value=["奔跑", "慢跑", "run"],
+        ):
+            routes = select_text_search_routes(query, embed_fn=embed_fn, max_extra=3)
+        self.assertEqual(routes, ["跑步", "奔跑", "run"])
+
     def test_rrf_fuse_prefers_multi_route_agreement(self):
         a = SearchHit(1.0, 2.0, 0.9, "a.mp4", match_kind="frame", video_id="v1")
         b = SearchHit(3.0, 4.0, 0.95, "b.mp4", match_kind="frame", video_id="v2")

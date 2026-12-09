@@ -320,7 +320,8 @@ def select_text_search_routes(
         scored.append((sim, phrase, vec))
     scored.sort(key=lambda item: (-item[0], len(item[1]), item[1]))
 
-    picked_vecs = [query_vec]
+    # Diversity applies between chosen extra routes; close paraphrases of the query stay eligible.
+    picked_vecs: list[np.ndarray] = []
     for sim, phrase, vec in scored:
         if len(routes) >= max_routes or len(routes) - 1 >= max_extra:
             break
