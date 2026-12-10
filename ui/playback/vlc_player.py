@@ -278,6 +278,7 @@ class VlcPreviewPlayer:
         self._play_busy = False
         self._session_active = False
         self._rebind_gen = 0
+        self._bound_output_signature = None
         self._pending_sync_play = None
         self._waiting_for_sync_index = False
         self._sync_bridge = _Mp4SyncBridge(self.host_widget)
@@ -565,6 +566,7 @@ class VlcPreviewPlayer:
         if self._released:
             return
         self._released = True
+        self._bound_output_signature = None
         self._pending_sync_play = None
         self._timer.stop()
         self._stop_at_ms = -1
@@ -905,6 +907,19 @@ class VlcPreviewPlayer:
             _log_vlc_debug("read host window id", exc)
             return
         try:
+            width = self.host_widget.width()
+            height = self.host_widget.height()
+        except Exception:
+            width = height = None
+        if isinstance(width, int) and isinstance(height, int):
+            signature = (int(window_id), int(width), int(height))
+            if getattr(self, "_bound_output_signature", None) == signature:
+                # The vout is already attached to this handle at this size;
+                # re-calling set_hwnd rebuilds the output and flashes once.
+                return
+        else:
+            signature = None
+        try:
             if sys.platform == "win32":
                 self._player.set_hwnd(window_id)
             elif sys.platform == "darwin":
@@ -913,10 +928,13 @@ class VlcPreviewPlayer:
                 self._player.set_xwindow(window_id)
         except Exception as exc:
             _log_vlc_debug("bind output window", exc)
+        else:
+            self._bound_output_signature = signature
 
     def _detach_output_window(self):
         if self._player is None:
             return
+        self._bound_output_signature = None
         try:
             if sys.platform == "win32":
                 self._player.set_hwnd(0)

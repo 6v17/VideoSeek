@@ -1354,6 +1354,42 @@ class VlcPreviewPlayerTests(unittest.TestCase):
                 player._player.set_nsobject.called or player._player.set_xwindow.called
             )
 
+    def test_rebind_skips_noop_same_handle_and_size(self):
+        player = VlcPreviewPlayer(_make_host_widget())
+        player._player = MagicMock()
+        player._released = False
+        host = MagicMock()
+        host.isVisible.return_value = True
+        host.width.return_value = 640
+        host.height.return_value = 360
+        host.winId.return_value = 789
+        player.host_widget = host
+
+        player.rebind_output_window()
+        player.rebind_output_window()
+        if sys.platform == "win32":
+            player._player.set_hwnd.assert_called_once_with(789)
+        else:
+            total = (
+                player._player.set_nsobject.call_count
+                + player._player.set_xwindow.call_count
+            )
+            self.assertEqual(total, 1)
+
+        host.width.return_value = 800
+        player.rebind_output_window()
+        if sys.platform == "win32":
+            self.assertEqual(player._player.set_hwnd.call_count, 2)
+
+        player._detach_output_window()
+        host.width.return_value = 800
+        player.rebind_output_window()
+        if sys.platform == "win32":
+            # detach itself is a set_hwnd(0) call; the rebind after it must
+            # attach to the handle again instead of skipping.
+            self.assertEqual(player._player.set_hwnd.call_count, 4)
+            self.assertEqual(player._player.set_hwnd.call_args_list[-1][0][0], 789)
+
     def test_play_waits_until_host_is_visible(self):
         player = VlcPreviewPlayer(_make_host_widget())
         player._player = MagicMock()
