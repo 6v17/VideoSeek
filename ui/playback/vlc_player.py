@@ -882,7 +882,17 @@ class VlcPreviewPlayer:
             if left <= 0:
                 return
             self._bind_retry_left = left - 1
-            QTimer.singleShot(80, self._bind_output_window)
+            # A newer _schedule_rebind supersedes this retry chain; without the
+            # generation check a stale retry could set_hwnd again after the
+            # fresh bind and flash the output once more.
+            gen = int(getattr(self, "_rebind_gen", 0) or 0)
+
+            def _retry(gen=gen, bind=self._bind_output_window):
+                if gen != int(getattr(self, "_rebind_gen", 0) or 0):
+                    return
+                bind()
+
+            QTimer.singleShot(80, _retry)
             return
         self._bind_retry_left = 0
         try:

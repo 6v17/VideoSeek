@@ -129,6 +129,78 @@ class SearchBrowseLayoutTests(unittest.TestCase):
         self.assertTrue(host.updates)
         self.assertEqual(host.rebind_calls, 1)
 
+    def test_end_transition_rebinds_before_thaw(self):
+        from ui.windows.gui_preview import PreviewActionsMixin
+
+        events = []
+
+        class _Video:
+            def __init__(self):
+                self.visible = True
+
+            def hide(self):
+                self.visible = False
+
+            def show(self):
+                self.visible = True
+
+        class _Dialog:
+            def __init__(self):
+                self.video_host = _Video()
+                self.player = None
+
+            def isVisible(self):
+                return True
+
+        class _Host(PreviewActionsMixin):
+            def __init__(self):
+                self.updates = True
+                self.search_page = None
+                self.preview_controller = None
+
+            def setUpdatesEnabled(self, enabled):
+                self.updates = bool(enabled)
+                events.append("thaw" if enabled else "freeze")
+
+            def _rebind_preview_output(self, dialog):
+                events.append("rebind")
+
+        host = _Host()
+        dialog = _Dialog()
+        host._begin_preview_layout_transition(dialog)
+        host._end_preview_layout_transition(dialog)
+
+        self.assertEqual(events, ["freeze", "rebind", "thaw"])
+        self.assertTrue(host.updates)
+        self.assertTrue(dialog.video_host.visible)
+
+    def test_end_transition_docked_path_uses_deduped_schedule(self):
+        from types import SimpleNamespace
+
+        from ui.windows.gui_preview import PreviewActionsMixin
+
+        calls = []
+        player = SimpleNamespace(
+            rebind_output_window=lambda: calls.append("rebind"),
+            _schedule_rebind=lambda *, delay_ms: calls.append(("schedule", delay_ms)),
+        )
+
+        class _Host(PreviewActionsMixin):
+            def __init__(self):
+                self.updates = True
+                self.search_page = None
+                self.preview_controller = SimpleNamespace(vlc_player=player)
+
+            def setUpdatesEnabled(self, enabled):
+                self.updates = bool(enabled)
+
+        host = _Host()
+        host._begin_preview_layout_transition(None)
+        host._end_preview_layout_transition(None, show_video=False)
+
+        self.assertEqual(calls, [("schedule", 80)])
+        self.assertTrue(host.updates)
+
     def test_short_docked_column_keeps_transport_above_detail(self):
         page = SearchPage()
         panel = page.preview_panel

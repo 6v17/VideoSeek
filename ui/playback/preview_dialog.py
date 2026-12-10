@@ -563,6 +563,10 @@ class PreviewDialog(QDialog):
         player = self.player
         if player is None or not player.is_available():
             return
+        schedule = getattr(player, "_schedule_rebind", None)
+        if callable(schedule):
+            schedule(delay_ms=50)
+            return
         QTimer.singleShot(0, player.rebind_output_window)
         QTimer.singleShot(50, player.rebind_output_window)
 

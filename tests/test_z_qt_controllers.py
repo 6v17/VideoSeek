@@ -1315,6 +1315,45 @@ class VlcPreviewPlayerTests(unittest.TestCase):
         player._player.set_xwindow.assert_not_called()
         mock_shot.assert_called_once()
 
+    def test_rebind_retry_dies_after_newer_schedule(self):
+        player = VlcPreviewPlayer(_make_host_widget())
+        player._player = MagicMock()
+        player._released = False
+        host = MagicMock()
+        host.isVisible.return_value = False
+        host.width.return_value = 0
+        host.height.return_value = 0
+        player.host_widget = host
+
+        callbacks = []
+
+        def fake_shot(delay, fn):
+            callbacks.append(fn)
+
+        with patch("ui.playback.vlc_player.QTimer.singleShot", side_effect=fake_shot):
+            player.rebind_output_window()  # arms a retry for the not-ready host
+            stale_retry = callbacks[-1]
+            player._schedule_rebind(delay_ms=80)  # supersedes: bumps generation
+            stale_retry()  # stale retry fires late; must not bind
+
+        player._player.set_hwnd.assert_not_called()
+        player._player.set_nsobject.assert_not_called()
+        player._player.set_xwindow.assert_not_called()
+
+        # A retry armed by the newer schedule still binds once the host is ready.
+        host.isVisible.return_value = True
+        host.width.return_value = 640
+        host.height.return_value = 360
+        host.winId.return_value = 789
+        fresh_retry = callbacks[-1]
+        fresh_retry()
+        if sys.platform == "win32":
+            player._player.set_hwnd.assert_called_once_with(789)
+        else:
+            self.assertTrue(
+                player._player.set_nsobject.called or player._player.set_xwindow.called
+            )
+
     def test_play_waits_until_host_is_visible(self):
         player = VlcPreviewPlayer(_make_host_widget())
         player._player = MagicMock()

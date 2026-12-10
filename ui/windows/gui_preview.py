@@ -492,9 +492,8 @@ class PreviewActionsMixin:
             if hasattr(chrome, "_sync_ui"):
                 chrome._sync_ui()
             chrome.replay_button.setEnabled(bool(chrome_path or path))
-        if player is not None and hasattr(player, "rebind_output_window"):
-            QTimer.singleShot(0, player.rebind_output_window)
-            QTimer.singleShot(80, player.rebind_output_window)
+        if player is not None:
+            self._schedule_player_rebind(player)
 
     def _apply_search_preview_app_fill(self, active: bool) -> None:
         """Hide shell chrome so the in-page player can fill the software UI."""
@@ -597,20 +596,22 @@ class PreviewActionsMixin:
         layout = root.layout() if root is not None else None
         if layout is not None:
             layout.activate()
-        thaw = getattr(self, "setUpdatesEnabled", None)
+        # Rebind the native output while Qt updates are still frozen, so the
+        # first full repaint after thaw already shows the video in place
+        # instead of an empty surface followed by a native rebind flash.
         self._preview_layout_frozen = False
-        if callable(thaw):
-            thaw(True)
         video = getattr(dialog, "video_host", None) if dialog is not None else None
         if show_video and video is not None and dialog is not None and dialog.isVisible():
             video.show()
         if show_video and dialog is not None:
             self._rebind_preview_output(dialog)
-            return
-        player = getattr(getattr(self, "preview_controller", None), "vlc_player", None)
-        if player is not None and hasattr(player, "rebind_output_window"):
-            QTimer.singleShot(0, player.rebind_output_window)
-            QTimer.singleShot(80, player.rebind_output_window)
+        elif dialog is None:
+            player = getattr(getattr(self, "preview_controller", None), "vlc_player", None)
+            if player is not None:
+                self._schedule_player_rebind(player)
+        thaw = getattr(self, "setUpdatesEnabled", None)
+        if callable(thaw):
+            thaw(True)
 
     def _park_docked_preview_surface(self) -> None:
         """Take the docked VLC hwnd off-screen before the column yields."""
@@ -828,18 +829,25 @@ class PreviewActionsMixin:
         )
         dialog.move(x, y)
 
+    def _schedule_player_rebind(self, player, *, delay_ms: int = 80) -> None:
+        """Rebind native output now and once more, cancelling stale rebinds."""
+        if player is None or not hasattr(player, "rebind_output_window"):
+            return
+        schedule = getattr(player, "_schedule_rebind", None)
+        if callable(schedule):
+            schedule(delay_ms=delay_ms)
+            return
+        QTimer.singleShot(0, player.rebind_output_window)
+        if delay_ms > 0:
+            QTimer.singleShot(int(delay_ms), player.rebind_output_window)
+
     def _rebind_preview_output(self, dialog) -> None:
         if getattr(self, "_preview_layout_frozen", False):
             return
         player = getattr(dialog, "player", None)
         if player is None or not hasattr(player, "rebind_output_window"):
             return
-        schedule = getattr(player, "_schedule_rebind", None)
-        if callable(schedule):
-            schedule(delay_ms=80)
-            return
-        QTimer.singleShot(0, player.rebind_output_window)
-        QTimer.singleShot(80, player.rebind_output_window)
+        self._schedule_player_rebind(player)
 
     def _set_preview_fullscreen_button(self, dialog, *, visible: bool) -> None:
         button = getattr(dialog, "fullscreen_button", None)
@@ -1081,8 +1089,7 @@ class PreviewActionsMixin:
         chrome.show_chrome()
         chrome.claim_keyboard_focus()
         if player is not None and player.is_available():
-            QTimer.singleShot(0, player.rebind_output_window)
-            QTimer.singleShot(80, player.rebind_output_window)
+            self._schedule_player_rebind(player)
 
     def _reset_preview_chrome(self):
         chrome = getattr(getattr(self, "search_page", None), "expanded_chrome", None)
@@ -1116,8 +1123,7 @@ class PreviewActionsMixin:
         self.search_page.set_preview_maximized(bool(maximized))
         player = getattr(self.preview_controller, "vlc_player", None)
         if player is not None and player.is_available():
-            QTimer.singleShot(0, player.rebind_output_window)
-            QTimer.singleShot(80, player.rebind_output_window)
+            self._schedule_player_rebind(player)
 
     def _collapse_preview_maximize(self):
         if self.search_page.is_preview_maximized():
