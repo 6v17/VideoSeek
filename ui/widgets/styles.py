@@ -2372,7 +2372,7 @@ QSplitter#SearchWorkspaceSplitter::handle:pressed {
     background: __LINE_STRONG__;
 }
 #VideoContainer {
-    background: __VIDEO_BG__;
+    background: __VIDEO_MAT__;
     border: 1px solid __LINE__;
     border-radius: __RADIUS_MD__;
 }
@@ -4338,6 +4338,7 @@ THEME_COLORS_DARK_BASE = {
     "FOCUS_RING": "rgba(96,165,250,0.45)",
     "SCRIM": "rgba(0,0,0,0.45)",
     "VIDEO_BG": "#141414",
+    "VIDEO_MAT": "#141414",
     "NOTICE_BG": "#1e3a5f",
     "NOTICE_LINE": "#60a5fa",
     "NOTICE_TEXT": "#e8f1ff",
@@ -4385,6 +4386,7 @@ THEME_COLORS_LIGHT_BASE = {
     "FOCUS_RING": "rgba(0,120,212,0.40)",
     "SCRIM": "rgba(0,0,0,0.25)",
     "VIDEO_BG": "#f7f7f7",
+    "VIDEO_MAT": "#141414",
     "NOTICE_BG": "#e8f3fc",
     "NOTICE_LINE": "#0078d4",
     "NOTICE_TEXT": "#0b3b66",

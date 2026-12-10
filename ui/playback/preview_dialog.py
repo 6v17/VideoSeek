@@ -61,6 +61,10 @@ class _PreviewVideoHost(QWidget):
         self._player = None
         self.setObjectName("VideoContainer")
         self.setAttribute(Qt.WA_NativeWindow, True)
+        # The stylesheet mat must paint inside the native window too; without
+        # this the win32 default background shows as a white block until the
+        # first decoded frame lands.
+        self.setAttribute(Qt.WA_StyledBackground, True)
         dont_native_ancestors = getattr(Qt.WidgetAttribute, "WA_DontCreateNativeAncestors", None)
         if dont_native_ancestors is not None:
             self.setAttribute(dont_native_ancestors, True)
