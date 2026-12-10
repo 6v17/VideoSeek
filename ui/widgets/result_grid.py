@@ -326,6 +326,11 @@ class ResultGridCard(QFrame):
         self._hover_timer.setSingleShot(True)
         self._hover_timer.setInterval(_OVERLAY_SHOW_DELAY_MS)
         self._hover_timer.timeout.connect(self._show_overlay_now)
+        # Loading placeholder: breathe the thumb background until the frame lands.
+        self._shimmer_timer = QTimer(self)
+        self._shimmer_timer.setInterval(650)
+        self._shimmer_timer.timeout.connect(self._toggle_shimmer)
+        self._shimmer_phase = False
 
         thumb_grid.addWidget(self.thumb_label, 0, 0)
         root.addWidget(self.thumb_wrap)
@@ -382,8 +387,10 @@ class ResultGridCard(QFrame):
         if thumb_wrap is not None and watched is thumb_wrap:
             et = event.type()
             if et == QEvent.Type.Enter:
+                self._set_hovered(True)
                 self._request_overlay(True)
             elif et == QEvent.Type.Leave:
+                self._set_hovered(False)
                 self._request_overlay(False)
         return super().eventFilter(watched, event)
 
@@ -432,6 +439,40 @@ class ResultGridCard(QFrame):
             return
         self.setProperty("selected", selected)
         repolish_widget(self)
+        # The selected accent frame lives on the ThumbPreview surface; a parent
+        # polish alone leaves the child's rule cached.
+        repolish_widget(self.thumb_label)
+
+    def _set_hovered(self, hovered: bool) -> None:
+        """Drive the QSS :hover border without WA_Hover on the whole card.
+
+        WA_Hover would restyle every child each time the pointer crosses the
+        grid; the wrap Enter/Leave events give the same affordance for one card.
+        """
+        hovered = bool(hovered)
+        if bool(self.property("hovered")) == hovered:
+            return
+        self.setProperty("hovered", hovered)
+        repolish_widget(self)
+
+    def _start_shimmer(self) -> None:
+        # The visible thumb surface is the ThumbPreview label, not the wrap:
+        # the label carries its own FIELD background and covers the wrap.
+        self._shimmer_phase = False
+        self.thumb_label.setProperty("shimmer", "a")
+        repolish_widget(self.thumb_label)
+        self._shimmer_timer.start()
+
+    def _stop_shimmer(self) -> None:
+        self._shimmer_timer.stop()
+        if self.thumb_label.property("shimmer"):
+            self.thumb_label.setProperty("shimmer", "")
+            repolish_widget(self.thumb_label)
+
+    def _toggle_shimmer(self) -> None:
+        self._shimmer_phase = not self._shimmer_phase
+        self.thumb_label.setProperty("shimmer", "b" if self._shimmer_phase else "a")
+        repolish_widget(self.thumb_label)
 
     def _thumb_contains_cursor(self) -> bool:
         pos = self.thumb_wrap.mapFromGlobal(QCursor.pos())
@@ -532,10 +573,12 @@ class ResultGridCard(QFrame):
 
     def set_thumbnail(self, pixmap) -> None:
         if pixmap is None or (isinstance(pixmap, QPixmap) and pixmap.isNull()):
+            self._stop_shimmer()
             self._source_pixmap = None
             self.thumb_label.setPixmap(QPixmap())
             self.thumb_label.setText("—")
             return
+        self._stop_shimmer()
         self._source_pixmap = pixmap
         self._paint_thumbnail(pixmap)
 
@@ -719,6 +762,7 @@ class ResultGridCard(QFrame):
         self._source_pixmap = None
         self.thumb_label.setPixmap(QPixmap())
         self.thumb_label.setText(loading_text)
+        self._start_shimmer()
 
         base_name = video_display_name(self._video_path)
         if self._match_kind in {"dialogue", "tags"} and matched_text:
@@ -775,6 +819,7 @@ class ResultGridCard(QFrame):
         self._overlay_wanted = False
         self.action_overlay.hide()
         self.set_selected(False)
+        self._set_hovered(False)
         self.updateGeometry()
 
 
@@ -1242,6 +1287,7 @@ class ResultGrid(QScrollArea):
         if isinstance(idx, int) and self._bound.get(idx) is card:
             self._bound.pop(idx, None)
         card._logical_index = None
+        card._stop_shimmer()
         card.hide()
         self._grid.removeWidget(card)
 

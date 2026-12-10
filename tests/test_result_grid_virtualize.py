@@ -299,6 +299,42 @@ class ResultGridVirtualizeTests(unittest.TestCase):
         self.assertEqual(card._overlay_buttons[0].objectName(), "GhostButton")
         grid.hide()
 
+    def test_loading_placeholder_shimmer_lifecycle(self):
+        """A bound card breathes until the frame lands; unbind stops the timer."""
+        grid = self._show_grid(6)
+        card = next(c for c in grid._cards if c.isVisible() and c._logical_index is not None)
+        self.assertTrue(card._shimmer_timer.isActive())
+        self.assertEqual(card.thumb_label.property("shimmer"), "a")
+        card._toggle_shimmer()
+        self.assertEqual(card.thumb_label.property("shimmer"), "b")
+        card._toggle_shimmer()
+        self.assertEqual(card.thumb_label.property("shimmer"), "a")
+        pix = QPixmap(40, 24)
+        pix.fill(Qt.GlobalColor.red)
+        card.set_thumbnail(pix)
+        self.assertFalse(card._shimmer_timer.isActive())
+        self.assertFalse(bool(card.thumb_label.property("shimmer")))
+        grid.hide()
+
+    def test_shimmer_stops_when_unbound(self):
+        grid = self._show_grid(80, height=320)
+        card = next(c for c in grid._cards if c.isVisible() and c._logical_index is not None)
+        self.assertTrue(card._shimmer_timer.isActive())
+        grid._unbind_card(card)
+        self.assertFalse(card._shimmer_timer.isActive())
+        grid.hide()
+
+    def test_hover_property_drives_card_border(self):
+        grid = self._show_grid(6)
+        card = next(c for c in grid._cards if c.isVisible() and c._logical_index is not None)
+        self.assertFalse(bool(card.property("hovered")))
+        card._set_hovered(True)
+        self.assertTrue(bool(card.property("hovered")))
+        card._set_hovered(True)  # no-op, no repolish storm
+        card._set_hovered(False)
+        self.assertFalse(bool(card.property("hovered")))
+        grid.hide()
+
 
 if __name__ == "__main__":
     unittest.main()

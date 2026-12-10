@@ -46,8 +46,15 @@ QMenu::separator {
     border-right: 1px solid __LINE__;
     border-radius: 0px;
 }
-#PageHeader, #PanelCard, #SubPanelCard {
+#PageHeader {
     background: __PANEL__;
+    border: 1px solid __LINE__;
+    border-radius: __RADIUS_LG__;
+}
+/* Cards sit above the window: a hair of vertical tonality reads as lift,
+   complementing the drop shadow VSCard attaches in code. */
+#PanelCard, #SubPanelCard {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 __PANEL_RAISED__, stop:1 __PANEL_DEEP__);
     border: 1px solid __LINE__;
     border-radius: __RADIUS_LG__;
 }
@@ -2503,14 +2510,28 @@ _STYLE_PAGES = """/* Inline cell editors: global QLineEdit padding is too fat fo
     border: 1px solid __LINE__;
     border-radius: 0;
 }
+#ResultGridCard[hovered="true"] {
+    border-color: __ACCENT_SOFT_HOVER__;
+}
 #ResultGridCard[selected="true"] {
     border-color: __ACCENT__;
     background: __ACCENT_SOFT__;
+}
+#ResultGridCard[selected="true"] #ThumbPreview {
+    border-color: __ACCENT__;
 }
 #ResultGridThumb {
     background: __TRACK__;
     border: none;
     border-radius: 0;
+}
+/* Loading placeholder: the thumb surface breathes between two neutral tones
+   until the decoded frame arrives (timer toggles the property in ResultGridCard). */
+#ThumbPreview[shimmer="a"] {
+    background: __TRACK__;
+}
+#ThumbPreview[shimmer="b"] {
+    background: __FIELD__;
 }
 #ResultGridRank {
     background: __ACCENT_SOFT__;
@@ -4294,6 +4315,8 @@ THEME_COLORS_DARK_BASE = {
     "DANGER_SOFT": "#4c1d1d",
     "SIDEBAR": "#0a0a0a",
     "PANEL": "#323232",
+    "PANEL_RAISED": "#3a3a3a",
+    "PANEL_DEEP": "#323232",
     "FIELD": "#242424",
     "HERO": "#222222",
     "HERO_LINE": "#454545",
@@ -4339,6 +4362,8 @@ THEME_COLORS_LIGHT_BASE = {
     "DANGER_SOFT": "#fde7e9",
     "SIDEBAR": "#f3f3f3",
     "PANEL": "#ffffff",
+    "PANEL_RAISED": "#ffffff",
+    "PANEL_DEEP": "#f8f8f8",
     "FIELD": "#f3f3f3",
     "HERO": "#fafafa",
     "HERO_LINE": "#e7e7e7",

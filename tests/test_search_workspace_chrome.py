@@ -5,8 +5,9 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QPropertyAnimation
 from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QScrollArea
 
 from src.app.indexing_progress import build_progress_token
@@ -156,6 +157,74 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         self.app.processEvents()
         self.assertTrue(page.preview_panel.isVisible())
         self.assertGreaterEqual(page.compare_splitter.sizes()[1], 320)
+        page.hide()
+
+    def _pump_until_idle(self, page):
+        for _ in range(300):
+            running = False
+            for anim in (
+                getattr(page, "_splitter_animation", None),
+                getattr(page, "_height_animation", None),
+            ):
+                if anim is None:
+                    continue
+                try:
+                    if anim.state() == QPropertyAnimation.State.Running:
+                        running = True
+                        break
+                except RuntimeError:
+                    continue  # DeleteWhenStopped already reclaimed it
+            if not running:
+                break
+            QTest.qWait(10)
+        self.app.processEvents()
+
+    def test_preview_collapse_animates_and_lands_on_the_same_end_state(self):
+        page = SearchPage()
+        page.resize(1400, 800)
+        page.show()
+        self.app.processEvents()
+        page._motion_enabled = lambda: True  # offscreen would otherwise stay frame-exact
+
+        page.set_preview_collapsed(True, emit=False)
+        self.assertIsNotNone(page._splitter_animation)
+        self._pump_until_idle(page)
+        self.assertTrue(page.preview_collapsed)
+        self.assertFalse(page.preview_panel.isVisible())
+        self.assertTrue(page.btn_preview_restore.isVisible())
+        self.assertLessEqual(page.preview_column.maximumWidth(), 36)
+        self.assertLessEqual(page.compare_splitter.sizes()[1], 48)
+
+        page.set_preview_collapsed(False, emit=False)
+        self.assertIsNotNone(page._splitter_animation)
+        self._pump_until_idle(page)
+        self.assertFalse(page.preview_collapsed)
+        self.assertTrue(page.preview_panel.isVisible())
+        self.assertFalse(page.btn_preview_restore.isVisible())
+        self.assertGreaterEqual(page.preview_column.maximumWidth(), 320)
+        page.hide()
+
+    def test_search_collapse_animates_and_lands_on_the_same_end_state(self):
+        page = SearchPage()
+        page.resize(1400, 800)
+        page.show()
+        self.app.processEvents()
+        page._motion_enabled = lambda: True
+        expanded_h = int(page.search_panel.height())
+
+        page.set_search_collapsed(True, emit=False)
+        self.assertIsNotNone(page._height_animation)
+        self._pump_until_idle(page)
+        self.assertTrue(page.search_collapsed)
+        self.assertFalse(page.search_panel.search_body.isVisible())
+        self.assertLess(int(page.search_panel.height()), expanded_h)
+        # The finish hook re-pins the fixed height.
+        self.assertEqual(page.search_panel.maximumHeight(), page.search_panel.minimumHeight())
+
+        page.set_search_collapsed(False, emit=False)
+        self._pump_until_idle(page)
+        self.assertTrue(page.search_panel.search_body.isVisible())
+        self.assertGreaterEqual(int(page.search_panel.height()), expanded_h - 2)
         page.hide()
 
     def test_gallery_tab_swaps_the_player_for_the_still_board(self):

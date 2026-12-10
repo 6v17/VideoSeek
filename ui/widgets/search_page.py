@@ -1,7 +1,9 @@
 """Search page: query card, docked preview, and the result list."""
 
-from PySide6.QtCore import QPoint, QSize, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+import os
+
+from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QSize, QTimer, QVariantAnimation, Qt, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -29,6 +31,10 @@ from ui.widgets.scaffold import PageScaffold, VSCard, make_runtime_banner
 from ui.widgets.search_panel import SearchPanel
 
 _DOCKED_PREVIEW_WIDTH = 470
+
+# Panel fold / preview dock glide. Short enough to feel snappy, long enough
+# to read as motion rather than a layout snap.
+_COLLAPSE_TRANSITION_MS = 180
 
 def _view_mode_ink(button: QPushButton) -> QColor:
     """Match the segment colors: muted, text on hover, accent when selected."""
@@ -833,11 +839,88 @@ class SearchPage(QWidget):
         """Fold the query body. The same button stays on the left of the card."""
         collapsed = bool(collapsed)
         self._search_collapsed = collapsed
-        self.search_panel.set_query_collapsed(collapsed)
+        panel = self.search_panel
+        from_h = int(panel.height())
+        panel.set_query_collapsed(collapsed)
         self._apply_search_collapse_label()
+        if self._motion_enabled():
+            self._animate_height(panel, int(panel.height()), from_h=from_h)
         self._schedule_video_follow()
         if emit:
             self.search_collapsed_changed.emit(collapsed)
+
+    def _motion_enabled(self) -> bool:
+        """Panel motion is for on-screen sessions; tests stay frame-exact."""
+        if os.environ.get("VIDEOSEEK_TEST_MODE"):
+            return False
+        app = QGuiApplication.instance()
+        if app is None or str(app.platformName()).lower() == "offscreen":
+            return False
+        window = self.window()
+        return bool(self.isVisible() and (window is None or window.isVisible()))
+
+    def _animate_height(self, widget, target_h: int, *, from_h: int | None = None) -> QPropertyAnimation | None:
+        """Slide a fixed-height card to its new height, then re-pin it."""
+        start_h = int(widget.height()) if from_h is None else int(from_h)
+        target_h = int(target_h)
+        previous = getattr(self, "_height_animation", None)
+        if previous is not None:
+            try:
+                previous.stop()
+            except RuntimeError:
+                pass  # DeleteWhenStopped already reclaimed it
+            self._height_animation = None
+        if start_h == target_h:
+            return None
+        widget.setMinimumHeight(0)
+        anim = QPropertyAnimation(widget, b"maximumHeight", self)
+        anim.setDuration(_COLLAPSE_TRANSITION_MS)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.setStartValue(start_h)
+        anim.setEndValue(target_h)
+
+        def _finish() -> None:
+            widget.setFixedHeight(target_h)
+            self._schedule_video_follow()
+
+        anim.finished.connect(_finish)
+        self._height_animation = anim
+        anim.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        return anim
+
+    def _animate_splitter(self, target_left: int, target_right: int, *, on_done=None) -> QVariantAnimation:
+        """Move the compare splitter to new sizes over the transition window."""
+        splitter = self.compare_splitter
+        start = [int(v) for v in splitter.sizes()]
+        if len(start) != 2:
+            splitter.setSizes([int(target_left), int(target_right)])
+            if on_done is not None:
+                on_done()
+            return None
+        target_left, target_right = int(target_left), int(target_right)
+        anim = QVariantAnimation(self)
+        anim.setDuration(_COLLAPSE_TRANSITION_MS)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+
+        def _step(value) -> None:
+            t = float(value)
+            left = round(start[0] + (target_left - start[0]) * t)
+            right = round(start[1] + (target_right - start[1]) * t)
+            splitter.setSizes([left, right])
+
+        def _finish() -> None:
+            splitter.setSizes([target_left, target_right])
+            self._schedule_video_follow()
+            if on_done is not None:
+                on_done()
+
+        anim.valueChanged.connect(_step)
+        anim.finished.connect(_finish)
+        self._splitter_animation = anim
+        anim.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
+        return anim
 
     def set_preview_collapsed(self, collapsed: bool, *, emit: bool = True) -> None:
         """Hide the player card and keep a restore tab on the right edge."""
@@ -845,6 +928,14 @@ class SearchPage(QWidget):
         self._preview_collapsed = collapsed
         splitter = self.compare_splitter
         column = self.preview_column
+        animate = self._motion_enabled()
+        previous = getattr(self, "_splitter_animation", None)
+        if previous is not None:
+            try:
+                previous.stop()
+            except RuntimeError:
+                pass  # DeleteWhenStopped already reclaimed it
+            self._splitter_animation = None
         if collapsed:
             sizes = splitter.sizes()
             if len(sizes) == 2 and int(sizes[1]) > 80:
@@ -855,14 +946,22 @@ class SearchPage(QWidget):
                 board.hide()
             self.btn_preview_restore.show()
             column.setMinimumWidth(36)
-            column.setMaximumWidth(36)
             total = max(int(splitter.width()), sum(int(part) for part in sizes))
             if total > 80:
-                splitter.setSizes([max(0, total - 36), 36])
+                if animate:
+                    self._animate_splitter(
+                        max(0, total - 36),
+                        36,
+                        on_done=lambda: column.setMaximumWidth(36),
+                    )
+                else:
+                    column.setMaximumWidth(36)
+                    splitter.setSizes([max(0, total - 36), 36])
+            else:
+                column.setMaximumWidth(36)
         else:
             self.btn_preview_restore.hide()
             _results_floor, _results_pref, preview_floor, _preview_pref = self._column_width_bounds()
-            column.setMinimumWidth(preview_floor)
             column.setMaximumWidth(16777215)
             self._sync_docked_preview_face()
             sizes = splitter.sizes()
@@ -870,15 +969,32 @@ class SearchPage(QWidget):
             target = max(preview_floor, int(self._preview_width_before_collapse or _DOCKED_PREVIEW_WIDTH))
             if total > preview_floor + _results_floor:
                 target = min(target, total - _results_floor)
-            if total > target + 80:
-                splitter.setSizes([max(0, total - target), target])
-            self._fit_compare_columns()
-            fit = getattr(self.preview_panel, "_fit_host_aspect", None)
-            if callable(fit):
-                QTimer.singleShot(0, fit)
+            if animate and total > target + 80:
+                column.setMinimumWidth(36)
+                self._animate_splitter(
+                    max(0, total - target),
+                    target,
+                    on_done=lambda: self._finish_preview_expand(preview_floor),
+                )
+            else:
+                column.setMinimumWidth(preview_floor)
+                if total > target + 80:
+                    splitter.setSizes([max(0, total - target), target])
+                self._fit_compare_columns()
+                fit = getattr(self.preview_panel, "_fit_host_aspect", None)
+                if callable(fit):
+                    QTimer.singleShot(0, fit)
         self._schedule_video_follow()
         if emit:
             self.preview_collapsed_changed.emit(collapsed)
+
+    def _finish_preview_expand(self, preview_floor: int) -> None:
+        column = self.preview_column
+        column.setMinimumWidth(preview_floor)
+        self._fit_compare_columns()
+        fit = getattr(self.preview_panel, "_fit_host_aspect", None)
+        if callable(fit):
+            QTimer.singleShot(0, fit)
 
     def yield_preview_column(self, yielded: bool) -> None:
         """Give the docked column to the large preview. The info card width stays fixed."""
