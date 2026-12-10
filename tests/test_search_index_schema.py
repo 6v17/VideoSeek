@@ -169,15 +169,15 @@ class SearchIndexSchemaTests(unittest.TestCase):
             with patch("src.storage.config_store.get_local_model_asset_dirs", return_value={"base_dir": lib_root}), patch(
                 "src.storage.lance_search_index.lance_search_is_ready", return_value=True
             ), patch(
-                "src.storage.lance_search_index.lance_video_has_vectors", return_value=False
-            ) as has_vectors:
+                "src.storage.lance_search_index.get_lance_indexed_video_ids", return_value=frozenset({"other"})
+            ) as indexed_vids:
                 self.assertFalse(library_index_is_ready(lib_root, meta=meta))
-                has_vectors.assert_called_once_with(lib_root, "abc123")
+                indexed_vids.assert_called_once_with(lib_root)
 
             with patch("src.storage.config_store.get_local_model_asset_dirs", return_value={"base_dir": lib_root}), patch(
                 "src.storage.lance_search_index.lance_search_is_ready", return_value=True
             ), patch(
-                "src.storage.lance_search_index.lance_video_has_vectors", return_value=True
+                "src.storage.lance_search_index.get_lance_indexed_video_ids", return_value=frozenset({"abc123"})
             ):
                 self.assertTrue(library_index_is_ready(lib_root, meta=meta))
 

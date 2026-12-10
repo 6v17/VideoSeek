@@ -60,7 +60,7 @@ def needs_search_index_upgrade(meta, config=None) -> bool:
 def library_index_is_ready(library_path: str, config=None, *, meta=None) -> bool:
     from src.storage.asset_store import load_model_metadata
     from src.storage.config_store import get_local_model_asset_dirs
-    from src.storage.lance_search_index import lance_search_is_ready, lance_video_has_vectors
+    from src.storage.lance_search_index import get_lance_indexed_video_ids, lance_search_is_ready
 
     if meta is None:
         meta = load_model_metadata(config=config)
@@ -69,7 +69,10 @@ def library_index_is_ready(library_path: str, config=None, *, meta=None) -> bool
     profile_base_dir = get_local_model_asset_dirs(config=config)["base_dir"]
     if not lance_search_is_ready(profile_base_dir):
         return False
-    # meta says "ready" is not enough: at least one ready vid must have frame rows in Lance.
+    # Reuse the mtime-cached indexed video_id set so stale libraries do not do O(K) count_rows probes.
+    indexed_vids = get_lance_indexed_video_ids(profile_base_dir)
+    if not indexed_vids:
+        return False
     lib_key = canonicalize_library_path(library_path)
     for root_path, lib_data in (meta or {}).get("libraries", {}).items():
         if canonicalize_library_path(root_path) != lib_key:
@@ -78,7 +81,7 @@ def library_index_is_ready(library_path: str, config=None, *, meta=None) -> bool
             if str(info.get("asset_state", "")).strip().lower() != "ready":
                 continue
             vid = str(info.get("vid", "")).strip()
-            if vid and lance_video_has_vectors(profile_base_dir, vid):
+            if vid and vid in indexed_vids:
                 return True
     return False
 
