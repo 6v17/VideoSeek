@@ -354,6 +354,30 @@ class SearchResultTableModel(QAbstractTableModel):
         index = self.index(row, int(LocalSearchCol.PREVIEW))
         self.dataChanged.emit(index, index, [ThumbRole, Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.DecorationRole])
 
+    def evict_thumbs_outside(self, keep_lo: int, keep_hi: int) -> int:
+        """Null decoded thumbnails outside the retention ring.
+
+        Thumbnails are refillable from the bounded LRU thumb cache, so rows
+        the user scrolled far past must not pin one pixmap each for the whole
+        session. Emits one column-wide dataChanged; the view only repaints
+        what is actually visible, and evicted rows are off-screen here.
+        """
+        lo = int(keep_lo)
+        hi = int(keep_hi)
+        evicted = 0
+        for i, row in enumerate(self._rows):
+            if lo <= i <= hi:
+                continue
+            if row.get("thumb") is not None:
+                row["thumb"] = None
+                evicted += 1
+        if evicted:
+            count = len(self._rows)
+            top = self.index(0, int(LocalSearchCol.PREVIEW))
+            bottom = self.index(count - 1, int(LocalSearchCol.PREVIEW))
+            self.dataChanged.emit(top, bottom, [ThumbRole])
+        return evicted
+
     def row_dict(self, row: int) -> dict[str, Any] | None:
         if row < 0 or row >= len(self._rows):
             return None

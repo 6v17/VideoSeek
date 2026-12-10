@@ -223,6 +223,11 @@ class ResultTable(QTableView):
 
     group_toggle_requested = Signal(int)
 
+    # Screens of decoded thumbnails to keep around the viewport. Same policy
+    # as ResultGrid: refillable from the LRU thumb cache, so scrolled-past
+    # rows must not pin one ~40 KB pixmap each for the session.
+    _THUMB_RETAIN_SCREENS = 2
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.spec = LOCAL_SEARCH_TABLE_SPEC
@@ -790,6 +795,17 @@ class ResultTable(QTableView):
         last = min(count - 1, bottom + 1)
         return first, last
 
+    def _evict_offscreen_thumbs(self, first: int, last: int) -> None:
+        """Drop decoded thumbnails far outside the visible row window."""
+        count = self.result_model.rowCount()
+        if count <= 0:
+            return
+        window = max(1, int(last) - int(first) + 1)
+        margin = window * self._THUMB_RETAIN_SCREENS
+        keep_lo = max(0, int(first) - margin)
+        keep_hi = min(count - 1, int(last) + margin)
+        self.result_model.evict_thumbs_outside(keep_lo, keep_hi)
+
     def _make_action_widget(self, row: int):
         ent = self.result_model.row_dict(row) or {}
         handlers = self.result_model.action_handlers()
@@ -824,6 +840,7 @@ class ResultTable(QTableView):
             self._close_all_action_editors()
             return
         wanted = set(range(first, last + 1))
+        self._evict_offscreen_thumbs(first, last)
         for row in list(self._open_action_rows):
             if row not in wanted or row >= count:
                 index = self.result_model.index(row, int(LocalSearchCol.ACTIONS))

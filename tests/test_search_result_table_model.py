@@ -128,6 +128,34 @@ class SearchResultTableModelTests(unittest.TestCase):
         model.set_thumbnail(1, None)
         self.assertIsNone(model.data(model.index(1, LocalSearchCol.PREVIEW), ThumbRole))
 
+    def test_evict_thumbs_outside_keeps_ring_and_signals_once(self):
+        model = SearchResultTableModel()
+        model.set_hits(_hits(50), texts=_texts())
+        pix = QPixmap(32, 18)
+        pix.fill(Qt.GlobalColor.red)
+        for i in range(50):
+            model.set_thumbnail(i, pix)
+        changed = []
+        model.dataChanged.connect(
+            lambda top, bottom, roles: changed.append((top.row(), bottom.row(), list(roles)))
+        )
+        evicted = model.evict_thumbs_outside(20, 29)
+        self.assertEqual(evicted, 40)  # rows 0..19 and 30..49
+        self.assertEqual(len(changed), 1)  # one column-wide signal, not 40
+        top, bottom, roles = changed[0]
+        self.assertEqual((top, bottom), (0, 49))
+        self.assertIn(ThumbRole, roles)
+        for i in range(50):
+            got = model.data(model.index(i, LocalSearchCol.PREVIEW), ThumbRole)
+            if 20 <= i <= 29:
+                self.assertIsNotNone(got)
+            else:
+                self.assertIsNone(got)
+        # A pass with nothing to evict must not emit a signal storm.
+        changed.clear()
+        self.assertEqual(model.evict_thumbs_outside(0, 49), 0)
+        self.assertEqual(changed, [])
+
     def test_result_table_opens_action_editors_only_for_visible_rows(self):
         table = ResultTable()
         table.resize(900, 400)
@@ -311,6 +339,40 @@ class SearchResultTableModelTests(unittest.TestCase):
         QTest.mouseMove(table.viewport(), second)
         self.app.processEvents()
         self.assertEqual(table.hover_row, 1)
+        table.hide()
+
+    def test_result_table_evicts_thumbs_far_outside_viewport(self):
+        """Scroll-past rows must not pin decoded thumbnails for the session."""
+        table = ResultTable()
+        table.resize(900, 400)
+        table.show()
+        self.app.processEvents()
+        table.populate_results(_hits(300), lambda *_a: None, lambda *_a: None, lambda *_a: None, _texts())
+        self.app.processEvents()
+        self.app.processEvents()
+        pix = QPixmap(40, 24)
+        pix.fill(Qt.GlobalColor.blue)
+        # Simulate a full scroll-through: every row got its pixmap decoded.
+        for i in range(300):
+            table.set_thumbnail(i, pix)
+        bar = table.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        bar.setValue(bar.maximum())
+        table._on_vertical_scroll()
+        self.app.processEvents()
+        self.app.processEvents()
+        first, last = table._visible_row_span()
+        window = last - first + 1
+        margin = window * ResultTable._THUMB_RETAIN_SCREENS
+        keep_lo = max(0, first - margin)
+        keep_hi = min(299, last + margin)
+        self.assertIsNone(table.thumbnail_pixmap(0))
+        self.assertIsNotNone(table.thumbnail_pixmap(299))
+        # A row inside the retention ring but outside the window survives.
+        ring = max(0, first - 1)
+        self.assertGreaterEqual(ring, keep_lo)
+        self.assertLess(ring, first)
+        self.assertIsNotNone(table.thumbnail_pixmap(ring))
         table.hide()
 
     def test_scroll_keeps_hover_on_the_same_row(self):
