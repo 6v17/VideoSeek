@@ -156,6 +156,31 @@ class SearchIndexSchemaTests(unittest.TestCase):
             self.assertFalse(os.path.exists(faiss_file))
             self.assertFalse(os.path.isdir(library_root))
 
+    def test_library_index_ready_requires_lance_rows_for_ready_vid(self):
+        from src.services.search_index_schema import library_index_is_ready
+
+        with tempfile.TemporaryDirectory() as lib_root:
+            meta = {
+                "search_index_schema_version": SEARCH_INDEX_SCHEMA_V2,
+                "libraries": {
+                    lib_root: {"files": {"clip.mp4": {"asset_state": "ready", "vid": "abc123"}}},
+                },
+            }
+            with patch("src.storage.config_store.get_local_model_asset_dirs", return_value={"base_dir": lib_root}), patch(
+                "src.storage.lance_search_index.lance_search_is_ready", return_value=True
+            ), patch(
+                "src.storage.lance_search_index.lance_video_has_vectors", return_value=False
+            ) as has_vectors:
+                self.assertFalse(library_index_is_ready(lib_root, meta=meta))
+                has_vectors.assert_called_once_with(lib_root, "abc123")
+
+            with patch("src.storage.config_store.get_local_model_asset_dirs", return_value={"base_dir": lib_root}), patch(
+                "src.storage.lance_search_index.lance_search_is_ready", return_value=True
+            ), patch(
+                "src.storage.lance_search_index.lance_video_has_vectors", return_value=True
+            ):
+                self.assertTrue(library_index_is_ready(lib_root, meta=meta))
+
     def test_get_library_search_index_status(self):
         with tempfile.TemporaryDirectory() as lib_root:
             meta_v1 = {
