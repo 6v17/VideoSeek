@@ -16,6 +16,72 @@ class ThumbCacheTests(unittest.TestCase):
         self.assertEqual(cache.get(key_b), "pixmap-b")
         self.assertEqual(cache.get(key_c), "pixmap-c")
 
+    def test_byte_budget_evicts_oldest_entry(self):
+        from PySide6.QtGui import QImage
+        from PySide6.QtWidgets import QApplication
+
+        _app = QApplication.instance() or QApplication([])
+        cache = ThumbPixmapCache(max_entries=100, max_bytes=400)
+        keys = [cache.make_key(f"{name}.mp4", 1.0, 8, 8) for name in "abc"]
+        for key in keys:
+            image = QImage(8, 8, QImage.Format_RGB888)
+            image.fill(1)
+            cache.put(key, image)
+
+        # 3 x 192 bytes = 576 > 400: the oldest entry is evicted.
+        self.assertIsNone(cache.get(keys[0]))
+        self.assertIsNotNone(cache.get(keys[1]))
+        self.assertIsNotNone(cache.get(keys[2]))
+        self.assertLessEqual(cache.total_bytes, 400)
+
+    def test_single_entry_larger_than_byte_budget_is_evicted(self):
+        from PySide6.QtGui import QImage
+        from PySide6.QtWidgets import QApplication
+
+        _app = QApplication.instance() or QApplication([])
+        cache = ThumbPixmapCache(max_entries=100, max_bytes=100)
+        key = cache.make_key("a.mp4", 1.0, 8, 8)
+        image = QImage(8, 8, QImage.Format_RGB888)
+        image.fill(1)
+
+        cache.put(key, image)
+
+        self.assertIsNone(cache.get(key))
+        self.assertEqual(cache.total_bytes, 0)
+
+    def test_replacing_same_key_keeps_byte_total_accurate(self):
+        from PySide6.QtGui import QImage
+        from PySide6.QtWidgets import QApplication
+
+        _app = QApplication.instance() or QApplication([])
+        cache = ThumbPixmapCache(max_entries=100, max_bytes=400)
+        key = cache.make_key("a.mp4", 1.0, 8, 8)
+
+        cache.put(key, QImage(8, 8, QImage.Format_RGB888))
+        cache.put(key, QImage(8, 8, QImage.Format_RGB888))
+
+        self.assertEqual(len(cache._entries), 1)
+        self.assertEqual(cache.total_bytes, 192)
+
+    def test_byte_budget_respects_recent_access(self):
+        from PySide6.QtGui import QImage
+        from PySide6.QtWidgets import QApplication
+
+        _app = QApplication.instance() or QApplication([])
+        cache = ThumbPixmapCache(max_entries=100, max_bytes=580)
+        keys = [cache.make_key(f"{name}.mp4", 1.0, 8, 8) for name in "abc"]
+        for key in keys:
+            cache.put(key, QImage(8, 8, QImage.Format_RGB888))
+        self.assertIsNotNone(cache.get(keys[0]))
+
+        cache.put(cache.make_key("d.mp4", 1.0, 8, 8), QImage(8, 8, QImage.Format_RGB888))
+
+        # 4 x 192 = 768 > 580 evicts the least-recently-used entry (b), not the
+        # one we just read back (a).
+        self.assertIsNotNone(cache.get(keys[0]))
+        self.assertIsNone(cache.get(keys[1]))
+        self.assertIsNotNone(cache.get(keys[2]))
+
     def test_qimage_put_and_get_do_not_share_the_instance(self):
         from PySide6.QtGui import QImage
         from PySide6.QtWidgets import QApplication

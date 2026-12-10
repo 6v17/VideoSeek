@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections import OrderedDict
 
 import numpy as np
 
@@ -21,8 +22,29 @@ logger = get_logger("search_assets")
 _CACHE_LOCK = threading.Lock()
 _FRAME_ASSET_CACHE = {"key": None, "value": (None, None, None)}
 _CHUNK_ASSET_CACHE = {"key": None, "value": (None, None, None)}
-_LIBRARY_FRAME_ASSET_CACHE: dict[tuple, tuple] = {}
-_LIBRARY_CHUNK_ASSET_CACHE: dict[tuple, tuple] = {}
+# Each library-scoped entry holds that library's full float32 vector matrix in
+# RAM, and cache keys embed the Lance state mtime, so re-indexing mints a new
+# key while the stale matrix lingers. Bound the caches (LRU) so neither many
+# libraries nor repeated re-indexes can grow memory without limit.
+_MAX_LIBRARY_ASSET_ENTRIES = 4
+_LIBRARY_FRAME_ASSET_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
+_LIBRARY_CHUNK_ASSET_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
+
+
+def _library_cache_get(cache: OrderedDict, cache_key) -> tuple | None:
+    with _CACHE_LOCK:
+        if cache_key not in cache:
+            return None
+        cache.move_to_end(cache_key)
+        return cache[cache_key]
+
+
+def _library_cache_set(cache: OrderedDict, cache_key, value) -> None:
+    with _CACHE_LOCK:
+        cache[cache_key] = value
+        cache.move_to_end(cache_key)
+        while len(cache) > _MAX_LIBRARY_ASSET_ENTRIES:
+            cache.popitem(last=False)
 
 
 def invalidate_search_asset_caches() -> None:
@@ -126,16 +148,15 @@ def load_library_frame_search_assets(library_path, config):
         table_name="frames",
     )
     if cache_key is not None:
-        with _CACHE_LOCK:
-            if cache_key in _LIBRARY_FRAME_ASSET_CACHE:
-                return _LIBRARY_FRAME_ASSET_CACHE[cache_key]
+        hit = _library_cache_get(_LIBRARY_FRAME_ASSET_CACHE, cache_key)
+        if hit is not None:
+            return hit
     value = load_lance_frame_search_assets(
         profile_base_dir,
         library_path=library_path,
     )
     if cache_key is not None:
-        with _CACHE_LOCK:
-            _LIBRARY_FRAME_ASSET_CACHE[cache_key] = value
+        _library_cache_set(_LIBRARY_FRAME_ASSET_CACHE, cache_key, value)
     return value
 
 
@@ -148,16 +169,15 @@ def load_library_chunk_search_assets(library_path, config):
         table_name="chunks",
     )
     if cache_key is not None:
-        with _CACHE_LOCK:
-            if cache_key in _LIBRARY_CHUNK_ASSET_CACHE:
-                return _LIBRARY_CHUNK_ASSET_CACHE[cache_key]
+        hit = _library_cache_get(_LIBRARY_CHUNK_ASSET_CACHE, cache_key)
+        if hit is not None:
+            return hit
     value = load_lance_chunk_search_assets(
         profile_base_dir,
         library_path=library_path,
     )
     if cache_key is not None:
-        with _CACHE_LOCK:
-            _LIBRARY_CHUNK_ASSET_CACHE[cache_key] = value
+        _library_cache_set(_LIBRARY_CHUNK_ASSET_CACHE, cache_key, value)
     return value
 
 
