@@ -70,6 +70,8 @@ class SearchProfileReport:
 
 
 def is_profiling_enabled(config=None) -> bool:
+    # Profiling is intentionally hard-disabled until a user-facing switch is added.
+    # Keep the instrumentation hooks as cheap no-ops rather than removing them.
     return False
 
 
