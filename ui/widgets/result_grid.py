@@ -787,6 +787,10 @@ class ResultGrid(QScrollArea):
     # First search used to build the pool on the hot path (~300ms). Warm a
     # handful of hidden cards after the first paint instead.
     _POOL_PREWARM = 10
+    # Screens of decoded thumbnails to keep around the visible window.
+    # Pixmaps are refillable from the bounded LRU thumb cache, so rows far
+    # outside the window must not pin memory for the whole session.
+    _PIXMAP_RETAIN_SCREENS = 2
 
     def __init__(self, parent=None, *, min_height: int | None = None):
         super().__init__(parent)
@@ -1211,6 +1215,28 @@ class ResultGrid(QScrollArea):
         # Drop invalid entries (deleteLater leftovers).
         self._cards = [c for c in self._cards if isValid(c)]
 
+    def _evict_offscreen_pixmaps(self, first: int, last: int) -> None:
+        """Drop decoded thumbnails far outside the visible window.
+
+        Scrolling back refills from the bounded LRU thumb cache via the
+        controller's visible-thumbnail pass, so retaining every pixmap the
+        user ever scrolled past would pin ~40 KB per hit for the session.
+        """
+        items = self._items
+        n = len(items)
+        if n == 0:
+            return
+        window = max(1, int(last) - int(first) + 1)
+        margin = window * self._PIXMAP_RETAIN_SCREENS
+        keep_lo = max(0, int(first) - margin)
+        keep_hi = min(n - 1, int(last) + margin)
+        for i in range(n):
+            if keep_lo <= i <= keep_hi:
+                continue
+            item = items[i]
+            if item.get("pixmap") is not None:
+                item["pixmap"] = None
+
     def _unbind_card(self, card: ResultGridCard) -> None:
         idx = getattr(card, "_logical_index", None)
         if isinstance(idx, int) and self._bound.get(idx) is card:
@@ -1305,6 +1331,7 @@ class ResultGrid(QScrollArea):
             if not force_rebind and span == self._visible_span:
                 return
             self._visible_span = span
+            self._evict_offscreen_pixmaps(first, last)
             need = last - first + 1
             self._ensure_pool(need)
 

@@ -221,6 +221,63 @@ class ResultGridVirtualizeTests(unittest.TestCase):
             self.assertFalse(bool(other.property("selected")))
         grid.hide()
 
+    def test_offscreen_pixmaps_are_evicted_on_scroll(self):
+        """Rows the user scrolled far past must not pin decoded thumbnails."""
+        grid = self._show_grid(300, height=320)
+        pix = QPixmap(40, 24)
+        pix.fill(Qt.GlobalColor.blue)
+        # Simulate a full scroll-through: every row got its pixmap decoded.
+        for i in range(grid.count()):
+            grid.set_thumbnail(i, pix)
+        bar = grid.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        bar.setValue(bar.maximum())
+        self.app.processEvents()
+        grid._sync_visible(force_rebind=True)
+        self.app.processEvents()
+        first, last = grid._visible_span
+        window = last - first + 1
+        margin = window * ResultGrid._PIXMAP_RETAIN_SCREENS
+        keep_lo = max(0, first - margin)
+        keep_hi = min(grid.count() - 1, last + margin)
+        kept = 0
+        for i, item in enumerate(grid._items):
+            if item.get("pixmap") is None:
+                continue
+            kept += 1
+            self.assertTrue(
+                keep_lo <= i <= keep_hi,
+                f"row {i} retained its pixmap outside the retention window",
+            )
+        self.assertGreater(kept, 0)
+        self.assertLess(kept, grid.count())
+        grid.hide()
+
+    def test_near_window_pixmaps_survive_scroll(self):
+        """Rows just outside the window keep their pixmap to avoid refills."""
+        grid = self._show_grid(300, height=320)
+        pix = QPixmap(40, 24)
+        pix.fill(Qt.GlobalColor.blue)
+        for i in range(grid.count()):
+            grid.set_thumbnail(i, pix)
+        bar = grid.verticalScrollBar()
+        bar.setValue(bar.maximum())
+        self.app.processEvents()
+        grid._sync_visible(force_rebind=True)
+        self.app.processEvents()
+        first, last = grid._visible_span
+        window = last - first + 1
+        margin = window * ResultGrid._PIXMAP_RETAIN_SCREENS
+        # One row inside the retention ring but outside the visible window.
+        ring_row = max(0, first - 1)
+        self.assertGreaterEqual(ring_row, max(0, first - margin))
+        self.assertLess(ring_row, first)
+        self.assertIsNotNone(grid._items[ring_row].get("pixmap"))
+        # Rows inside the visible window are untouched.
+        for i in range(first, last + 1):
+            self.assertIsNotNone(grid._items[i].get("pixmap"))
+        grid.hide()
+
     def test_overlay_compact_after_show_overlay_now(self):
         """Chrome scale pattern: call _show_overlay_now before compact asserts."""
         grid = self._show_grid(8, width=1200, height=700)
