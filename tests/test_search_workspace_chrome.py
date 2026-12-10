@@ -163,7 +163,6 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         for _ in range(300):
             running = False
             for anim in (
-                getattr(page, "_splitter_animation", None),
                 getattr(page, "_height_animation", None),
             ):
                 if anim is None:
@@ -179,16 +178,13 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
             QTest.qWait(10)
         self.app.processEvents()
 
-    def test_preview_collapse_animates_and_lands_on_the_same_end_state(self):
+    def test_preview_collapse_lands_on_the_same_end_state(self):
         page = SearchPage()
         page.resize(1400, 800)
         page.show()
         self.app.processEvents()
-        page._motion_enabled = lambda: True  # offscreen would otherwise stay frame-exact
 
         page.set_preview_collapsed(True, emit=False)
-        self.assertIsNotNone(page._splitter_animation)
-        self._pump_until_idle(page)
         self.assertTrue(page.preview_collapsed)
         self.assertFalse(page.preview_panel.isVisible())
         self.assertTrue(page.btn_preview_restore.isVisible())
@@ -196,8 +192,6 @@ class SearchWorkspaceChromeTests(unittest.TestCase):
         self.assertLessEqual(page.compare_splitter.sizes()[1], 48)
 
         page.set_preview_collapsed(False, emit=False)
-        self.assertIsNotNone(page._splitter_animation)
-        self._pump_until_idle(page)
         self.assertFalse(page.preview_collapsed)
         self.assertTrue(page.preview_panel.isVisible())
         self.assertFalse(page.btn_preview_restore.isVisible())
