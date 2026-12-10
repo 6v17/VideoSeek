@@ -234,6 +234,35 @@ class ImageGallerySearchLifetimeTests(unittest.TestCase):
         self.assertEqual(controller._hit_rows, [{"path": "new.jpg", "score": 0.8}])
         parent.show_error_dialog.assert_not_called()
 
+    def test_evicted_thumbnail_gets_reloaded(self):
+        """ResultGrid evicts far-off thumbnails; a fetched-but-evicted row must reload."""
+        controller, parent = _controller(self)
+        view = MagicMock()
+        # Row 0 was evicted by the grid, row 1 is still decoded.
+        view.has_thumbnail.side_effect = lambda index: index == 1
+        parent.search_page.gallery_results = view
+        controller._search_generation = 5
+        controller._hit_rows = [
+            {"path": "a.jpg", "score": 0.9},
+            {"path": "b.jpg", "score": 0.8},
+            {"path": "c.jpg", "score": 0.7},
+        ]
+        controller._thumb_loaded = {0, 1}
+        created = MagicMock()
+        created.isRunning.return_value = False
+        with patch(
+            "ui.controllers.image_gallery_controller.ImageGalleryThumbWorker", return_value=created
+        ) as worker_cls:
+            with patch.object(controller, "_furthest_visible_index", return_value=1), patch.object(
+                controller, "_viewport_thumb_slots", return_value=2
+            ):
+                controller._load_visible_thumbs()
+        jobs = list(worker_cls.call_args.args[1])
+        self.assertIn((0, "a.jpg"), jobs)  # fetched once, evicted since: reload
+        self.assertNotIn((1, "b.jpg"), jobs)  # still decoded: skip
+        self.assertIn((2, "c.jpg"), jobs)  # never fetched: load
+        created.start.assert_called_once()
+
 
 class _ResultBoard:
     def __init__(self):

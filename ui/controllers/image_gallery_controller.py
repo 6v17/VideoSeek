@@ -570,6 +570,7 @@ class ImageGalleryController(QObject):
         rows = list(self._hit_rows)
         if not rows:
             return
+        view = self._result_grid()
         end = self._furthest_visible_index()
         slots = self._viewport_thumb_slots()
         if end < 0:
@@ -578,7 +579,9 @@ class ImageGalleryController(QObject):
         last = min(len(rows) - 1, int(end) + slots)
         jobs = []
         for index in range(start, last + 1):
-            if index in self._thumb_loaded:
+            # ResultGrid evicts decoded thumbnails far outside the viewport to
+            # bound memory; an evicted row needs a reload even after a fetch.
+            if index in self._thumb_loaded and view is not None and view.has_thumbnail(index):
                 continue
             path = str(rows[index].get("path") or "")
             if path:
