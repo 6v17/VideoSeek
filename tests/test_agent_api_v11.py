@@ -3,7 +3,7 @@ import sys
 import tempfile
 import types
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 try:
     import faiss as _real_faiss
@@ -13,21 +13,8 @@ except ImportError:
     sys.modules["faiss"] = types.SimpleNamespace()
 
 import src.services  # noqa: F401
+import src.services.library_service  # noqa: F401
 import src.storage  # noqa: F401
-
-if "src.services.library_service" not in sys.modules:
-    _fake_library_service = types.ModuleType("src.services.library_service")
-    _fake_library_service.list_libraries = MagicMock(return_value={})
-    # None = Lance unavailable → trust meta asset_state (see list_agent_videos).
-    _fake_library_service._lance_indexed_video_ids = MagicMock(return_value=None)
-    sys.modules["src.services.library_service"] = _fake_library_service
-# Make ``src.services.library_service`` attribute-importable for unittest.mock.patch.
-src.services.library_service = sys.modules["src.services.library_service"]
-# Keep lazy imports used by agent_library_service from failing on the stub.
-if not hasattr(src.services.library_service, "_lance_indexed_video_ids"):
-    src.services.library_service._lance_indexed_video_ids = MagicMock(return_value=None)
-if not hasattr(src.services.library_service, "list_libraries"):
-    src.services.library_service.list_libraries = MagicMock(return_value={})
 
 from types import SimpleNamespace
 
@@ -41,6 +28,12 @@ from src.services.agent_library_service import list_agent_libraries, list_agent_
 
 
 class AgentLibraryServiceTests(unittest.TestCase):
+    def setUp(self):
+        # None = Lance unavailable -> trust meta asset_state without polluting sys.modules.
+        patcher = patch("src.services.library_service._lance_indexed_video_ids", return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @patch("src.services.agent_library_service.get_index_sync_status", return_value={"index_sync_in_progress": True, "index_sync_target_library_path": "D:/Anime"})
     @patch("src.storage.config_store.get_search_scope_mode", return_value="all")
     @patch("src.services.agent_library_service.get_search_index_schema_version", return_value=2)
