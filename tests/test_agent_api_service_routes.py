@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from src.web.agent_api._fastapi import _IMPORT_ERROR
 
