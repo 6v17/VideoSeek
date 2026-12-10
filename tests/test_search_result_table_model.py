@@ -365,7 +365,6 @@ class SearchResultTableModelTests(unittest.TestCase):
         window = last - first + 1
         margin = window * ResultTable._THUMB_RETAIN_SCREENS
         keep_lo = max(0, first - margin)
-        keep_hi = min(299, last + margin)
         self.assertIsNone(table.thumbnail_pixmap(0))
         self.assertIsNotNone(table.thumbnail_pixmap(299))
         # A row inside the retention ring but outside the window survives.
