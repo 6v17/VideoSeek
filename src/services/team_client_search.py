@@ -28,6 +28,14 @@ class TeamSearchBusyError(RuntimeError):
         super().__init__(f"{_TEAM_ENGINE_BUSY_MARKER}:{detail}" if detail else _TEAM_ENGINE_BUSY_MARKER)
 
 
+class TeamApiError(RuntimeError):
+    """Team API request failed. Carries the server's error code when known."""
+
+    def __init__(self, message: str = "", *, code: str = ""):
+        super().__init__(message)
+        self.code = str(code or "").strip().lower()
+
+
 def is_team_search_busy_error(text: str) -> bool:
     raw = str(text or "").strip()
     if not raw:
@@ -62,7 +70,7 @@ def _raise_from_http_error(exc: urllib.error.HTTPError) -> None:
     message = str(err.get("message") or "").strip() or str(exc.reason or raw or "team request failed")
     if code == "engine_busy" or int(getattr(exc, "code", 0) or 0) == 503:
         raise TeamSearchBusyError(message)
-    raise RuntimeError(message)
+    raise TeamApiError(message, code=code)
 
 
 def _auth_headers(token: str = "", *, content_type: str = "") -> dict[str, str]:
@@ -751,11 +759,22 @@ def run_team_client_search(
     else:
         _apply_raw_query_fields()
 
-    data = _post_json(f"{base}/api/v1/search", payload, timeout=timeout, token=token)
-    if data.get("ok") is False:
+    data: Optional[dict] = None
+    request_error: Optional[TeamApiError] = None
+    try:
+        data = _post_json(f"{base}/api/v1/search", payload, timeout=timeout, token=token)
+    except TeamApiError as exc:
+        # Real HTTP 4xx/5xx surfaces as an exception (urllib raises on non-2xx);
+        # a 200-with-ok:false body is not a shape this server produces, but keep
+        # handling it below for proxies / foreign implementations.
+        request_error = exc
+    if data is not None and data.get("ok") is False:
         err = data.get("error") or {}
-        code = str(err.get("code") or "").strip()
-        message = str(err.get("message") or data.get("message") or "team search failed")
+        request_error = TeamApiError(
+            str(err.get("message") or data.get("message") or "team search failed"),
+            code=str(err.get("code") or ""),
+        )
+    if request_error is not None:
         # The client-encoded vector comes from the user machine's model. If the
         # server indexes a different space, retry once with the raw query so the
         # server encodes it with its own model (best effort: compose fusion is
@@ -764,21 +783,22 @@ def run_team_client_search(
             encoded_vector is not None
             and kind not in {"dialogue", "tags"}
             and (
-                code == "embedding_space_mismatch"
+                request_error.code == "embedding_space_mismatch"
                 # Older servers without the space check fail as a dim mismatch.
-                or "dimension mismatch" in message
+                or "dimension mismatch" in str(request_error)
             )
         )
-        if incompatible_vector:
-            logger.warning(
-                "Team server rejected the client-encoded query vector (%s); "
-                "retrying with the raw query so the server encodes it.",
-                code or message,
-            )
-            payload.pop("query_vector", None)
-            payload.pop("embedding_space", None)
-            _apply_raw_query_fields()
-            data = _post_json(f"{base}/api/v1/search", payload, timeout=timeout, token=token)
+        if not incompatible_vector:
+            raise request_error
+        logger.warning(
+            "Team server rejected the client-encoded query vector (%s); "
+            "retrying with the raw query so the server encodes it.",
+            request_error.code or request_error,
+        )
+        payload.pop("query_vector", None)
+        payload.pop("embedding_space", None)
+        _apply_raw_query_fields()
+        data = _post_json(f"{base}/api/v1/search", payload, timeout=timeout, token=token)
     if data.get("ok") is False:
         err = data.get("error") or {}
         raise RuntimeError(str(err.get("message") or data.get("message") or "team search failed"))

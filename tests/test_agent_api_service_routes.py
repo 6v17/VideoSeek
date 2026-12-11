@@ -145,6 +145,93 @@ class AgentApiServiceRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["error"]["code"], "invalid_request")
 
+    def test_search_http_exception_passes_through_with_status_and_code(self):
+        """Deliberate 4xx from search internals must not be downgraded to 422."""
+        from src.web.agent_api._fastapi import HTTPException
+
+        exc = HTTPException(
+            status_code=400,
+            detail={
+                "api_version": "v1",
+                "ok": False,
+                "error": {"code": "embedding_space_mismatch", "message": "spaces differ"},
+            },
+        )
+        with patch("src.web.agent_api.service.execute_agent_search", side_effect=exc):
+            response = self.client.post(
+                "/api/v1/search",
+                json={"query_vector": [0.1] * 16, "query": "compose"},
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "embedding_space_mismatch")
+
+    def test_search_embedding_space_mismatch_guard_end_to_end(self):
+        """The vector-space guard raises HTTPException inside the real search
+        path; the route must deliver it as 400 with the right code."""
+        with patch(
+            "src.web.agent_api.search.get_active_embedding_spec",
+            return_value={"embedding_space": "server_space", "dimension": 768, "metric": "ip"},
+        ):
+            response = self.client.post(
+                "/api/v1/search",
+                json={
+                    "query": "compose",
+                    "query_vector": [0.1] * 16,
+                    "embedding_space": "client_space",
+                },
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "embedding_space_mismatch")
+
+    def test_search_batch_item_falls_back_when_vector_rejected(self):
+        """A batch item whose client-encoded vector is rejected is retried raw,
+        not recorded as a failure."""
+        from src.web.agent_api import search as search_mod
+        from src.web.agent_api._fastapi import HTTPException
+
+        calls = []
+
+        def fake_execute(body):
+            calls.append(body)
+            if len(calls) == 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "api_version": "v1",
+                        "ok": False,
+                        "error": {"code": "embedding_space_mismatch", "message": "spaces differ"},
+                    },
+                )
+            return {"ok": True, "hits": [], "meta": {}}
+
+        with patch.object(search_mod, "execute_agent_search", side_effect=fake_execute), \
+            patch(
+                "src.web.agent_api.search._index_snapshot",
+                return_value={"index_ready": True, "global_index_state": "fresh"},
+            ), \
+            patch("src.web.agent_api.search._search_index_ready_for_request", return_value=True):
+            response = self.client.post(
+                "/api/v1/search/batch",
+                json={
+                    "queries": [
+                        {
+                            "query": "海边日落",
+                            "query_vector": [0.1] * 16,
+                            "embedding_space": "client_space",
+                        }
+                    ]
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["meta"]["succeeded"], 1)
+        self.assertEqual(body["meta"]["failed"], 0)
+        self.assertTrue(body["results"][0]["ok"])
+        self.assertEqual(len(calls), 2)
+        self.assertIsNotNone(calls[0].query_vector)
+        self.assertIsNone(calls[1].query_vector)
+        self.assertIsNone(calls[1].embedding_space)
+
     def test_videos_key_error_maps_to_404(self):
         with patch(
             "src.web.agent_api.service.list_agent_videos",

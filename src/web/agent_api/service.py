@@ -52,6 +52,12 @@ from .search import (
 
 logger = get_logger("agent_api")
 
+# HTTPException must pass through the route handlers below unchanged: search
+# internals raise it for deliberate 4xx codes (e.g. embedding_space_mismatch)
+# and the generic except Exception would otherwise downgrade it to 422.
+# Empty tuple when FastAPI is unavailable (HTTPException is None) — never matches.
+_HTTP_EXCEPTION_TYPES = (HTTPException,) if HTTPException is not None else ()
+
 
 def _agent_scope_video_ids(body) -> str:
     from src.services.search_scope import format_indexed_video_ids
@@ -607,6 +613,8 @@ class AgentApiService:
             raise_api_error(503, "engine_busy", str(exc))
         except IndexNotReadyError as exc:
             raise_api_error(409, "index_not_ready", str(exc))
+        except _HTTP_EXCEPTION_TYPES:
+            raise
         except ValueError as exc:
             raise_api_error(400, "invalid_request", str(exc))
         except RuntimeError as exc:
@@ -645,6 +653,8 @@ class AgentApiService:
             raise_api_error(503, "engine_busy", str(exc))
         except IndexNotReadyError as exc:
             raise_api_error(409, "index_not_ready", str(exc))
+        except _HTTP_EXCEPTION_TYPES:
+            raise
         except ValueError as exc:
             raise_api_error(400, "invalid_request", str(exc))
         except RuntimeError as exc:

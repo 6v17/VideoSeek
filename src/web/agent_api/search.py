@@ -45,6 +45,7 @@ from .constants import (
     acquire_search_slot,
 )
 from .errors import IndexNotReadyError, raise_api_error
+from ._fastapi import HTTPException
 from .export_ops import _attach_batch_search_export, _format_timecode
 from .health import _agent_timeout_settings, _index_snapshot, _normalize_mode
 from .schemas import AgentBatchSearchRequest, AgentSearchRequest, AgentSearchScope
@@ -296,7 +297,10 @@ def _batch_requests_precise_mode(body: AgentBatchSearchRequest, config=None) -> 
             return True
         try:
             resolved = _resolve_agent_search_inputs(item, config=cfg, materialize_base64=False)
-        except ValueError:
+        except Exception:
+            # Best-effort precision probe: resolve failures (e.g.
+            # embedding_space_mismatch raised for a bad query_vector) must not
+            # block the batch — the per-item executor reports them properly.
             continue
         if resolved["search_precision_mode"] == "precise":
             return True
@@ -1448,6 +1452,11 @@ def _resolve_batch_queries(body: AgentBatchSearchRequest) -> List[AgentSearchReq
     return [_merge_search_request(item, body) for item in expanded]
 
 
+# HTTPException raised by search internals (e.g. embedding_space_mismatch) must
+# be visible in the batch loop; empty tuple when FastAPI is unavailable.
+_HTTP_EXCEPTION_TYPES = (HTTPException,) if HTTPException is not None else ()
+
+
 def _batch_item_error(
     item: AgentSearchRequest,
     code: str,
@@ -1546,6 +1555,35 @@ def execute_agent_batch_search(body: AgentBatchSearchRequest) -> Dict[str, Any]:
         except (IndexNotReadyError, SearchEngineBusyError):
             # Same status codes as /search — never bury these in 200 ok:false.
             raise
+        except _HTTP_EXCEPTION_TYPES as exc:
+            detail = getattr(exc, "detail", None)
+            code = ""
+            if isinstance(detail, dict) and isinstance(detail.get("error"), dict):
+                code = str(detail["error"].get("code") or "").strip()
+            if code == "embedding_space_mismatch" and item.query_vector is not None:
+                # The client-encoded vector is unusable on this server; retry the
+                # item with the raw query so the server encodes it itself.
+                retry_item = item.model_copy(
+                    update={"query_vector": None, "embedding_space": None}
+                )
+                try:
+                    payload = execute_agent_search(retry_item)
+                    payload["ok"] = True
+                    results.append(payload)
+                    succeeded += 1
+                    continue
+                except (IndexNotReadyError, SearchEngineBusyError):
+                    raise
+                except Exception as retry_exc:
+                    if not body.continue_on_error:
+                        raise
+                    failed += 1
+                    results.append(_batch_item_error(item, "query_failed", str(retry_exc)))
+                    continue
+            if not body.continue_on_error:
+                raise
+            failed += 1
+            results.append(_batch_item_error(item, code or "query_failed", str(exc)))
         except ValueError as exc:
             if not body.continue_on_error:
                 raise

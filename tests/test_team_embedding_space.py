@@ -22,7 +22,7 @@ from src.web.agent_api.search import (
 )
 from src.web.agent_api import search as agent_search
 from src.web.agent_api._fastapi import HTTPException
-from src.services.team_client_search import run_team_client_search
+from src.services.team_client_search import run_team_client_search, TeamApiError
 
 
 _ACTIVE_SPEC = {"embedding_space": "clip_onnx_default", "dimension": 512, "metric": "ip"}
@@ -160,21 +160,23 @@ class TeamClientPayloadEmbeddingSpaceTests(unittest.TestCase):
 class TeamClientVectorFallbackTests(unittest.TestCase):
     """When the server rejects the client-encoded vector (incompatible model
     space), the client must retry once with the raw query so the server encodes
-    it with its own model."""
+    it with its own model.
 
-    def test_space_mismatch_retries_without_vector_text_query(self):
+    Real servers answer with an HTTP 4xx, and _post_json raises TeamApiError on
+    non-2xx — the ok:false body shape only exists behind proxies, so the first
+    three tests exercise the exception path that actually happens in production.
+    """
+
+    def test_space_mismatch_http_error_retries_without_vector_text_query(self):
         calls = []
 
         def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
             calls.append(dict(payload))
             if len(calls) == 1:
-                return {
-                    "ok": False,
-                    "error": {
-                        "code": "embedding_space_mismatch",
-                        "message": "query_vector was encoded in embedding space 'a', but this server indexes 'b'",
-                    },
-                }
+                raise TeamApiError(
+                    "query_vector was encoded in embedding space 'a', but this server indexes 'b'",
+                    code="embedding_space_mismatch",
+                )
             return {"ok": True, "hits": []}
 
         with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
@@ -193,16 +195,13 @@ class TeamClientVectorFallbackTests(unittest.TestCase):
         self.assertEqual(calls[1].get("query"), "海边日落")
         self.assertEqual(hits, [])
 
-    def test_space_mismatch_retries_with_raw_image(self):
+    def test_space_mismatch_http_error_retries_with_raw_image(self):
         calls = []
 
         def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
             calls.append(dict(payload))
             if len(calls) == 1:
-                return {
-                    "ok": False,
-                    "error": {"code": "embedding_space_mismatch", "message": "spaces differ"},
-                }
+                raise TeamApiError("spaces differ", code="embedding_space_mismatch")
             return {"ok": True, "hits": []}
 
         with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post), \
@@ -228,13 +227,10 @@ class TeamClientVectorFallbackTests(unittest.TestCase):
         def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
             calls.append(dict(payload))
             if len(calls) == 1:
-                return {
-                    "ok": False,
-                    "error": {
-                        "code": "query_failed",
-                        "message": "Search index dimension mismatch (query=512, index=768).",
-                    },
-                }
+                raise TeamApiError(
+                    "Search index dimension mismatch (query=512, index=768).",
+                    code="query_failed",
+                )
             return {"ok": True, "hits": []}
 
         with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
@@ -247,12 +243,41 @@ class TeamClientVectorFallbackTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertNotIn("query_vector", calls[1])
 
+    def test_ok_false_body_shape_also_falls_back(self):
+        # Defense for proxies / foreign servers that answer 200 with ok:false.
+        calls = []
+
+        def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
+            calls.append(dict(payload))
+            if len(calls) == 1:
+                return {
+                    "ok": False,
+                    "error": {"code": "embedding_space_mismatch", "message": "spaces differ"},
+                }
+            return {"ok": True, "hits": []}
+
+        with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
+            run_team_client_search(
+                server_url="http://192.168.1.2:8765",
+                query_data="海边日落",
+                is_text=True,
+                query_vector=[0.25] * 512,
+                embedding_space="other_space",
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("query_vector", calls[1])
+
+    def test_team_api_error_keeps_server_code(self):
+        err = TeamApiError("boom", code="Embedding_Space_Mismatch")
+        self.assertEqual(err.code, "embedding_space_mismatch")
+        self.assertIsInstance(err, RuntimeError)
+
     def test_no_vector_sent_no_retry(self):
         calls = []
 
         def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
             calls.append(dict(payload))
-            return {"ok": False, "error": {"code": "embedding_space_mismatch", "message": "x"}}
+            raise TeamApiError("x", code="embedding_space_mismatch")
 
         with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
             with self.assertRaises(RuntimeError):
@@ -268,7 +293,7 @@ class TeamClientVectorFallbackTests(unittest.TestCase):
 
         def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
             calls.append(dict(payload))
-            return {"ok": False, "error": {"code": "embedding_space_mismatch", "message": "x"}}
+            raise TeamApiError("x", code="embedding_space_mismatch")
 
         with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
             with self.assertRaises(RuntimeError):
