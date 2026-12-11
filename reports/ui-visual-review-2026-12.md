@@ -39,3 +39,11 @@
 - 理解页步骤一表单下方留白偏大：步骤卡片跨五步共享，后续步骤会用满。
 - 侧栏底部「抽帧/检索/队列」空值显示「-」：运行中即有数值。
 - 设置页 FPS 芯片「0-10m=2 | 10m-=1」字样压缩：是采样规则摘要，点开为规则编辑器。
+
+## 换行标签布局塌陷排查（2026-12-11 追加）
+
+- 现象：自动换行 QLabel 被 stretch 挤到字体最小高度、文字上下被裁。判定成立的条件比直觉窄。
+- 已验证的安全形态：单个尾部 stretch（高随 heightForWidth 走，不裁）、全项目带布局级对齐的 stretch 三明治（LibraryEmptyState，库页空态截图确认正常）。
+- 唯一确认的坏形态：非对齐 hfw 部件被两个 stretch 竖直夹住且自身有宽度上限（搜索结果空态簇，result_view.py 已改 AlignCenter 居中修复，见 CHANGELOG Fixed）。
+- 全仓扫描结论：addStretch × wordWrap 交叉比对后，除上述一处外无其他真三明治；table_views 空态、预设管理空态、理解服务表单、图库信息卡、路径重绑、内嵌预览详情均为单个尾部 stretch，实测 height == heightForWidth，无需处理。不要把「对齐加固」当惯例顺手加——无收益且扰动布局时机。
+- 复测脚本：`.kimi_ui_shots/probe_hfw_truth.py` / `probe_sandwich_truth.py`（判据必须用 heightForWidth(实际宽度)，sizeHint 是理想窄宽高度，直接比会误报）。

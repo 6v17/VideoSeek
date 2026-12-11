@@ -1127,6 +1127,24 @@ def _iter_thumb_jobs(results):
             yield default_row, entry
 
 
+def _thumb_max_drift_sec(hit) -> float | None:
+    """How far a fast keyframe seek may land from the frame a hit points at.
+
+    Scored frames (chunk ``peak_sec``) and point hits are real frames: accept only
+    a near keyframe, else pay one accurate ffmpeg seek. Span midpoints can use a
+    looser budget — any representative frame of the clip works there.
+    """
+    from src.media.thumbnail import preview_max_drift_sec
+
+    if getattr(hit, "peak_sec", None) is not None:
+        return 0.15
+    start = float(getattr(hit, "start_sec", 0.0) or 0.0)
+    end = float(getattr(hit, "end_sec", 0.0) or 0.0)
+    if end <= start:
+        return 0.3
+    return preview_max_drift_sec(start, end)
+
+
 class ThumbLoader(QThread):
     thumb_ready = Signal(int, object)
 
@@ -1142,7 +1160,7 @@ class ThumbLoader(QThread):
         self._running = False
 
     def run(self):
-        from src.media.thumbnail import hit_preview_time, preview_max_drift_sec
+        from src.media.thumbnail import hit_preview_time
         from src.utils import get_single_thumbnail
         from ui.thumb_cache import get_thumb_cache, result_thumb_key
 
@@ -1180,14 +1198,14 @@ class ThumbLoader(QThread):
                 continue
 
             thumb_time = hit_preview_time(hit)
-            # A scored frame must land on that frame. A chunk midpoint can use a nearby keyframe.
+            max_drift = _thumb_max_drift_sec(hit)
             if getattr(hit, "peak_sec", None) is not None:
-                frame = get_single_thumbnail(video_path, thumb_time, max_drift_sec=0.45)
+                frame = get_single_thumbnail(video_path, thumb_time, max_drift_sec=max_drift)
             else:
                 frame = get_single_thumbnail(
                     video_path,
                     thumb_time,
-                    max_drift_sec=preview_max_drift_sec(hit.start_sec, hit.end_sec),
+                    max_drift_sec=max_drift,
                     segment_start=float(hit.start_sec),
                     segment_end=float(hit.end_sec),
                 )
