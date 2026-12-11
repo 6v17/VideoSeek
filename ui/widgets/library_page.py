@@ -153,7 +153,9 @@ class LibraryPage(QWidget):
         self.lbl_status = self.progress_status.status_label
         self.progress_host = QWidget()
         self.progress_host_layout = QVBoxLayout(self.progress_host)
-        self.progress_host_layout.setContentsMargins(0, 0, 0, 0)
+        # Bottom breathing room: flush against the page edge the slim bar reads
+        # as if its lower half were clipped.
+        self.progress_host_layout.setContentsMargins(0, 0, 0, 10)
         self.progress_host_layout.setSpacing(0)
         self.progress_host_layout.addWidget(self.progress_status)
         page_body.addWidget(self.progress_host)

@@ -353,7 +353,13 @@ class ImageGalleryPage(QWidget):
 
         self.progress = VSProgressStatusRow(line=True)
         self.progress.set_progress_visible(False)
-        page_body.addWidget(self.progress)
+        progress_host = QWidget()
+        progress_host_layout = QVBoxLayout(progress_host)
+        # Bottom breathing room so the slim bar does not sit flush on the page edge.
+        progress_host_layout.setContentsMargins(0, 0, 0, 10)
+        progress_host_layout.setSpacing(0)
+        progress_host_layout.addWidget(self.progress)
+        page_body.addWidget(progress_host)
 
         self.btn_add_folder.clicked.connect(self.add_folder_clicked.emit)
         self.btn_remove_folder.clicked.connect(self.remove_folder_clicked.emit)
