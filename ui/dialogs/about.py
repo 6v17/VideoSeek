@@ -90,6 +90,8 @@ class AboutDialog(QDialog):
             body.setHtml(about.get("body", texts["about_body"]))
         else:
             body.setPlainText(about.get("body", texts["about_body"]))
+        self._body = body
+        self._body_height_fitted = False
 
         close_button = QPushButton(texts["close"])
         close_button.setObjectName("PrimaryButton")
@@ -107,6 +109,16 @@ class AboutDialog(QDialog):
 
         inner.addLayout(button_row)
         layout.addWidget(shell)
+
+    def showEvent(self, event):  # noqa: N802 — Qt API
+        super().showEvent(event)
+        if self._body_height_fitted:
+            return
+        self._body_height_fitted = True
+        doc = self._body.document()
+        doc.setTextWidth(max(self._body.viewport().width(), 200))
+        margin = doc.documentMargin()
+        self._body.setFixedHeight(int(doc.size().height()) + int(margin * 2) + 24)
 
     def _on_version_clicked(self) -> None:
         from PySide6.QtCore import QDateTime
