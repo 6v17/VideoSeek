@@ -119,9 +119,11 @@ class ResultView(QWidget):
         self._example_buttons: list[QPushButton] = []
         self.example_row.hide()
         state_layout.addWidget(self.example_row)
-        empty_layout.addStretch(1)
-        empty_layout.addWidget(self.empty_state, 0, Qt.AlignmentFlag.AlignHCenter)
-        empty_layout.addStretch(1)
+        # Center by alignment, not by addStretch() sandwiches: the wrapped hint
+        # propagates heightForWidth up the chain, and a hfw widget squeezed
+        # between stretches collapses to its font-minimum height, clipping the
+        # text top/bottom even with surplus space.
+        empty_layout.addWidget(self.empty_state, 0, Qt.AlignmentFlag.AlignCenter)
 
         self.stack.addWidget(self.content_stack)
         self.stack.addWidget(self.empty_panel)

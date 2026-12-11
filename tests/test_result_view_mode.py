@@ -67,6 +67,22 @@ class ResultViewModeTests(unittest.TestCase):
         view.deleteLater()
         _ensure_app().processEvents()
 
+    def test_empty_hint_not_vertically_clipped_at_short_viewport(self):
+        for height in (140, 260, 500):
+            view = ResultView(view_mode=VIEW_GRID)
+            view.set_empty_message("没有找到相近的图片。")
+            view.resize(860, height)
+            view.show()
+            _ensure_app().processEvents()
+            _ensure_app().processEvents()
+            hint = view.empty_hint
+            natural = hint.sizeHint().height()
+            self.assertGreaterEqual(hint.height(), natural, f"hint squeezed at viewport h={height}")
+            self.assertGreaterEqual(hint.height(), hint.fontMetrics().height())
+            view.hide()
+            view.deleteLater()
+        _ensure_app().processEvents()
+
     def test_default_table_mode_and_grid_populate(self):
         view = ResultView()
         self.assertEqual(view.view_mode, VIEW_TABLE)
