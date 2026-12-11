@@ -157,6 +157,148 @@ class TeamClientPayloadEmbeddingSpaceTests(unittest.TestCase):
         self.assertEqual(matched_by_out, [""])
 
 
+class TeamClientVectorFallbackTests(unittest.TestCase):
+    """When the server rejects the client-encoded vector (incompatible model
+    space), the client must retry once with the raw query so the server encodes
+    it with its own model."""
+
+    def test_space_mismatch_retries_without_vector_text_query(self):
+        calls = []
+
+        def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
+            calls.append(dict(payload))
+            if len(calls) == 1:
+                return {
+                    "ok": False,
+                    "error": {
+                        "code": "embedding_space_mismatch",
+                        "message": "query_vector was encoded in embedding space 'a', but this server indexes 'b'",
+                    },
+                }
+            return {"ok": True, "hits": []}
+
+        with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
+            hits = run_team_client_search(
+                server_url="http://192.168.1.2:8765",
+                query_data="海边日落",
+                is_text=True,
+                query_vector=[0.25] * 512,
+                embedding_space="other_space",
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertIn("query_vector", calls[0])
+        self.assertNotIn("query_vector", calls[1])
+        self.assertNotIn("embedding_space", calls[1])
+        self.assertEqual(calls[1].get("query_type"), "text")
+        self.assertEqual(calls[1].get("query"), "海边日落")
+        self.assertEqual(hits, [])
+
+    def test_space_mismatch_retries_with_raw_image(self):
+        calls = []
+
+        def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
+            calls.append(dict(payload))
+            if len(calls) == 1:
+                return {
+                    "ok": False,
+                    "error": {"code": "embedding_space_mismatch", "message": "spaces differ"},
+                }
+            return {"ok": True, "hits": []}
+
+        with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post), \
+            mock.patch(
+                "src.services.team_client_search._encode_image_query",
+                return_value={"query_type": "image", "image_base64": "xx", "image_mime": "image/png"},
+            ) as encode_image:
+            run_team_client_search(
+                server_url="http://192.168.1.2:8765",
+                query_data="D:/refs/a.png",
+                is_text=False,
+                query_vector=[0.25] * 512,
+                embedding_space="other_space",
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("query_vector", calls[1])
+        encode_image.assert_called_once_with("D:/refs/a.png")
+        self.assertEqual(calls[1].get("image_base64"), "xx")
+
+    def test_legacy_server_dimension_mismatch_also_falls_back(self):
+        calls = []
+
+        def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
+            calls.append(dict(payload))
+            if len(calls) == 1:
+                return {
+                    "ok": False,
+                    "error": {
+                        "code": "query_failed",
+                        "message": "Search index dimension mismatch (query=512, index=768).",
+                    },
+                }
+            return {"ok": True, "hits": []}
+
+        with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
+            run_team_client_search(
+                server_url="http://192.168.1.2:8765",
+                query_data="海边日落",
+                is_text=True,
+                query_vector=[0.25] * 512,
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("query_vector", calls[1])
+
+    def test_no_vector_sent_no_retry(self):
+        calls = []
+
+        def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
+            calls.append(dict(payload))
+            return {"ok": False, "error": {"code": "embedding_space_mismatch", "message": "x"}}
+
+        with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
+            with self.assertRaises(RuntimeError):
+                run_team_client_search(
+                    server_url="http://192.168.1.2:8765",
+                    query_data="海边日落",
+                    is_text=True,
+                )
+        self.assertEqual(len(calls), 1)
+
+    def test_dialogue_search_never_retries(self):
+        calls = []
+
+        def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
+            calls.append(dict(payload))
+            return {"ok": False, "error": {"code": "embedding_space_mismatch", "message": "x"}}
+
+        with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
+            with self.assertRaises(RuntimeError):
+                run_team_client_search(
+                    server_url="http://192.168.1.2:8765",
+                    query_data="台词",
+                    is_text=True,
+                    search_kind="dialogue",
+                    collect_matched_by=[],
+                )
+        self.assertEqual(len(calls), 1)
+
+    def test_successful_first_response_does_not_retry(self):
+        calls = []
+
+        def fake_post(url, payload, timeout=120.0, token="", **_kwargs):
+            calls.append(dict(payload))
+            return {"ok": True, "hits": []}
+
+        with mock.patch("src.services.team_client_search._post_json", side_effect=fake_post):
+            run_team_client_search(
+                server_url="http://192.168.1.2:8765",
+                query_data="海边日落",
+                is_text=True,
+                query_vector=[0.25] * 512,
+                embedding_space="clip_onnx_default",
+            )
+        self.assertEqual(len(calls), 1)
+
+
 class FrameVectorFetchSlotOrderingTests(unittest.TestCase):
     """fetch_hit_frame_vectors must stay inside the search slot so it cannot
     pile onto ONNX/Lance work queued behind the semaphore."""
