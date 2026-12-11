@@ -430,7 +430,7 @@ class LanceTableSearchIndex:
         if self._d > 0 and query_dim != self._d:
             raise RuntimeError(
                 f"Search index dimension mismatch (query={query_dim}, index={self._d}). "
-                "Current model uses a different embedding space. Please rebuild the index for the active model."
+                "Current model uses a different embedding space. For local search, rebuild the index for the active model; for team search, send the raw text/image so the server encodes the query."
             )
 
         use_ann = bool(self._ann_enabled and self._has_vector_index)

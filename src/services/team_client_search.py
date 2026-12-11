@@ -650,11 +650,17 @@ def run_team_client_search(
     locate_anchor_score: Optional[float] = None,
     locate_score_margin: Optional[float] = None,
     query_vector=None,
+    # Embedding space of the client-side model that produced query_vector. Sent along
+    # so the server can reject vectors encoded by an incompatible model.
+    embedding_space: Optional[str] = None,
     match_mode: Optional[str] = None,
     text_enhance: Optional[bool] = None,
     api_port_default: int = 8765,
     timeout: float = 180.0,
     collect_frame_vectors: Optional[list] = None,
+    # Optional out-param: receives the server's dialogue_matched_by / tag_matched_by
+    # so team dialogue/tag searches show the real match mode instead of "team".
+    collect_matched_by: Optional[list] = None,
 ) -> List[SearchHit]:
     base, token = _team_endpoint(server_url, api_port_default=api_port_default)
 
@@ -723,6 +729,9 @@ def run_team_client_search(
     encoded_vector = _encode_query_vector_payload(query_vector)
     if encoded_vector is not None and kind not in {"dialogue", "tags"}:
         payload["query_vector"] = encoded_vector
+        client_space = str(embedding_space or "").strip()
+        if client_space:
+            payload["embedding_space"] = client_space
         # Keep query_type so server preserves text vs image/mixed compose semantics.
         payload["query_type"] = "text" if is_text else "image_path"
         label = str(query_data or "").strip()
@@ -741,6 +750,12 @@ def run_team_client_search(
     if data.get("ok") is False:
         err = data.get("error") or {}
         raise RuntimeError(str(err.get("message") or data.get("message") or "team search failed"))
+    if collect_matched_by is not None:
+        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        matched_by = str(
+            meta.get("dialogue_matched_by") or meta.get("tag_matched_by") or ""
+        ).strip()
+        collect_matched_by.append(matched_by)
 
     hits_raw = data.get("hits") or data.get("results") or []
     out: List[SearchHit] = []

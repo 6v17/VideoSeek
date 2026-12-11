@@ -384,7 +384,15 @@ class SearchWorker(QThread):
                 if self._should_stop():
                     raise InterruptedError("search stopped")
                 frame_vectors: list = []
+                matched_by_out: list = []
                 want_vectors = kind not in {"dialogue", "tags"}
+                client_embedding_space = ""
+                if is_team_client_mode(app_cfg) and kind not in {"dialogue", "tags"}:
+                    from src.storage.config_store import get_active_embedding_spec
+
+                    client_embedding_space = str(
+                        get_active_embedding_spec(app_cfg).get("embedding_space") or ""
+                    ).strip()
                 results = run_team_client_search(
                     server_url=str(app_cfg.get("team_server_url") or ""),
                     query_data=query_data,
@@ -401,10 +409,12 @@ class SearchWorker(QThread):
                     locate_anchor_score=config.locate_anchor_score,
                     locate_score_margin=config.locate_score_margin,
                     query_vector=query_vector,
+                    embedding_space=client_embedding_space or None,
                     match_mode=config.search_mode if kind in {"dialogue", "tags"} else None,
                     text_enhance=text_enhance,
                     api_port_default=int(app_cfg.get("team_api_port", 8765) or 8765),
                     collect_frame_vectors=frame_vectors if want_vectors else None,
+                    collect_matched_by=matched_by_out,
                 )
                 incoming = list(results or [])
                 results = filter_hits_by_min_score(incoming, resolved_min_score)
@@ -414,7 +424,7 @@ class SearchWorker(QThread):
                     aligned_vectors = [by_hit.get(id(hit)) for hit in results]
                 if kind in {"dialogue", "tags"}:
                     self.dialogue_status_message = ""
-                    self.dialogue_matched_by = "team"
+                    self.dialogue_matched_by = matched_by_out[0] if matched_by_out else "team"
                 self._emit_results(results, app_cfg=app_cfg, kind=kind, vectors=aligned_vectors)
                 return
 

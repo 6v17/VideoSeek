@@ -59,6 +59,10 @@ class AgentSearchRequest(BaseModel):
     video_discovery_enabled: Optional[bool] = None
     # Precomputed CLIP vector (compose / presets). When set, server skips re-encoding.
     query_vector: Optional[List[float]] = _optional_vector_field(max_length=_MAX_QUERY_VECTOR_DIM)
+    # Embedding space the query_vector was encoded in (team clients send their active
+    # model's space). The server rejects vectors from an incompatible space instead of
+    # silently returning garbage cosine neighbors.
+    embedding_space: Optional[str] = None
     # Dialogue/tags: exact | fuzzy | auto (team clients may also send via search_mode).
     match_mode: Optional[str] = None
     # Visual text search: multi-route CLIP + RRF. null = use server text_search_enhance_enabled.

@@ -67,7 +67,7 @@ def _search_frame_results_with_ids(query_vector, index, timestamps, video_paths,
     if index_dim > 0 and query_dim != index_dim:
         raise RuntimeError(
             f"Search index dimension mismatch (query={query_dim}, index={index_dim}). "
-            "Current model uses a different embedding space. Please rebuild the index for the active model."
+            "Current model uses a different embedding space. For local search, rebuild the index for the active model; for team search, send the raw text/image so the server encodes the query."
         )
 
     distances, indices = index.search(query_vector, actual_k)
@@ -97,7 +97,7 @@ def _search_chunk_results(query_vector, index, ranges, video_paths, top_k) -> Li
     if index_dim > 0 and query_dim != index_dim:
         raise RuntimeError(
             f"Search index dimension mismatch (query={query_dim}, index={index_dim}). "
-            "Current model uses a different embedding space. Please rebuild the index for the active model."
+            "Current model uses a different embedding space. For local search, rebuild the index for the active model; for team search, send the raw text/image so the server encodes the query."
         )
 
     distances, indices = index.search(query_vector, actual_k)
@@ -141,7 +141,7 @@ def _search_frame_results_in_time_window(
     if index_dim > 0 and query_dim != index_dim:
         raise RuntimeError(
             f"Search index dimension mismatch (query={query_dim}, index={index_dim}). "
-            "Current model uses a different embedding space. Please rebuild the index for the active model."
+            "Current model uses a different embedding space. For local search, rebuild the index for the active model; for team search, send the raw text/image so the server encodes the query."
         )
 
     center = max(0.0, float(center_sec))
