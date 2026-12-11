@@ -727,6 +727,16 @@ def run_team_client_search(
         payload["scope"] = scope
 
     encoded_vector = _encode_query_vector_payload(query_vector)
+
+    def _apply_raw_query_fields() -> None:
+        if is_text:
+            payload["query_type"] = "text"
+            payload["query"] = str(query_data or "")
+        else:
+            if kind in {"dialogue", "tags"}:
+                raise RuntimeError(f"{kind} search only supports text queries")
+            payload.update(_encode_image_query(query_data) or {})
+
     if encoded_vector is not None and kind not in {"dialogue", "tags"}:
         payload["query_vector"] = encoded_vector
         client_space = str(embedding_space or "").strip()
@@ -738,15 +748,37 @@ def run_team_client_search(
         if not is_text and label:
             label = os.path.basename(label) or label
         payload["query"] = label or "compose"
-    elif is_text:
-        payload["query_type"] = "text"
-        payload["query"] = str(query_data or "")
     else:
-        if kind in {"dialogue", "tags"}:
-            raise RuntimeError(f"{kind} search only supports text queries")
-        payload.update(_encode_image_query(query_data) or {})
+        _apply_raw_query_fields()
 
     data = _post_json(f"{base}/api/v1/search", payload, timeout=timeout, token=token)
+    if data.get("ok") is False:
+        err = data.get("error") or {}
+        code = str(err.get("code") or "").strip()
+        message = str(err.get("message") or data.get("message") or "team search failed")
+        # The client-encoded vector comes from the user machine's model. If the
+        # server indexes a different space, retry once with the raw query so the
+        # server encodes it with its own model (best effort: compose fusion is
+        # dropped, single-image compose falls back to that image).
+        incompatible_vector = (
+            encoded_vector is not None
+            and kind not in {"dialogue", "tags"}
+            and (
+                code == "embedding_space_mismatch"
+                # Older servers without the space check fail as a dim mismatch.
+                or "dimension mismatch" in message
+            )
+        )
+        if incompatible_vector:
+            logger.warning(
+                "Team server rejected the client-encoded query vector (%s); "
+                "retrying with the raw query so the server encodes it.",
+                code or message,
+            )
+            payload.pop("query_vector", None)
+            payload.pop("embedding_space", None)
+            _apply_raw_query_fields()
+            data = _post_json(f"{base}/api/v1/search", payload, timeout=timeout, token=token)
     if data.get("ok") is False:
         err = data.get("error") or {}
         raise RuntimeError(str(err.get("message") or data.get("message") or "team search failed"))
