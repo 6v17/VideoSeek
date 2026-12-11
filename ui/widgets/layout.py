@@ -77,7 +77,7 @@ COMPONENT_SIZES = {
     "compare_row_min_height_cap": 320,
     "preview_host_min_height_floor": 160,
     "video_scope_tree_min_height": 200,
-    "progress_bar_height": 18,
+    "progress_bar_height": 14,
     "progress_bar_min_width": 260,
     "settings_input_width": 116,
     # Choice combos. Numbers stay on settings_input_width; paths stay flexible.

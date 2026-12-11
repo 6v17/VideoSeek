@@ -104,6 +104,7 @@ class VSProgressStatusRow(QWidget):
         row.setSpacing(12)
 
         self.progress_bar = QProgressBar()
+        self.progress_bar.setObjectName("StatusProgressBar")
         self.progress_bar.setVisible(False)
         self.progress_bar.setTextVisible(progress_text_visible)
         self.progress_bar.setFixedHeight(COMPONENT_SIZES["progress_bar_height"])
