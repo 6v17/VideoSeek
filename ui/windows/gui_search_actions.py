@@ -19,6 +19,13 @@ class SearchActionsGuiMixin:
     Mixed into ``ui.windows.search.SearchGuiMixin``.
     """
 
+    def _on_search_button_clicked(self):
+        # While a search runs, the primary button is a stop switch.
+        if self.search_controller.is_search_running():
+            self.search_controller.stop_search()
+            return
+        self.start_search()
+
     def start_search(self):
         if not self._ensure_startup_migration_idle("feature_search"):
             return
@@ -942,7 +949,7 @@ class SearchActionsGuiMixin:
 
     def _wire_search_page(self):
         """Connect the search page controls."""
-        self.search_page.btn_search.clicked.connect(self.start_search)
+        self.search_page.btn_search.clicked.connect(self._on_search_button_clicked)
         if hasattr(self.search_page, "result_view"):
             self.search_page.result_view.example_clicked.connect(self._run_search_example)
         self.search_page.btn_save_preset.clicked.connect(self.save_compose_as_preset)

@@ -118,6 +118,20 @@ class SearchController(QObject):
         if worker is self.worker:
             self.worker = None
 
+    def stop_search(self):
+        """User-facing cancel: stop the running search and restore the UI.
+
+        Signals are disconnected before the thread stops, so the stale worker
+        cannot push results or progress afterwards; the button/status restore
+        happens here instead of in the finish handlers.
+        """
+        self._stop_active_search_worker()
+        self._stop_more_worker()
+        self.parent_window.set_search_enabled(True)
+        self.parent_window.search_page.lbl_status.setText(
+            self.parent_window.texts.get("search_stopped", "Search stopped.")
+        )
+
     def _is_current_worker(self, worker=None):
         target = worker if worker is not None else self.sender()
         return target is self.worker
@@ -160,6 +174,7 @@ class SearchController(QObject):
         self._scope_library_paths = list(scope_library_paths or [])
 
         self.parent_window.set_search_enabled(False)
+        self.parent_window.set_search_stop_mode()
         self.parent_window.search_page.lbl_status.setText(self.parent_window.texts["searching"])
 
         self.worker = SearchWorker(

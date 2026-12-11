@@ -17,6 +17,18 @@ from ui.playback.preview_dialog import ExportCancelledError, ExportClipWorker
 
 logger = get_logger("gui_preview")
 
+_EXPORT_ERROR_DETAIL_LIMIT = 240
+
+
+def _export_failure_detail(result) -> str:
+    """Best-effort human-readable reason: stderr tail, or the exception text."""
+    if isinstance(result, Exception):
+        return str(result).strip()[:_EXPORT_ERROR_DETAIL_LIMIT]
+    stderr = str(getattr(result, "stderr", "") or "").strip()
+    if stderr:
+        return stderr[-_EXPORT_ERROR_DETAIL_LIMIT:]
+    return f"ffmpeg exited with code {getattr(result, 'returncode', '?')}"
+
 
 class PreviewExportMixin:
     """Preview export queue, progress, and finished files.
@@ -102,9 +114,11 @@ class PreviewExportMixin:
             text = self.texts.get("preview_dialog_export_cancelled", "Export cancelled.")
         elif isinstance(result, Exception) or getattr(result, "returncode", 1) != 0:
             task["status"] = "failed"
+            task["error_detail"] = _export_failure_detail(result)
             text = self.texts.get("export_clip_failed", "Failed to export clip.")
         else:
             task["status"] = "succeeded"
+            task.pop("error_detail", None)
             text = self.texts.get("export_clip_success", "Clip exported: {path}").format(path=save_path)
         self.search_page.lbl_status.setText(text)
 
@@ -165,7 +179,7 @@ class PreviewExportMixin:
             return
         headers = self.texts.get(
             "preview_export_tasks_headers",
-            ["#", "Status", "Source Video", "Start", "End", "Output File"],
+            ["#", "Status", "Source Video", "Start", "End", "Output File", "Detail"],
         )
         rows = []
         for index, task in enumerate(self._preview_export_tasks, start=1):
@@ -177,6 +191,7 @@ class PreviewExportMixin:
                     format_timecode_seconds(task.get("start_sec", 0.0)),
                     format_timecode_seconds(task.get("end_sec", 0.0)),
                     task.get("save_path", ""),
+                    str(task.get("error_detail") or ""),
                 ]
             )
         subtitle = self.texts.get(
@@ -204,6 +219,7 @@ class PreviewExportMixin:
                 1: 100,
                 3: 92,
                 4: 92,
+                6: 240,
             },
             row_double_click_handler=self._open_preview_export_payload,
         ).exec()

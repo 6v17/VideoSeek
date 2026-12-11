@@ -447,6 +447,7 @@ def _make_parent_window():
     parent.search_page = MagicMock()
     parent.search_page.btn_search = MagicMock()
     parent.set_search_enabled = MagicMock()
+    parent.set_search_stop_mode = MagicMock()
     parent.search_page.lbl_status = MagicMock()
     parent.search_page.result_view = MagicMock()
     parent.search_page.preview_placeholder = MagicMock()
@@ -734,6 +735,36 @@ class SearchControllerTests(unittest.TestCase):
         )
         self.assertIs(controller.worker, second_worker)
         second_worker.start.assert_called_once()
+
+    @patch("ui.controllers.search_controller.shutdown_thread")
+    @patch("ui.controllers.search_controller.SearchWorker")
+    def test_stop_search_stops_worker_and_restores_button(self, mock_worker_cls, mock_shutdown_thread):
+        parent = _make_parent_window()
+        controller = SearchController(parent)
+        worker = MagicMock()
+        mock_worker_cls.return_value = worker
+
+        controller.start_search("cat", True)
+        controller.stop_search()
+
+        mock_shutdown_thread.assert_called_once_with(
+            worker, stop_first=True, allow_terminate=False, wait_ms=1500
+        )
+        self.assertIsNone(controller.worker)
+        parent.set_search_enabled.assert_called_with(True)
+        parent.search_page.lbl_status.setText.assert_called_with("Search stopped.")
+
+    @patch("ui.controllers.search_controller.shutdown_thread")
+    @patch("ui.controllers.search_controller.SearchWorker")
+    def test_stop_search_without_active_worker_is_a_noop(self, mock_worker_cls, mock_shutdown_thread):
+        parent = _make_parent_window()
+        controller = SearchController(parent)
+
+        controller.stop_search()
+
+        mock_shutdown_thread.assert_not_called()
+        parent.set_search_enabled.assert_called_with(True)
+        parent.search_page.lbl_status.setText.assert_called_with("Search stopped.")
 
     @patch("src.services.search_preset_model.get_preset")
     def test_start_preset_search_uses_compose_search_path(self, mock_get_preset):
