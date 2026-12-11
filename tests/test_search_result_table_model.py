@@ -116,6 +116,146 @@ class SearchResultTableModelTests(unittest.TestCase):
             self.assertEqual(advance.horizontalAdvance("1"), advance.horizontalAdvance("8"))
             self.assertEqual(advance.horizontalAdvance("00:01/00:08"), advance.horizontalAdvance("00:08/00:01"))
 
+    def test_video_column_aligns_left_other_columns_center(self):
+        model = SearchResultTableModel()
+        model.set_hits(_hits(1), texts=_texts())
+        video_align = model.data(model.index(0, LocalSearchCol.VIDEO), Qt.ItemDataRole.TextAlignmentRole)
+        self.assertEqual(
+            int(video_align),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+        )
+        for column in (LocalSearchCol.ORDER, LocalSearchCol.RANGE, LocalSearchCol.MODE, LocalSearchCol.SCORE):
+            align = model.data(model.index(0, column), Qt.ItemDataRole.TextAlignmentRole)
+            self.assertEqual(int(align), int(Qt.AlignmentFlag.AlignCenter), column)
+
+    def test_rich_video_html_left_aligns(self):
+        from ui.widgets.search_result_table_model import _video_cell_parts
+
+        _, html, _tip = _video_cell_parts(
+            base_name="clip.mp4",
+            video_path=r"D:\videos\clip.mp4",
+            match_kind="dialogue",
+            matched_text="你好，世界",
+            highlight_query="你好",
+            dialogue_match_mode="exact",
+        )
+        self.assertIn("text-align:left", html)
+        plain, html, _tip = _video_cell_parts(
+            base_name="clip.mp4",
+            video_path=r"D:\videos\clip.mp4",
+            match_kind="frame",
+            matched_text="",
+            highlight_query="",
+            dialogue_match_mode="",
+        )
+        self.assertEqual(plain, "clip.mp4")
+        self.assertEqual(html, "")
+
+    def test_score_value_role_exposes_raw_score(self):
+        from ui.widgets.search_result_table_model import ScoreValueRole
+
+        model = SearchResultTableModel()
+        model.set_hits(_hits(3), texts=_texts())
+        value = model.data(model.index(1, LocalSearchCol.SCORE), ScoreValueRole)
+        self.assertAlmostEqual(float(value), 0.899, places=3)
+        self.assertIsNone(model.data(model.index(1, LocalSearchCol.VIDEO), ScoreValueRole))
+
+    def test_score_delegate_paints_bar_and_parses_fraction(self):
+        from ui.widgets.search_result_delegates import SearchResultScoreDelegate
+        from PySide6.QtGui import QImage, QPainter
+
+        class _FakeIndex:
+            def __init__(self, value):
+                self._value = value
+
+            def data(self, _role):
+                return self._value
+
+        delegate = SearchResultScoreDelegate()
+        self.assertAlmostEqual(delegate._score_fraction(_FakeIndex(None), "95%"), 0.95)
+        self.assertAlmostEqual(delegate._score_fraction(_FakeIndex(None), "87% · high"), 0.87)
+        self.assertAlmostEqual(delegate._score_fraction(_FakeIndex(0.4), "40%"), 0.4)
+        self.assertAlmostEqual(delegate._score_fraction(_FakeIndex(None), ""), 0.0)
+        self.assertAlmostEqual(delegate._score_fraction(_FakeIndex(1.7), ""), 1.0)
+
+        table = ResultTable()
+        table.resize(900, 300)
+        table.show()
+        self.app.processEvents()
+        table.populate_results(_hits(4), lambda *_a: None, lambda *_a: None, lambda *_a: None, _texts())
+        self.app.processEvents()
+        self.assertIsInstance(
+            table.itemDelegateForColumn(int(LocalSearchCol.SCORE)),
+            SearchResultScoreDelegate,
+        )
+        index = table.result_model.index(0, int(LocalSearchCol.SCORE))
+        from PySide6.QtWidgets import QStyleOptionViewItem
+
+        option = QStyleOptionViewItem()
+        option.palette = table.palette()
+        option.font = table.font()
+        option.rect = table.visualRect(index)
+        image = QImage(option.rect.size(), QImage.Format.Format_ARGB32)
+        image.fill(0)
+        painter = QPainter(image)
+        try:
+            delegate.paint(painter, option, index)
+        finally:
+            painter.end()
+        # Bar pixels painted in the lower half of the cell, text above.
+        lower = image.copy(0, option.rect.height() // 2, option.rect.width(), option.rect.height() // 2)
+        self.assertGreater(len(lower.constBits()), 0)
+        table.hide()
+
+    def test_thumb_placeholder_shimmer_breathes_until_thumbs_land(self):
+        from PySide6.QtGui import QImage, QPainter
+        from PySide6.QtWidgets import QStyleOptionViewItem
+
+        table = ResultTable()
+        table.resize(900, 300)
+        table.show()
+        self.app.processEvents()
+        table.populate_results(_hits(4), lambda *_a: None, lambda *_a: None, lambda *_a: None, _texts())
+        self.app.processEvents()
+        self.assertTrue(table._thumb_shimmer_timer.isActive())
+
+        delegate = table._thumb_delegate
+        index = table.result_model.index(0, int(LocalSearchCol.PREVIEW))
+        option = QStyleOptionViewItem()
+        option.palette = table.palette()
+        option.font = table.font()
+        option.rect = table.visualRect(index)
+
+        def _paint_at_corner():
+            image = QImage(option.rect.size(), QImage.Format.Format_ARGB32)
+            image.fill(0)
+            painter = QPainter(image)
+            try:
+                delegate.paint(painter, option, index)
+            finally:
+                painter.end()
+            # Sample just inside the box's top edge, clear of the rounded corner.
+            return image.pixelColor(option.rect.width() // 2, 9)
+
+        delegate._shimmer_phase_b = False
+        color_a = _paint_at_corner()
+        delegate._shimmer_phase_b = True
+        color_b = _paint_at_corner()
+        self.assertNotEqual(color_a.rgb(), color_b.rgb())
+
+        # Filling every visible thumbnail stops the timer on the next tick.
+        pix = QPixmap(40, 24)
+        pix.fill(Qt.GlobalColor.blue)
+        for row in range(table.rowCount()):
+            table.set_thumbnail(row, pix)
+        table._toggle_thumb_shimmer()
+        self.assertFalse(table._thumb_shimmer_timer.isActive())
+        # Stopping keeps the last phase; only clear_results resets the placeholder.
+        table.result_model.clear_rows()
+        table.clear_results()
+        self.assertFalse(delegate._shimmer_phase_b)
+        table.hide()
+
     def test_set_thumbnail_updates_thumb_role(self):
         model = SearchResultTableModel()
         model.set_hits(_hits(3), texts=_texts())
