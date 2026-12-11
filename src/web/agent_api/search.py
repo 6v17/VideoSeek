@@ -28,6 +28,7 @@ from src.services.search_scope import (
 from src.services.search_service import run_dialogue_search, run_search, run_tag_search
 from src.storage.config_store import (
     clamp_search_top_k,
+    get_active_embedding_spec,
     get_search_scope_mode,
     get_search_top_k,
     get_text_search_enhance_enabled,
@@ -43,7 +44,7 @@ from .constants import (
     _duration_cache_lock,
     acquire_search_slot,
 )
-from .errors import IndexNotReadyError
+from .errors import IndexNotReadyError, raise_api_error
 from .export_ops import _attach_batch_search_export, _format_timecode
 from .health import _agent_timeout_settings, _index_snapshot, _normalize_mode
 from .schemas import AgentBatchSearchRequest, AgentSearchRequest, AgentSearchScope
@@ -504,7 +505,9 @@ def _json_frame_vector(vector) -> List[float] | None:
     if not values:
         return None
     try:
-        return [float(value) for value in values]
+        # Round-trip through float32 JSON would cost far more bytes than the
+        # precision is worth for client-side grouping; 6 decimals is plenty.
+        return [round(float(value), 6) for value in values]
     except (TypeError, ValueError):
         return None
 
@@ -867,6 +870,19 @@ def _resolve_agent_search_inputs(
 
     if explicit_vector is not None:
         coerced = _coerce_agent_query_vector(explicit_vector)
+        client_space = str(getattr(body, "embedding_space", None) or "").strip()
+        if client_space:
+            active_spec = get_active_embedding_spec(cfg)
+            server_space = str(active_spec.get("embedding_space") or "").strip()
+            if client_space != server_space:
+                raise_api_error(
+                    400,
+                    "embedding_space_mismatch",
+                    "query_vector was encoded in embedding space "
+                    f"'{client_space}', but this server indexes '{server_space}'. "
+                    "The client and server use different embedding models. "
+                    "Send the raw text/image instead so the server encodes the query.",
+                )
         # Prefer caller's query_type so compose text-only vs image/mixed stays aligned.
         normalized_type = str(query_type or body.query_type or "text").strip().lower() or "text"
         if normalized_type not in {"text", "image_path"}:
@@ -1120,13 +1136,13 @@ def _execute_agent_search_work(body: AgentSearchRequest) -> Dict[str, Any]:
             config=config,
         )
 
-    hits = _filter_hits(hits, resolved["min_score"])
-    want_frame_vectors = bool(getattr(body, "include_frame_vectors", False))
-    frame_vectors = None
-    if want_frame_vectors or len(hits) >= 2:
-        from src.services.search_result_groups import fetch_hit_frame_vectors
+        hits = _filter_hits(hits, resolved["min_score"])
+        want_frame_vectors = bool(getattr(body, "include_frame_vectors", False))
+        frame_vectors = None
+        if want_frame_vectors or len(hits) >= 2:
+            from src.services.search_result_groups import fetch_hit_frame_vectors
 
-        frame_vectors = fetch_hit_frame_vectors(hits, config)
+            frame_vectors = fetch_hit_frame_vectors(hits, config)
     _record_agent_search_telemetry(resolved, hits, preview_anchor_sec=preview_anchor_sec)
     scope_meta = _build_scope_meta(_scope_for_request_meta(body, resolved), config=config)
     response = {
@@ -1339,6 +1355,7 @@ def _merge_search_request(item: AgentSearchRequest, batch: AgentBatchSearchReque
         image_base64=item.image_base64,
         image_mime=item.image_mime,
         query_vector=item.query_vector,
+        embedding_space=item.embedding_space,
         search_kind=item.search_kind if item.search_kind is not None else batch.search_kind,
         top_k=item.top_k if item.top_k is not None else batch.top_k,
         mode=item.mode if item.mode is not None else batch.mode,
