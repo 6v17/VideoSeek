@@ -414,3 +414,47 @@ class ImageGalleryLanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImageGalleryEmbedBatchTests(unittest.TestCase):
+    """Sync embed batch size follows the configured embedding_batch_size."""
+
+    @staticmethod
+    def _write(path: str) -> None:
+        with open(path, "wb") as handle:
+            handle.write(b"jpeg")
+
+    def _sync_batch_sizes(self, count: int, config: dict) -> list[int]:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "photos")
+            os.makedirs(folder)
+            for index in range(count):
+                self._write(os.path.join(folder, f"img{index:02d}.jpg"))
+            root = os.path.join(tmp, "gallery")
+            add_image_folder(folder, root=root)
+            batch_sizes: list[int] = []
+
+            def load_image(_path):
+                return np.zeros((4, 4, 3), dtype=np.uint8)
+
+            def encode(images):
+                batch_sizes.append(len(images))
+                return np.asarray([[1.0, 0.0]] * len(images), dtype=np.float32)
+
+            synced = sync_image_gallery(
+                root,
+                config=config,
+                profile_id="model-a",
+                encode_images=encode,
+                load_image=load_image,
+            )
+            self.assertEqual(synced["embedded"], count)
+            return batch_sizes
+
+    def test_embed_batch_follows_configured_batch_size(self):
+        self.assertEqual(self._sync_batch_sizes(7, {"embedding_batch_size": 3}), [3, 3, 1])
+
+    def test_embed_batch_defaults_to_the_standard_size(self):
+        self.assertEqual(self._sync_batch_sizes(20, {}), [16, 4])

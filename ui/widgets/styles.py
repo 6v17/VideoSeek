@@ -320,11 +320,11 @@ QCheckBox:disabled {
     min-height: 0;
 }
 #StatusLabel {
-    color: __HEADLINE__;
+    color: __TEXT__;
     font-size: __FS_SM__;
     font-weight: 600;
-    background: __ACCENT_SOFT__;
-    border: 1px solid __LINE__;
+    background: __BUTTON_SOFT__;
+    border: none;
     border-radius: __RADIUS_MD__;
     padding: __SPACE_2__ __SPACE_3__;
     line-height: 1.35em;
@@ -3744,6 +3744,21 @@ QProgressBar {
 QProgressBar::chunk {
     background: __ACCENT__;
     border-radius: __RADIUS_SM__;
+}
+/* Status rows (library / gallery): slim track, percent stays readable on the fill. */
+QProgressBar#StatusProgressBar {
+    background: __FIELD__;
+    border: none;
+    border-radius: 6px;
+    min-height: 14px;
+    max-height: 14px;
+    color: __TEXT__;
+    font-size: __FS_XS__;
+    text-align: center;
+}
+QProgressBar#StatusProgressBar::chunk {
+    background: __ACCENT__;
+    border-radius: 6px;
 }
 QScrollBar:vertical {
     background: transparent;

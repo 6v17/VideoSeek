@@ -35,7 +35,6 @@ from src.storage.video_identity import canonicalize_library_path
 
 logger = get_logger("image_gallery")
 
-_EMBED_BATCH = 4
 _ENCODE_LONG_SIDE = 1024
 
 
@@ -509,6 +508,13 @@ def sync_image_gallery(
     """Embed new and changed images. Decode failures are recorded and skipped."""
     resolved = _resolve_root(root, config=config)
     active = str(profile_id if profile_id is not None else active_profile_id(config=config))
+    if config is None:
+        from src.app.config import load_config
+
+        config = load_config()
+    from src.core.onnx_session import resolve_embedding_batch_size
+
+    embed_batch = resolve_embedding_batch_size(config)
     if encode_images is None:
         from src.core.clip_embedding import get_clip_embeddings_batch
 
@@ -608,7 +614,7 @@ def sync_image_gallery(
             _fill_unchanged(summary, scanned)
             save_catalog(resolved, catalog)
             raise ImageGalleryStopped(summary)
-        batch = queue[index : index + _EMBED_BATCH]
+        batch = queue[index : index + embed_batch]
         index += len(batch)
         images = []
         stats = []

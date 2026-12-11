@@ -13,7 +13,12 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTextDocument
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QWidget
 
 from ui.views.table_views import _build_result_actions
-from ui.widgets.search_result_table_model import GroupMetaRole, ThumbRole, VideoHtmlRole
+from ui.widgets.search_result_table_model import (
+    GroupMetaRole,
+    ScoreValueRole,
+    ThumbRole,
+    VideoHtmlRole,
+)
 from ui.widgets.thumb_cell import fit_thumb_pixmap
 
 
@@ -161,9 +166,14 @@ class SearchResultPlainDelegate(QStyledItemDelegate):
 
 
 class SearchResultThumbDelegate(QStyledItemDelegate):
-    """Paint preview frames; loading placeholder when no pixmap yet."""
+    """Paint preview frames; breathing placeholder when no pixmap yet."""
 
     group_toggle_requested = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        # Loading placeholder breathes between FIELD and TRACK, same as the grid.
+        self._shimmer_phase_b = False
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
         self.initStyleOption(option, index)
@@ -181,13 +191,15 @@ class SearchResultThumbDelegate(QStyledItemDelegate):
         colors = _theme_colors()
         margin = 6
         box = option.rect.adjusted(margin, margin, -margin, -margin)
+        thumb = index.data(ThumbRole)
+        has_thumb = isinstance(thumb, QPixmap) and not thumb.isNull()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setPen(QColor(str(colors.get("LINE") or "#454545")))
-        painter.setBrush(QColor(str(colors.get("FIELD") or "#242424")))
+        base_key = "FIELD" if has_thumb or not self._shimmer_phase_b else "TRACK"
+        painter.setBrush(QColor(str(colors.get(base_key) or colors.get("FIELD") or "#242424")))
         painter.drawRoundedRect(box, 6, 6)
 
-        thumb = index.data(ThumbRole)
-        if isinstance(thumb, QPixmap) and not thumb.isNull():
+        if has_thumb:
             fitted = fit_thumb_pixmap(thumb, max(1, box.width() - 4), max(1, box.height() - 4))
             x = box.x() + (box.width() - fitted.width() // max(1, int(fitted.devicePixelRatio() or 1))) // 2
             y = box.y() + (box.height() - fitted.height() // max(1, int(fitted.devicePixelRatio() or 1))) // 2
@@ -241,7 +253,7 @@ class SearchResultVideoDelegate(QStyledItemDelegate):
             return
         html = index.data(VideoHtmlRole)
         if not html:
-            super().paint(painter, option, index)
+            self._paint_plain_name(painter, option, index)
             return
         self.initStyleOption(option, index)
         mark_row_hover(option, index)
@@ -275,6 +287,88 @@ class SearchResultVideoDelegate(QStyledItemDelegate):
             option.fontMetrics.elidedText(name, Qt.TextElideMode.ElideMiddle, max(1, option.rect.width() - 20)),
         )
         painter.restore()
+
+    def _paint_plain_name(self, painter: QPainter, option, index) -> None:
+        """Frame/tag rows show just the filename: left-aligned, middle-elided."""
+        self.initStyleOption(option, index)
+        painter.save()
+        meta = index.data(GroupMetaRole) or {}
+        member = isinstance(meta, dict) and bool(meta.get("member"))
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        if member:
+            paint_member_wash(painter, option.rect, selected=selected, palette=option.palette)
+        elif selected:
+            painter.fillRect(option.rect, option.palette.highlight())
+        else:
+            paint_row_hover(painter, option, index)
+        name = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        painter.setPen(option.palette.highlightedText().color() if selected else option.palette.text().color())
+        painter.setFont(option.font)
+        painter.drawText(
+            option.rect.adjusted(10, 0, -8, 0),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine),
+            option.fontMetrics.elidedText(name, Qt.TextElideMode.ElideMiddle, max(1, option.rect.width() - 18)),
+        )
+        painter.restore()
+
+
+class SearchResultScoreDelegate(QStyledItemDelegate):
+    """Similarity percent + a thin track/bar under it so magnitude reads at a glance."""
+
+    _BAR_HEIGHT = 4
+    _BAR_GAP = 6
+    _BAR_MAX_WIDTH = 72
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        self.initStyleOption(option, index)
+        mark_row_hover(option, index)
+        painter.save()
+        meta = index.data(GroupMetaRole) or {}
+        member = isinstance(meta, dict) and bool(meta.get("member"))
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        if member:
+            paint_member_wash(painter, option.rect, selected=selected, palette=option.palette)
+        elif selected:
+            painter.fillRect(option.rect, option.palette.highlight())
+        else:
+            paint_row_hover(painter, option, index)
+
+        text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        painter.setPen(option.palette.highlightedText().color() if selected else option.palette.text().color())
+        painter.setFont(option.font)
+        text_rect = option.rect.adjusted(4, 2, -4, -(self._BAR_HEIGHT + self._BAR_GAP + 2))
+        painter.drawText(text_rect, int(Qt.AlignmentFlag.AlignCenter), text)
+
+        frac = self._score_fraction(index, text)
+        colors = _theme_colors()
+        track_w = min(self._BAR_MAX_WIDTH, max(24, option.rect.width() - 28))
+        bar = QRect(0, 0, track_w, self._BAR_HEIGHT)
+        bar.moveCenter(option.rect.center())
+        bar.moveTop(option.rect.center().y() + option.fontMetrics.height() // 2 + self._BAR_GAP)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(str(colors.get("BUTTON_SOFT") or colors.get("LINE") or "#3e3e3e")))
+        painter.drawRoundedRect(bar, 2, 2)
+        fill_w = max(self._BAR_HEIGHT if frac > 0 else 0, int(round(track_w * frac)))
+        if fill_w > 0:
+            fill = QColor(str(colors.get("ACCENT") or "#0078d4"))
+            fill.setAlpha(255 if frac >= 0.9 else 140 if frac >= 0.7 else 75)
+            painter.setBrush(fill)
+            painter.drawRoundedRect(QRect(bar.left(), bar.top(), min(fill_w, track_w), bar.height()), 2, 2)
+        painter.restore()
+
+    @staticmethod
+    def _score_fraction(index, text: str) -> float:
+        value = index.data(ScoreValueRole)
+        try:
+            frac = float(value)
+        except (TypeError, ValueError):
+            digits = "".join(ch for ch in str(text) if ch.isdigit() or ch == ".")
+            try:
+                frac = float(digits) / 100.0
+            except ValueError:
+                return 0.0
+        return max(0.0, min(1.0, frac))
 
 
 class SearchResultActionsDelegate(QStyledItemDelegate):

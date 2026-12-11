@@ -33,6 +33,7 @@ from ui.widgets.search_action_icons import (
 from ui.widgets.search_result_delegates import (
     SearchResultActionsDelegate,
     SearchResultPlainDelegate,
+    SearchResultScoreDelegate,
     SearchResultThumbDelegate,
     SearchResultVideoDelegate,
     group_badge_chip_rect,
@@ -250,9 +251,16 @@ class ResultTable(QTableView):
         self.setItemDelegateForColumn(int(LocalSearchCol.PREVIEW), self._thumb_delegate)
         self.setItemDelegateForColumn(int(LocalSearchCol.VIDEO), self._video_delegate)
         self.setItemDelegateForColumn(int(LocalSearchCol.ACTIONS), self._actions_delegate)
+        self._score_delegate = SearchResultScoreDelegate(self)
+        self.setItemDelegateForColumn(int(LocalSearchCol.SCORE), self._score_delegate)
         self._thumb_delegate.group_toggle_requested.connect(self.group_toggle_requested)
         self._plain_delegate = SearchResultPlainDelegate(self)
         self.setItemDelegate(self._plain_delegate)
+        # Loading placeholders breathe between two neutral tones until thumbs land.
+        # The timer stops itself once no visible row is waiting for a thumbnail.
+        self._thumb_shimmer_timer = QTimer(self)
+        self._thumb_shimmer_timer.setInterval(650)
+        self._thumb_shimmer_timer.timeout.connect(self._toggle_thumb_shimmer)
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         self.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -316,9 +324,34 @@ class ResultTable(QTableView):
             self.clear_results()
 
     def clear_results(self) -> None:
+        self._thumb_shimmer_timer.stop()
+        self._thumb_delegate._shimmer_phase_b = False
         self._set_hover_row(-1)
         self._close_all_action_editors()
         self.result_model.clear_rows()
+
+    def _start_thumb_shimmer(self) -> None:
+        if not self._thumb_shimmer_timer.isActive():
+            self._thumb_shimmer_timer.start()
+
+    def _toggle_thumb_shimmer(self) -> None:
+        model = self.result_model
+        if model is None or model.rowCount() == 0:
+            self._thumb_shimmer_timer.stop()
+            return
+        first, last = self._visible_row_span()
+        preview_col = int(LocalSearchCol.PREVIEW)
+        lo = max(0, int(first) - 2)
+        hi = min(int(model.rowCount()) - 1, int(last) + 2)
+        pending = any(
+            model.data(model.index(row, preview_col), ThumbRole) is None
+            for row in range(lo, hi + 1)
+        )
+        if not pending:
+            self._thumb_shimmer_timer.stop()
+            return
+        self._thumb_delegate._shimmer_phase_b = not self._thumb_delegate._shimmer_phase_b
+        self.viewport().update()
 
     def set_thumbnail(self, row: int, pixmap) -> None:
         self.result_model.set_thumbnail(int(row), pixmap)
@@ -418,6 +451,7 @@ class ResultTable(QTableView):
             dialogue_match_mode=dialogue_match_mode,
         )
         self._schedule_sync_action_editors()
+        self._start_thumb_shimmer()
         QTimer.singleShot(0, self._consume_pending_restore)
 
     def _consume_pending_restore(self) -> None:
@@ -474,6 +508,7 @@ class ResultTable(QTableView):
             dialogue_match_mode=dialogue_match_mode,
         )
         self._schedule_sync_action_editors()
+        self._start_thumb_shimmer()
 
     def viewportEvent(self, event) -> bool:  # noqa: N802
         # Hover must be read here. mouseMoveEvent coordinates are not viewport
@@ -559,6 +594,8 @@ class ResultTable(QTableView):
         # Keep the open strip on the same row. Retargeting under a still
         # pointer rebuilds buttons on every pixel and feels like the list stutters.
         self._place_hover_bar()
+        # Scrolling back to evicted rows re-arms the loading placeholder breath.
+        self._start_thumb_shimmer()
 
     def _row_for_action_lane(self, viewport_pos: QPoint) -> int:
         """Follow the pointer up and down the action column, and across the open strip."""

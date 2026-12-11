@@ -23,6 +23,7 @@ ThumbRole = int(Qt.ItemDataRole.UserRole) + 10
 VideoHtmlRole = int(Qt.ItemDataRole.UserRole) + 11
 HitPayloadRole = int(Qt.ItemDataRole.UserRole)  # same as ORDER cell payload historically
 GroupMetaRole = int(Qt.ItemDataRole.UserRole) + 12
+ScoreValueRole = int(Qt.ItemDataRole.UserRole) + 13
 
 
 def _escape_html(text: str) -> str:
@@ -82,7 +83,7 @@ def _video_cell_parts(
             max_len=72,
         )
         wrapped = (
-            "<div style='text-align:center;line-height:1.25'>"
+            "<div style='text-align:left;line-height:1.25'>"
             f"{html}"
             "</div>"
         )
@@ -98,7 +99,7 @@ def _video_cell_parts(
             max_len=40,
         )
         wrapped = (
-            "<div style='text-align:center'>"
+            "<div style='text-align:left'>"
             f"<div>{_escape_html(base_name)}</div>"
             f"<div style='margin-top:2px;line-height:1.25'>{html}</div>"
             "</div>"
@@ -448,6 +449,8 @@ class SearchResultTableModel(QAbstractTableModel):
             return ent.get("video_html") or ""
         if role == Qt.ItemDataRole.UserRole and col == int(LocalSearchCol.ACTIONS):
             return dict(ent)
+        if role == ScoreValueRole and col == int(LocalSearchCol.SCORE):
+            return float(ent["score"])
 
         if role == Qt.ItemDataRole.DisplayRole:
             if col == int(LocalSearchCol.ORDER):
@@ -494,6 +497,8 @@ class SearchResultTableModel(QAbstractTableModel):
 
             return tabular_qfont()
         if role == Qt.ItemDataRole.TextAlignmentRole:
+            if col == int(LocalSearchCol.VIDEO):
+                return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             return int(Qt.AlignmentFlag.AlignCenter)
         if role == Qt.ItemDataRole.DecorationRole and col == int(LocalSearchCol.PREVIEW):
             thumb = ent.get("thumb")

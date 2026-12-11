@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QApplication,
@@ -197,6 +197,7 @@ class ExpandedPreviewChrome(QWidget):
 
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._transport_key_filter = None
+        self._metrics_resync_pending = False
         self._install_transport_keyboard()
 
         self.reset()
@@ -205,6 +206,20 @@ class ExpandedPreviewChrome(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
+        self._sync_transport_metrics()
+
+    def changeEvent(self, event) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.StyleChange and not self._metrics_resync_pending:
+            # Re-applying the app stylesheet re-polishes every widget; Qt releases
+            # the C++ fixed sizes of the transport buttons and they snap to the raw
+            # sizeHint. Children are re-polished after this widget's changeEvent,
+            # so the re-sync must run once the restyle wave has settled.
+            self._metrics_resync_pending = True
+            QTimer.singleShot(0, self._resync_transport_metrics)
+
+    def _resync_transport_metrics(self) -> None:
+        self._metrics_resync_pending = False
         self._sync_transport_metrics()
 
     def _sync_transport_metrics(self) -> None:

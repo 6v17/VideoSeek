@@ -458,3 +458,24 @@ class SettingsFormRowTests(unittest.TestCase):
             page.hide()
             page.deleteLater()
             self.app.setStyleSheet(previous)
+
+
+class SettingsSectionHeaderTests(unittest.TestCase):
+    """Section headers must not duplicate the row labels inside them."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_fast_image_search_section_header_differs_from_row_label(self):
+        page = SettingsPage()
+        try:
+            for lang in ("zh", "en"):
+                page.configure_form_labels(get_texts(lang))
+                header = page.section_fast_image_search_title.text()
+                row = page.label_frame_neighbor_rerank_enabled.text()
+                self.assertNotEqual(header, row, lang)
+                self.assertTrue(header.strip(), lang)
+        finally:
+            page.hide()
+            page.deleteLater()
