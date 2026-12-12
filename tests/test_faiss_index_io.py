@@ -37,6 +37,27 @@ class FaissIndexIoTests(unittest.TestCase):
         self.assertFalse(os.path.exists(seen_dirs[0]))
         faiss_index_module._FAISS_STAGING_ROOT = None
 
+    def test_numpy_helpers_work_when_faiss_backend_missing(self):
+        # Nuitka bundles omit faiss (Lance-only mainline); the .npy vector
+        # helpers used by lance_store/asset_store must survive its absence.
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "vectors.npy")
+            with patch.object(faiss_index_module, "faiss", None):
+                data = faiss_index_module.save_vectors([[0.1, 0.2]], [1.0], target)
+                self.assertEqual(int(data["vector"].shape[0]), 1)
+                loaded = faiss_index_module.load_vectors(target)
+                self.assertEqual(int(loaded["timestamps"][0]), 1)
+                faiss_index_module.atomic_save_numpy(target, {"ok": True})
+                self.assertTrue(faiss_index_module.load_vectors(target)["ok"])
+
+    def test_legacy_faiss_paths_raise_clear_error_without_backend(self):
+        with patch.object(faiss_index_module, "faiss", None):
+            with self.assertRaises(RuntimeError):
+                faiss_index_module.IncrementalClipIndex().add([[0.1, 0.2]])
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(RuntimeError):
+                    faiss_index_module.load_clip_index(os.path.join(tmp, "x.faiss"))
+
     def test_commit_temp_file_uses_copy_when_drives_differ(self):
         with tempfile.TemporaryDirectory() as tmp:
             temp_path = os.path.join(tmp, "temp.faiss")

@@ -3,7 +3,10 @@ import os
 import shutil
 import sys
 
-import faiss
+try:
+    import faiss
+except ImportError:  # Nuitka 安装包不再附带 legacy FAISS 后端；下方纯 numpy 助手仍然可用。
+    faiss = None
 import numpy as np
 import tempfile
 
@@ -15,6 +18,11 @@ from src.utils import measure_time
 logger = get_logger("faiss_index")
 
 _FAISS_STAGING_ROOT = None
+
+
+def _require_faiss() -> None:
+    if faiss is None:
+        raise RuntimeError("FAISS 后端在此构建中不可用（legacy 索引路径，主线为 Lance）。")
 
 
 def _path_has_non_ascii(path):
@@ -137,6 +145,7 @@ class IncrementalClipIndex:
         return self._total
 
     def add(self, vectors_list):
+        _require_faiss()
         vectors = _normalize_vectors(vectors_list)
         if vectors.size == 0:
             return 0
@@ -163,6 +172,7 @@ def create_clip_index(vectors_list, index_file):
 
 
 def load_clip_index(index_file):
+    _require_faiss()
     if not os.path.exists(index_file):
         return None
     if not _faiss_io_needs_ascii_staging(index_file):
