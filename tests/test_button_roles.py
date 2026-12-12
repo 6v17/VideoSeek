@@ -45,7 +45,6 @@ class ButtonRoleTests(unittest.TestCase):
         SettingsChromeMixin.set_settings_migration_locked(host, True)
         SettingsChromeMixin.set_settings_migration_locked(host, False)
         self.assertFalse(host.settings_page.btn_save.isEnabled())
-        self.assertTrue(host.settings_page.btn_migrate_legacy_index.isEnabled())
         SettingsActionsMixin._set_settings_dirty(host, True)
         SettingsChromeMixin.set_settings_migration_locked(host, True)
         self.assertFalse(host.settings_page.btn_save.isEnabled())

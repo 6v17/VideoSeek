@@ -169,11 +169,6 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self.sampling_rules_summary.setToolTip(summary)
         self._refresh_sampling_row_label()
 
-    def set_legacy_migration_action_visible(self, visible: bool) -> None:
-        show_action = bool(visible)
-        self.btn_migrate_legacy_index.setVisible(show_action)
-        self.lbl_legacy_migration_status.setVisible(not show_action)
-
     def refresh_active_setting_detail(self):
         self._sync_setting_hint_tooltips()
 

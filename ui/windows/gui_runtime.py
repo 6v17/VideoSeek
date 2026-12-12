@@ -647,18 +647,6 @@ class RuntimeGuiMixin:
         self.runtime_resource_controller.show_manage_dialog()
 
     def _on_runtime_banner_action(self):
-        # Prefer the tip kind currently shown: legacy migrate vs import resources.
-        banner = getattr(self, "runtime_banner", None)
-        tip_kind = ""
-        if banner is not None and banner.isVisible():
-            tip_kind = str(banner.property("tipKind") or "").strip()
-        if tip_kind == "legacy_migration" or (
-            getattr(self, "_legacy_migration_tip_visible", False)
-            and not self.is_startup_migration_busy()
-            and tip_kind != "resources_missing"
-        ):
-            self._open_settings_for_legacy_migration()
-            return
         self.open_runtime_resource_dialog()
 
     def open_model_package_download_page(self):
@@ -723,11 +711,6 @@ class RuntimeGuiMixin:
         self._update_runtime_banner(status)
 
     def _update_runtime_banner(self, status):
-        if self.is_startup_migration_busy():
-            return
-        if status.get("resources_ready") and getattr(self, "_legacy_migration_tip_visible", False):
-            self._show_legacy_migration_tip_banner()
-            return
         banner = getattr(self, "runtime_banner", None)
         banner_label = getattr(self, "runtime_banner_text", None)
         banner_btn = getattr(self, "runtime_banner_action", None)

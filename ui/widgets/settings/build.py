@@ -319,10 +319,6 @@ class SettingsBuildMixin:
         self.input_model_dir = ElidedPathEdit()
         self.btn_browse_model_dir = QPushButton()
         self.btn_migrate_model_dir = QPushButton()
-        self.label_legacy_migration = ClickableLabel()
-        self.btn_migrate_legacy_index = QPushButton()
-        self.lbl_legacy_migration_status = QLabel()
-        self.hint_legacy_migration = QLabel()
         self.label_pc_migrate = ClickableLabel()
         self.btn_export_pc_migrate = QPushButton()
         self.btn_import_pc_migrate = QPushButton()
@@ -505,20 +501,16 @@ class SettingsBuildMixin:
         self.btn_browse_ffmpeg_path.setObjectName("AccentGhostButton")
         self.btn_browse_model_dir.setObjectName("AccentGhostButton")
         self.btn_migrate_model_dir.setObjectName("AccentGhostButton")
-        self.btn_migrate_legacy_index.setObjectName("AccentGhostButton")
         for button in (
             self.btn_browse_data_root,
             self.btn_browse_ffmpeg_path,
             self.btn_browse_model_dir,
             self.btn_migrate_model_dir,
-            self.btn_migrate_legacy_index,
             self.btn_download_runtime_resources,
             self.btn_rediscover_models,
             self.btn_remove_model_profile,
         ):
             _compact_action_button(button)
-        self.lbl_legacy_migration_status.setObjectName("StatusHint")
-        self.lbl_legacy_migration_status.setWordWrap(False)
         self.btn_export_pc_migrate.setObjectName("AccentGhostButton")
         self.btn_import_pc_migrate.setObjectName("AccentGhostButton")
         _compact_action_button(self.btn_export_pc_migrate)
@@ -543,14 +535,6 @@ class SettingsBuildMixin:
 
         self.btn_migrate_model_dir.setFixedWidth(_FIELD_WIDTH)
         self.input_model_migrate_bundle = SettingValueRow(self.btn_migrate_model_dir)
-
-        self.lbl_legacy_migration_status.setFixedWidth(_FIELD_WIDTH)
-        self.btn_migrate_legacy_index.setFixedWidth(_FIELD_WIDTH)
-        self.btn_migrate_legacy_index.hide()
-        self.input_legacy_migration_bundle = SettingValueRow(
-            self.lbl_legacy_migration_status,
-            self.btn_migrate_legacy_index,
-        )
 
         self.input_pc_migrate_bundle = SettingValueRow(
             self.btn_export_pc_migrate,

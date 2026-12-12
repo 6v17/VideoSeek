@@ -210,8 +210,6 @@ class SettingsActionsMixin:
         self._settings_loading = False
         self._set_settings_dirty(False)
         self.refresh_team_mode_status()
-        if hasattr(self, "_refresh_legacy_migration_settings_ui"):
-            self._refresh_legacy_migration_settings_ui()
         if hasattr(self, "_refresh_search_precision_controls"):
             self._refresh_search_precision_controls()
         if hasattr(self, "refresh_skip_edges_summary"):
@@ -747,7 +745,6 @@ class SettingsActionsMixin:
         self.settings_page.btn_browse_ffmpeg_path.clicked.connect(self._browse_ffmpeg_path)
         self.settings_page.btn_browse_model_dir.clicked.connect(self._browse_model_dir)
         self.settings_page.btn_migrate_model_dir.clicked.connect(self._migrate_model_root)
-        self.settings_page.btn_migrate_legacy_index.clicked.connect(self._migrate_legacy_index)
         self.settings_page.btn_export_pc_migrate.clicked.connect(self._export_pc_migrate_bundle)
         self.settings_page.btn_import_pc_migrate.clicked.connect(self._import_pc_migrate_bundle)
         self.settings_page.btn_rediscover_models.clicked.connect(self.rediscover_model_profiles)

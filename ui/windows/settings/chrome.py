@@ -11,6 +11,3 @@ class SettingsChromeMixin:
         if save is not None:
             # Unlock runs after every launch check. Save stays off until the form is dirty.
             save.setEnabled(enabled and bool(getattr(self, "_settings_dirty", False)))
-        migrate = getattr(page, "btn_migrate_legacy_index", None)
-        if migrate is not None:
-            migrate.setEnabled(enabled)

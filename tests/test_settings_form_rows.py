@@ -210,12 +210,7 @@ class SettingsFormRowTests(unittest.TestCase):
             self.assertTrue(button.isHidden())
         self.assertEqual(page.btn_migrate_model_dir.width(), 200)
         self.assertLessEqual(abs(right_edge(page.btn_migrate_model_dir) - right_edges[0]), 1)
-        self.assertTrue(page.lbl_legacy_migration_status.isVisible())
-        self.assertTrue(page.btn_migrate_legacy_index.isHidden())
-        page.set_legacy_migration_action_visible(True)
-        self.assertTrue(page.btn_migrate_legacy_index.isVisible())
-        self.assertFalse(page.lbl_legacy_migration_status.isVisible())
-        page.set_legacy_migration_action_visible(False)
+        self.assertFalse(hasattr(page, "btn_migrate_legacy_index"))
         self.assertFalse(hasattr(page, "btn_open_pc_migrate"))
         self.assertTrue(page.btn_export_pc_migrate.isVisible())
         self.assertTrue(page.btn_import_pc_migrate.isVisible())
@@ -226,7 +221,6 @@ class SettingsFormRowTests(unittest.TestCase):
             page.btn_migrate_model_dir,
             page.btn_export_pc_migrate,
             page.btn_import_pc_migrate,
-            page.btn_migrate_legacy_index,
             page.btn_show_runtime_diagnostics,
             page.btn_export_logs,
             page.btn_refresh_search_telemetry,
@@ -251,7 +245,7 @@ class SettingsFormRowTests(unittest.TestCase):
         self.assertEqual(page.label_indexing_video_workers.text(), "并发建索")
         self.assertEqual(page.label_experimental_hw_decode.text(), "GPU解码")
         self.assertEqual(page.label_gpu_probe_unknown_keep_gpu.text(), "强制 GPU")
-        self.assertEqual(page.label_legacy_migration.text(), "遗留索引")
+        self.assertFalse(hasattr(page, "label_legacy_migration"))
         self.assertEqual(page.input_inference_ep.itemText(0), "自动")
         self.assertEqual(page.input_inference_ep.itemText(1), "CUDA")
         self.assertFalse(hasattr(page, "model_profile_dialog"))

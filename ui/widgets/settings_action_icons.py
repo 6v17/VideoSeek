@@ -31,12 +31,6 @@ _IMPORT = (
     '<path d="m8.2 9.2 3.8 3.8 3.8-3.8"/>'
     '<path d="M5 18.8h14"/>'
 )
-# Stacked index layers for the one-time legacy migration.
-_LAYERS = (
-    '<path d="M12 4.4 19.2 8 12 11.6 4.8 8z"/>'
-    '<path d="m4.8 12 7.2 3.6L19.2 12"/>'
-    '<path d="m4.8 16 7.2 3.6 7.2-3.6"/>'
-)
 _PULSE = '<path d="M3 12h3.2l2.2-5.2 3.6 10.4 2.2-5.2H21"/>'
 _REFRESH = (
     '<path d="M19.2 8.4A7 7 0 0 0 7.2 6.6L5.4 8.4"/>'
@@ -101,7 +95,6 @@ def apply_settings_action_icons(page, *, is_dark: bool) -> None:
     _set(_button(page, "btn_migrate_model_dir"), _icon(_MOVE_FOLDER, color=accent, disabled=muted))
     _set(_button(page, "btn_export_pc_migrate"), _icon(_EXPORT, color=accent, disabled=muted))
     _set(_button(page, "btn_import_pc_migrate"), _icon(_IMPORT, color=accent, disabled=muted))
-    _set(_button(page, "btn_migrate_legacy_index"), _icon(_LAYERS, color=accent, disabled=muted))
     _set(_button(page, "btn_show_runtime_diagnostics"), _icon(_PULSE, color=accent, disabled=muted))
     _set(_button(page, "btn_export_logs"), _icon(_EXPORT, color=accent, disabled=muted))
     _set(_button(page, "btn_refresh_search_telemetry"), _icon(_REFRESH, color=accent, disabled=muted))

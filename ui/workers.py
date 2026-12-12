@@ -54,26 +54,6 @@ class FetchWorkerBase(QThread):
         raise NotImplementedError
 
 
-class StartupMigrationWorker(QThread):
-    progress_signal = Signal(int, str)
-    finished_signal = Signal(dict)
-    error_signal = Signal(str)
-
-    def run(self):
-        from src.storage.migration_runner import run_startup_migration
-
-        try:
-            result = run_startup_migration(
-                progress_callback=lambda value, text: self.progress_signal.emit(int(value), str(text)),
-            )
-            payload = dict(result or {})
-            payload["needs_background"] = False
-            self.finished_signal.emit(payload)
-        except Exception as exc:
-            logger.exception("Background startup migration failed")
-            self.error_signal.emit(str(exc).strip() or repr(exc))
-
-
 class StorageRootMigrateWorker(QThread):
     """Copy data_root or model_dir to a new location with progress updates."""
 

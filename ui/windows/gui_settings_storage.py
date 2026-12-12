@@ -369,24 +369,6 @@ class SettingsStorageMixin:
             return
         self.settings_page.input_model_dir.setText(os.path.normpath(selected_path))
 
-    def _migrate_legacy_index(self):
-        t = self.texts
-        if not self._ensure_startup_migration_idle("feature_settings"):
-            return
-        from src.storage.migration_runner import needs_background_startup_migration
-
-        if not needs_background_startup_migration():
-            self.start_manual_legacy_migration()
-            return
-        confirm = t.get(
-            "legacy_migration_confirm",
-            "Import leftover npy/faiss vectors into Lance for the active profile? "
-            "This does not re-encode videos. Continue?",
-        )
-        if not self.show_confirm_dialog(t.get("confirm_title", "Confirm"), confirm):
-            return
-        self.start_manual_legacy_migration()
-
     def _run_pc_migrate_worker(self, kind: str, path: str, *, target_data_root: str = ""):
         kind_key = str(kind or "").strip().lower()
         if kind_key == "export":

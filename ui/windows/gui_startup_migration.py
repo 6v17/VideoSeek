@@ -1,7 +1,9 @@
-"""Manual / optional data migration — banner, worker, and action guards.
+"""Startup data-layout check and action guards.
 
-Heavy npy/Lance upgrades are no longer auto-run at launch. Launch only does a
-quick check; if work is needed, a dismissible tip points users to Settings.
+Launch only runs a quick synchronous check (schema bootstrap for fresh installs
+and fast legacy scans). Heavy legacy npy/faiss import used to be user-triggered
+from Settings; that entry point was removed, so leftover sidecars simply stay
+on disk — Library → cleanup legacy can still reclaim them.
 """
 
 from __future__ import annotations
@@ -15,9 +17,6 @@ from src.app.config import (
 )
 from src.services.library_service import list_partial_libraries
 from src.app.logging_utils import get_logger
-from ui.threading_utils import shutdown_thread
-from ui.widgets.styles import set_runtime_banner_warn
-from ui.workers import StartupMigrationWorker
 
 logger = get_logger("gui.startup_migration")
 
@@ -45,19 +44,17 @@ class _FinishAfterFirstPaint(QObject):
 
 
 class StartupMigrationGuiMixin:
-    """Background data migration with guarded indexing and search actions.
+    """Startup data-layout check with guarded indexing and search actions.
 
     Mixed into ``ui.windows.startup.StartupGuiMixin``.
     """
 
     def _init_startup_migration_state(self):
         self._startup_migration_busy = False
-        self._startup_migration_worker = None
         self._startup_migration_finish_scheduled = False
-        self._legacy_migration_tip_visible = False
 
     def begin_startup_migration(self):
-        """Post-show bootstrap: quick check only; never auto-start heavy migrate."""
+        """Post-show bootstrap: quick check only; never auto-run heavy migrate."""
         import time
 
         from src.storage.migration_runner import run_startup_migration_quick
@@ -72,17 +69,10 @@ class StartupMigrationGuiMixin:
             return
         logger.info("run_startup_migration_quick %.2fs", time.perf_counter() - t0)
 
-        set_startup_migration_summary(summary)
         if summary.get("needs_background"):
-            logger.info("Legacy data migration needed; deferring to Settings (no auto-run)")
-            self._legacy_migration_tip_visible = True
-            self._refresh_legacy_migration_settings_ui()
-            if not getattr(self, "_startup_complete", False):
-                self._schedule_finish_startup_sequence()
-            self._show_legacy_migration_tip_banner()
-            return
-
-        self._legacy_migration_tip_visible = False
+            # Legacy npy/faiss import is no longer offered in the UI; leftover
+            # sidecars stay on disk (Library → cleanup legacy reclaims them).
+            logger.info("Legacy data work pending; continuing without migration UI")
         self._on_startup_migration_finished(summary)
 
     def _schedule_finish_startup_sequence(self) -> None:
@@ -111,56 +101,8 @@ class StartupMigrationGuiMixin:
             self._startup_finish_paint_probe = None
         self._finish_startup_sequence()
 
-    def start_manual_legacy_migration(self) -> bool:
-        """User-triggered migrate from Settings. Returns False if already busy."""
-        if self.is_startup_migration_busy():
-            self._ensure_startup_migration_idle("feature_settings")
-            return False
-        from src.storage.migration_runner import needs_background_startup_migration
-
-        if not needs_background_startup_migration():
-            self.show_info_dialog(
-                self.texts.get("legacy_migration_up_to_date_title", "Data layout"),
-                self.texts.get(
-                    "legacy_migration_up_to_date_body",
-                    "Local search data is already up to date. No migration needed.",
-                ),
-                kind="info",
-            )
-            self._legacy_migration_tip_visible = False
-            self._refresh_legacy_migration_settings_ui()
-            if hasattr(self, "push_resources_status"):
-                self.push_resources_status()
-            return False
-
-        self._legacy_migration_tip_visible = False
-        self._startup_migration_busy = True
-        self._apply_startup_migration_lock(True)
-        self._update_startup_migration_banner(0, self.texts["startup_migration_running"])
-        self._refresh_legacy_migration_settings_ui()
-        self._start_startup_migration_worker()
-        return True
-
-    def _start_startup_migration_worker(self):
-        shutdown_thread(getattr(self, "_startup_migration_worker", None))
-        self._startup_migration_worker = StartupMigrationWorker()
-        self._startup_migration_worker.progress_signal.connect(self._on_startup_migration_progress)
-        self._startup_migration_worker.finished_signal.connect(self._on_startup_migration_finished)
-        self._startup_migration_worker.error_signal.connect(self._on_startup_migration_failed)
-        self._startup_migration_worker.start()
-
-    def _on_startup_migration_progress(self, value, text):
-        self._update_startup_migration_banner(int(value), str(text))
-
     def _on_startup_migration_finished(self, summary):
-        shutdown_thread(getattr(self, "_startup_migration_worker", None))
-        self._startup_migration_worker = None
-        self._startup_migration_busy = False
-        self._legacy_migration_tip_visible = False
-        self._apply_startup_migration_lock(False)
-        self._hide_startup_migration_banner()
         set_startup_migration_summary(summary)
-        self._refresh_legacy_migration_settings_ui()
         self._show_startup_migration_notice()
         if not getattr(self, "_startup_complete", False):
             # Cold start: paint the empty window first, then load library chrome.
@@ -169,22 +111,6 @@ class StartupMigrationGuiMixin:
             self.refresh_library_table()
             if hasattr(self, "push_resources_status"):
                 self.push_resources_status()
-
-    def _on_startup_migration_failed(self, error_text):
-        shutdown_thread(getattr(self, "_startup_migration_worker", None))
-        self._startup_migration_worker = None
-        self._startup_migration_busy = False
-        self._apply_startup_migration_lock(False)
-        self._hide_startup_migration_banner()
-        self._refresh_legacy_migration_settings_ui()
-        logger.error("Background data migration failed: %s", error_text)
-        self.show_error_dialog(self.texts["startup_migration_failed_title"], error_text)
-        # Tip can come back if legacy work is still pending.
-        from src.storage.migration_runner import needs_background_startup_migration
-
-        if needs_background_startup_migration():
-            self._legacy_migration_tip_visible = True
-            self._show_legacy_migration_tip_banner()
 
     def is_startup_migration_busy(self):
         return bool(getattr(self, "_startup_migration_busy", False))
@@ -198,127 +124,6 @@ class StartupMigrationGuiMixin:
             kind="warning",
         )
         return False
-
-    def _apply_startup_migration_lock(self, locked: bool):
-        self.set_library_migration_locked(locked)
-        self.set_search_enabled(not locked)
-        self.set_settings_migration_locked(locked)
-        if not locked:
-            self._refresh_legacy_migration_settings_ui()
-
-    def _update_startup_migration_banner(self, value: int, text: str):
-        hint = self.sidebar.runtime_hint
-        hint.setText(self.texts["startup_migration_banner"].format(percent=int(value), message=text))
-        hint.setProperty("state", "warn")
-        hint.show()
-        banner = getattr(self, "runtime_banner", None)
-        banner_text = getattr(self, "runtime_banner_text", None)
-        action = getattr(self, "runtime_banner_action", None)
-        if banner is not None and banner_text is not None and action is not None:
-            action.hide()
-            banner_text.setText(self.texts["startup_migration_banner"].format(percent=int(value), message=text))
-            set_runtime_banner_warn(banner, True)
-            banner.show()
-        if hasattr(self, "_start_runtime_inline_tip_breathing"):
-            self._start_runtime_inline_tip_breathing()
-
-    def _hide_startup_migration_banner(self):
-        self.sidebar.runtime_hint.hide()
-        banner = getattr(self, "runtime_banner", None)
-        action = getattr(self, "runtime_banner_action", None)
-        if banner is not None:
-            banner.setProperty("tipKind", "")
-            banner.hide()
-        if action is not None:
-            action.show()
-        if hasattr(self, "_stop_runtime_inline_tip_breathing"):
-            self._stop_runtime_inline_tip_breathing()
-        if hasattr(self, "push_resources_status"):
-            self.push_resources_status()
-
-    def _show_legacy_migration_tip_banner(self):
-        if not getattr(self, "_legacy_migration_tip_visible", False):
-            return
-        if self.is_startup_migration_busy():
-            return
-        tip = self.texts.get(
-            "legacy_migration_tip_banner",
-            "Legacy search index detected. Migrate it under Settings when ready.",
-        )
-        action_text = self.texts.get("legacy_migration_tip_action", "Open Settings")
-        hint = self.sidebar.runtime_hint
-        hint.setText(tip)
-        hint.setProperty("state", "warn")
-        hint.show()
-        banner = getattr(self, "runtime_banner", None)
-        banner_text = getattr(self, "runtime_banner_text", None)
-        action = getattr(self, "runtime_banner_action", None)
-        if banner is not None and banner_text is not None and action is not None:
-            banner_text.setText(tip)
-            action.setText(action_text)
-            banner.setProperty("tipKind", "legacy_migration")
-            action.show()
-            set_runtime_banner_warn(banner, True)
-            banner.show()
-        if hasattr(self, "_start_runtime_inline_tip_breathing"):
-            self._start_runtime_inline_tip_breathing()
-
-    def _dismiss_legacy_migration_tip(self):
-        self._legacy_migration_tip_visible = False
-        self.sidebar.runtime_hint.hide()
-        if hasattr(self, "push_resources_status"):
-            self.push_resources_status()
-
-    def _open_settings_for_legacy_migration(self):
-        self._dismiss_legacy_migration_tip()
-        try:
-            self.switch_page("settings")
-        except Exception:
-            try:
-                self.stack.setCurrentWidget(self.settings_page)
-            except Exception as exc:
-                from src.app.logging_utils import note_swallowed
-
-                note_swallowed(exc, "ui/windows/gui_startup_migration.py:235")
-                pass
-        self._refresh_legacy_migration_settings_ui()
-        btn = getattr(self.settings_page, "btn_migrate_legacy_index", None)
-        if btn is not None:
-            btn.setFocus()
-
-    def _refresh_legacy_migration_settings_ui(self):
-        page = getattr(self, "settings_page", None)
-        if page is None:
-            return
-        status = getattr(page, "lbl_legacy_migration_status", None)
-        btn = getattr(page, "btn_migrate_legacy_index", None)
-        if status is None and btn is None:
-            return
-        from src.storage.migration_runner import needs_background_startup_migration
-
-        busy = self.is_startup_migration_busy()
-        needed = False if busy else needs_background_startup_migration()
-        if status is not None:
-            if busy:
-                status_text = self.texts.get("legacy_migration_status_busy", "Migration in progress…")
-            elif needed:
-                status_text = self.texts.get(
-                    "legacy_migration_status_needed",
-                    "Legacy index found — migrate when convenient.",
-                )
-            else:
-                status_text = self.texts.get("legacy_migration_status_ready", "Already up to date.")
-            status.setText(status_text)
-            status.setToolTip(status_text)
-        if btn is not None and not busy:
-            btn.setEnabled(True)
-        show_action = needed and not busy
-        if hasattr(page, "set_legacy_migration_action_visible"):
-            page.set_legacy_migration_action_visible(show_action)
-        elif btn is not None:
-            btn.setVisible(show_action)
-        if show_action and btn is not None:
-            btn.setToolTip(status.text() if status is not None else "")
 
     def _show_startup_migration_notice(self):
         parts = []

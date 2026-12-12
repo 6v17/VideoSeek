@@ -275,13 +275,6 @@ class SettingsSectionsMixin:
         self._add_setting_row(
             self.section_paths_form,
             4,
-            self.label_legacy_migration,
-            self.input_legacy_migration_bundle,
-            self.hint_legacy_migration,
-        )
-        self._add_setting_row(
-            self.section_paths_form,
-            5,
             self.label_pc_migrate,
             self.input_pc_migrate_bundle,
             self.hint_pc_migrate,
@@ -545,24 +538,6 @@ class SettingsSectionsMixin:
         self.btn_browse_model_dir.setText(texts["browse_folder"])
         self.btn_migrate_model_dir.setText(texts["migrate_model_root"])
         self.label_model_migrate.setText(texts["migrate_model_root"])
-        self.label_legacy_migration.setText(
-            texts.get("setting_legacy_migration", "遗留索引")
-        )
-        self.btn_migrate_legacy_index.setText(
-            texts.get("legacy_migration_run", "迁移遗留索引")
-        )
-        self._apply_setting_hint(
-            self.hint_legacy_migration,
-            texts.get(
-                "setting_legacy_migration_hint",
-                "将旧版 npy/faiss 导入 Lance（无需整库重算）。新用户一般无需操作。",
-            ),
-            self.label_legacy_migration,
-            self.input_legacy_migration_bundle,
-        )
-        self.lbl_legacy_migration_status.setText(
-            texts.get("legacy_migration_status_ready", "当前已是最新结构。")
-        )
         self.label_pc_migrate.setText(
             texts.get("setting_pc_migrate", "换机迁移")
         )
@@ -879,15 +854,6 @@ class SettingsSectionsMixin:
             self.label_model_migrate,
             self.input_model_migrate_bundle,
         )
-        self._apply_setting_hint(
-            self.hint_legacy_migration,
-            texts.get(
-                "setting_legacy_migration_hint",
-                "将旧版 npy/faiss 导入 Lance（无需整库重算）。新用户一般无需操作。",
-            ),
-            self.label_legacy_migration,
-            self.input_legacy_migration_bundle,
-        )
         self._update_sampling_mode_visibility()
         self._update_frame_neighbor_rerank_visibility()
         self._update_image_pixel_probe_mode_visibility()
@@ -926,7 +892,6 @@ class SettingsSectionsMixin:
             self.label_ffmpeg_path,
             self.label_model_dir,
             self.label_model_migrate,
-            self.label_legacy_migration,
             self.label_pc_migrate,
         ]:
             self._configure_setting_label(label)
