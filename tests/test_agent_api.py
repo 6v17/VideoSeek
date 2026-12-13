@@ -949,7 +949,7 @@ class AgentApiBatchTests(unittest.TestCase):
 
     @patch("src.web.agent_api.search.execute_agent_search")
     @patch("src.web.agent_api.search._index_snapshot")
-    def test_batch_dedupes_across_queries(self, mock_snapshot, mock_search):
+    def test_batch_keeps_shared_shot_per_query_and_sums_dedupe(self, mock_snapshot, mock_search):
         mock_snapshot.return_value = {"index_ready": True, "global_index_state": "fresh"}
         shared = {
             "rank": 1,
@@ -988,15 +988,95 @@ class AgentApiBatchTests(unittest.TestCase):
             )
         )
         self.assertEqual(len(payload["results"][0]["hits"]), 1)
-        self.assertEqual(len(payload["results"][1]["hits"]), 1)
-        self.assertEqual(payload["results"][1]["hits"][0]["video_path"], "D:/hall.mp4")
+        self.assertEqual(len(payload["results"][1]["hits"]), 2)
         self.assertEqual(payload["results"][1]["meta"]["input"], 2)
-        self.assertEqual(payload["results"][1]["meta"]["kept"], 1)
-        self.assertEqual(payload["results"][1]["meta"]["dropped"], 1)
+        self.assertEqual(payload["results"][1]["meta"]["kept"], 2)
+        self.assertEqual(payload["results"][1]["meta"]["dropped"], 0)
         self.assertEqual(payload["meta"]["input"], 3)
-        self.assertEqual(payload["meta"]["kept"], 2)
-        self.assertEqual(payload["meta"]["dropped"], 1)
-        self.assertEqual(payload["meta"]["dedupe_scope"], "batch")
+        self.assertEqual(payload["meta"]["kept"], 3)
+        self.assertEqual(payload["meta"]["dropped"], 0)
+        self.assertEqual(payload["meta"]["dedupe_scope"], "query")
+
+    @patch("src.web.agent_api.search.execute_agent_search")
+    @patch("src.web.agent_api.search._index_snapshot")
+    def test_batch_does_not_starve_query_whose_only_hit_appeared_earlier(
+        self, mock_snapshot, mock_search
+    ):
+        mock_snapshot.return_value = {"index_ready": True, "global_index_state": "fresh"}
+        shot = {
+            "rank": 1,
+            "video_path": "D:/ep1.mp4",
+            "start_sec": 10.0,
+            "end_sec": 14.0,
+            "score": 0.0847,
+            "clip_window": {"raw_start_sec": 10.0, "raw_end_sec": 14.0},
+        }
+        mock_search.side_effect = [
+            {
+                "ok": True,
+                "query": "倒地的男人",
+                "hits": [shot],
+                "meta": {"input": 1, "kept": 1, "dropped": 0, "dedupe": True},
+            },
+            {
+                "ok": True,
+                "query": "一个人倒在地上",
+                "hits": [dict(shot)],
+                "meta": {"input": 1, "kept": 1, "dropped": 0, "dedupe": True},
+            },
+        ]
+        payload = execute_agent_batch_search(
+            AgentBatchSearchRequest(
+                queries=[
+                    AgentSearchRequest(query="倒地的男人"),
+                    AgentSearchRequest(query="一个人倒在地上"),
+                ]
+            )
+        )
+        second = payload["results"][1]
+        self.assertEqual(len(second["hits"]), 1)
+        self.assertEqual(second["meta"]["kept"], 1)
+        self.assertEqual(second["meta"]["dropped"], 0)
+
+        from src.services.manifest_export_service import execute_export_manifest
+
+        manifest = execute_export_manifest(sources=payload["results"], keep_per_source=1, dedupe=True)
+        self.assertEqual(len(manifest["manifest"]["items"]), 1)
+        self.assertEqual(manifest["meta"]["input"], 2)
+        self.assertEqual(manifest["meta"]["kept"], 1)
+        self.assertEqual(manifest["meta"]["dropped"], 1)
+
+    @patch("src.web.agent_api.search.execute_agent_search")
+    @patch("src.web.agent_api.search._index_snapshot")
+    def test_batch_keeps_adjacent_chunks_within_same_query(self, mock_snapshot, mock_search):
+        mock_snapshot.return_value = {"index_ready": True, "global_index_state": "fresh"}
+        mock_search.return_value = {
+            "ok": True,
+            "query": "一个人倒在地上",
+            "hits": [
+                {
+                    "rank": 1,
+                    "video_path": "D:/ep1.mp4",
+                    "start_sec": 10.0,
+                    "score": 0.0847,
+                    "clip_window": {"raw_start_sec": 10.0, "raw_end_sec": 14.0},
+                },
+                {
+                    "rank": 2,
+                    "video_path": "D:/ep1.mp4",
+                    "start_sec": 10.6,
+                    "score": 0.0786,
+                    "clip_window": {"raw_start_sec": 10.6, "raw_end_sec": 15.0},
+                },
+            ],
+            "meta": {"input": 2, "kept": 2, "dropped": 0, "dedupe": True},
+        }
+        payload = execute_agent_batch_search(
+            AgentBatchSearchRequest(queries=[AgentSearchRequest(query="一个人倒在地上")])
+        )
+        self.assertEqual(len(payload["results"][0]["hits"]), 2)
+        self.assertEqual(payload["results"][0]["meta"]["kept"], 2)
+        self.assertEqual(payload["meta"]["dropped"], 0)
 
     @patch("src.web.agent_api.search.execute_agent_search")
     @patch("src.web.agent_api.search._index_snapshot")

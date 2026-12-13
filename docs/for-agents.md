@@ -521,6 +521,7 @@ GET /api/v1/libraries/videos?library_path=D:/222库路径
 | `top_k`, `mode`, `min_score`, `search_precision_mode`, `text_enhance` | 否 | — | **批量默认**，单条未设时继承 |
 | `continue_on_error` | 否 | `true` | 单条失败是否继续 |
 | `scope`, `expand_frame_hits`, `pad_before_sec`, `pad_after_sec` | 否 | 同单次 | 批量默认。单项 JSON 里写了同名字段时，以单项为准；没写则用批量值。任一条带 `preview_anchor_sec` 时，整批超时按精确搜索算 |
+| `dedupe` | 否 | `true` | **每条 query 内部**的同镜头去重（单项可 override）。**不会跨 query 删结果**——每句都是独立搜索；跨句去重由 `/export/timeline`、`/export/manifest` 默认执行 |
 | `export` | 否 | — | 内嵌导出，见下 |
 
 **`export`（可选，搜完自动写 mp4）：**
@@ -573,6 +574,8 @@ GET /api/v1/libraries/videos?library_path=D:/222库路径
 ```
 
 顶层 `ok`：全部 query 成功且（若有 export）导出全部成功才为 true。
+
+顶层 `meta` 另含 `input` / `kept` / `dropped` / `dedupe` / `dedupe_scope: "query"`：只是把各条成功 query 自身的去重计数相加，不会因为某镜头在前面 query 出现过就删掉后面 query 的命中。
 
 ---
 

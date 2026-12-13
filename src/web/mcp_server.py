@@ -172,7 +172,7 @@ _TOOLS: list[dict[str, Any]] = [
             "score 是余弦相似度，不是概率。meta.score_spread.gap 是第 1 条和第 5 条"
             "（不足 5 条则最后一条）的分差，接近 0 表示这一页挤在一起。"
             "默认 dedupe=true：同一镜头只留 rank 最低的一条，并带 same_shot_count。"
-            "batch 里多句共用已出现镜头集合，跨查询也会去重。"
+            "batch 里每句各自去重、各自返回 hits，不跨句删结果；跨句去重在 export_timeline / manifest 里做。"
             "meta.input / kept / dropped 说明删了几条。dedupe=false 才返回整页原始结果。"
             "每条 hit 带 chunk_len（索引段时长，不含 frame 垫秒）。"
             + _PATH_RULE
