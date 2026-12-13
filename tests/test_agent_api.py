@@ -573,6 +573,108 @@ class AgentApiSearchTests(unittest.TestCase):
         self.assertEqual(encoded["thumb_time_sec"], 4.25)
         self.assertTrue(encoded["thumb_base64"])
 
+    def test_search_thumb_mode_and_strip_sample_times(self):
+        from src.web.agent_api.frames import normalize_search_thumb_mode, strip_sample_times
+
+        self.assertEqual(normalize_search_thumb_mode(None), "single")
+        self.assertEqual(normalize_search_thumb_mode(" STRIP "), "strip")
+        with self.assertRaises(ValueError):
+            normalize_search_thumb_mode("grid")
+
+        self.assertEqual(
+            strip_sample_times(10.0, 16.0, 13.0),
+            [("start", 10.05), ("peak", 13.0), ("end", 15.95)],
+        )
+        self.assertEqual(
+            strip_sample_times(10.0, 16.0, 10.1),
+            [("peak", 10.1), ("end", 15.95)],
+        )
+        self.assertEqual(
+            strip_sample_times(10.0, 16.0, 15.9),
+            [("start", 10.05), ("peak", 15.9)],
+        )
+        self.assertEqual(strip_sample_times(10.0, 10.2, 10.1), [("peak", 10.1)])
+        self.assertEqual(
+            strip_sample_times(0.0, 6.0, 3.0, duration_sec=6.0),
+            [("start", 0.05), ("peak", 3.0), ("end", 5.75)],
+        )
+
+    @patch("src.media.thumbnail.get_single_thumbnail")
+    @patch("src.media.thumbnail.read_captured_frame")
+    @patch("cv2.VideoCapture")
+    def test_encode_search_thumb_strip_composes_three_panels(
+        self, mock_capture_cls, mock_read, mock_grab
+    ):
+        import base64
+
+        import cv2
+        import numpy as np
+
+        from src.web.agent_api.frames import encode_search_thumb_strip
+
+        capture = mock_capture_cls.return_value
+        capture.isOpened.return_value = True
+        colors = [
+            np.full((720, 1280, 3), (0, 0, 255), dtype=np.uint8),
+            np.full((720, 1280, 3), (0, 255, 0), dtype=np.uint8),
+            np.full((720, 1280, 3), (255, 0, 0), dtype=np.uint8),
+        ]
+        mock_read.side_effect = [(frame, 0.0) for frame in colors]
+        encoded = encode_search_thumb_strip(
+            "D:/a.mp4", [("start", 10.0), ("peak", 13.0), ("end", 16.0)], 320
+        )
+        capture.release.assert_called_once()
+        mock_grab.assert_not_called()
+        self.assertEqual(encoded["thumb_width"], 960)
+        self.assertEqual(encoded["thumb_height"], 208)
+        self.assertEqual(encoded["thumb_time_sec"], 13.0)
+        self.assertEqual(encoded["thumb_times_sec"], [10.0, 13.0, 16.0])
+        image = cv2.imdecode(np.frombuffer(base64.b64decode(encoded["thumb_base64"]), np.uint8), cv2.IMREAD_COLOR)
+        for x, expected_bgr in ((160, (0, 0, 255)), (480, (0, 255, 0)), (800, (255, 0, 0))):
+            pixel = image[118, x].tolist()
+            for actual, expected in zip(pixel, expected_bgr):
+                self.assertAlmostEqual(actual, expected, delta=20)
+
+    @patch("src.web.agent_api.search._get_video_duration_cached", return_value=None)
+    @patch("src.services.search_result_groups.fetch_hit_frame_vectors", return_value=[None, None])
+    @patch("src.web.agent_api.frames.encode_search_thumb")
+    @patch("src.web.agent_api.frames.encode_search_thumb_strip")
+    @patch("src.web.agent_api.search._index_snapshot")
+    @patch("src.web.agent_api.search.run_search")
+    def test_return_thumbs_strip_uses_chunk_window_and_point_fallback(
+        self, mock_run_search, mock_snapshot, mock_strip, mock_single, _vectors, _duration
+    ):
+        mock_snapshot.return_value = {"index_ready": True, "global_index_state": "fresh"}
+        mock_run_search.return_value = [
+            SearchHit(1.0, 6.0, 0.60, "D:/ep1.mp4", match_kind="chunk", video_id="aaa", peak_sec=3.0),
+            SearchHit(8.0, 8.0, 0.30, "D:/ep2.mp4", match_kind="frame", video_id="bbb"),
+        ]
+        mock_strip.return_value = {"thumb_base64": "strip", "thumb_width": 960, "thumb_height": 208}
+        mock_single.return_value = {"thumb_base64": "single", "thumb_width": 320, "thumb_height": 180}
+        payload = execute_agent_search(
+            AgentSearchRequest(
+                query="pour", top_k=2, mode="chunk", return_thumbs=True, thumb_mode="strip"
+            )
+        )
+        self.assertEqual(payload["meta"]["thumb_mode"], "strip")
+        self.assertEqual(payload["meta"]["thumbs_attached"], 2)
+        self.assertEqual(mock_strip.call_count, 1)
+        path, times, edge = mock_strip.call_args.args
+        self.assertEqual(path, "D:/ep1.mp4")
+        self.assertEqual(edge, 320)
+        self.assertEqual([label for label, _t in times], ["start", "peak", "end"])
+        self.assertEqual([t for _label, t in times], [1.05, 3.0, 5.95])
+        mock_single.assert_called_once_with("D:/ep2.mp4", 8.0, 320)
+
+        from src.web.agent_api.search import _merge_search_request
+
+        merged = _merge_search_request(
+            AgentSearchRequest(query="pour"),
+            AgentBatchSearchRequest(return_thumbs=True, thumb_mode="strip"),
+        )
+        self.assertEqual(merged.thumb_mode, "strip")
+
+
     @patch("src.web.agent_api.search._get_video_duration_cached", return_value=None)
     @patch("src.services.search_result_groups.fetch_hit_frame_vectors")
     @patch("src.web.agent_api.frames.encode_search_thumb")

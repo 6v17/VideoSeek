@@ -673,10 +673,18 @@ def _attach_hit_thumbs(body, hits: List[SearchHit], payloads: List[Dict[str, Any
     """JPEG for each distinct shot. Rows marked duplicate_of_rank reuse the earlier picture."""
     if not bool(getattr(body, "return_thumbs", False)):
         return {}
-    from .frames import clamp_search_thumb_edge, clamp_search_thumb_limit, encode_search_thumb
+    from .frames import (
+        clamp_search_thumb_edge,
+        clamp_search_thumb_limit,
+        encode_search_thumb,
+        encode_search_thumb_strip,
+        normalize_search_thumb_mode,
+        strip_sample_times,
+    )
 
     edge = clamp_search_thumb_edge(getattr(body, "thumb_max_edge", None))
     limit = clamp_search_thumb_limit(getattr(body, "thumb_limit", None))
+    thumb_mode = normalize_search_thumb_mode(getattr(body, "thumb_mode", None))
     attached = 0
     failed = 0
     omitted = 0
@@ -687,7 +695,23 @@ def _attach_hit_thumbs(body, hits: List[SearchHit], payloads: List[Dict[str, Any
             omitted += 1
             continue
         path = str(payload.get("video_path") or "").strip()
-        encoded = encode_search_thumb(path, _thumb_time(hit), edge) if path else None
+        encoded = None
+        if path:
+            peak_time = _thumb_time(hit)
+            if thumb_mode == "strip":
+                window = payload.get("clip_window") if isinstance(payload.get("clip_window"), dict) else {}
+                times = strip_sample_times(
+                    window.get("raw_start_sec", hit.start_sec),
+                    window.get("raw_end_sec", hit.end_sec),
+                    peak_time,
+                    duration_sec=payload.get("video_duration_sec"),
+                )
+                if len(times) >= 2:
+                    encoded = encode_search_thumb_strip(path, times, edge)
+                else:
+                    encoded = encode_search_thumb(path, peak_time, edge)
+            else:
+                encoded = encode_search_thumb(path, peak_time, edge)
         if not encoded:
             failed += 1
             continue
@@ -699,6 +723,7 @@ def _attach_hit_thumbs(body, hits: List[SearchHit], payloads: List[Dict[str, Any
         "thumbs_omitted": omitted,
         "thumb_max_edge": edge,
         "thumb_limit": limit,
+        "thumb_mode": thumb_mode,
     }
 
 
@@ -1067,10 +1092,15 @@ def execute_agent_search(body: AgentSearchRequest) -> Dict[str, Any]:
     # Request-scoped cleanup: thread-pool workers reuse threads; never leave a prior
     # search's index-step / edge lookup for the next request on the same thread.
     if bool(getattr(body, "return_thumbs", False)):
-        from .frames import clamp_search_thumb_edge, clamp_search_thumb_limit
+        from .frames import (
+            clamp_search_thumb_edge,
+            clamp_search_thumb_limit,
+            normalize_search_thumb_mode,
+        )
 
         clamp_search_thumb_edge(getattr(body, "thumb_max_edge", None))
         clamp_search_thumb_limit(getattr(body, "thumb_limit", None))
+        normalize_search_thumb_mode(getattr(body, "thumb_mode", None))
     from src.services.search_hit_utils import reset_search_index_steps
 
     reset_search_index_steps()
@@ -1414,6 +1444,11 @@ def _merge_search_request(item: AgentSearchRequest, batch: AgentBatchSearchReque
             item.thumb_limit
             if "thumb_limit" in item.model_fields_set
             else batch.thumb_limit
+        ),
+        thumb_mode=(
+            item.thumb_mode
+            if "thumb_mode" in item.model_fields_set
+            else batch.thumb_mode
         ),
         dedupe=item.dedupe if "dedupe" in item.model_fields_set else batch.dedupe,
     )
