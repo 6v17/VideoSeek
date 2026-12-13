@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import queue
 import sys
 import tempfile
 import threading
@@ -13,9 +14,12 @@ from unittest.mock import patch
 from src.web.mcp_server import (
     AgentApiUnreachable,
     AgentHttpClient,
+    RequestCancelled,
+    _CancelToken,
     _MSG_API_OFF,
     _MSG_HEALTH,
     _MSG_TIMEOUT,
+    _MSG_TIMEOUT_REQ,
     _force_utf8_stdio,
     cursor_mcp_config,
     handle_message,
@@ -31,11 +35,54 @@ class FakeApi(AgentHttpClient):
         self.next_status = 200
         self.next_payload = {"ok": True}
 
-    def request_json(self, method, path, *, query=None, body=None, timeout=60):
+    def request_json(
+        self, method, path, *, query=None, body=None, timeout=60, recover=True, cancel_token=None
+    ):
         self.calls.append(
-            {"method": method, "path": path, "query": query, "body": body, "timeout": timeout}
+            {
+                "method": method,
+                "path": path,
+                "query": query,
+                "body": body,
+                "timeout": timeout,
+                "recover": recover,
+                "cancel_token": cancel_token,
+            }
         )
         return self.next_status, self.next_payload
+
+
+class _StdioHarness:
+    def __init__(self, api):
+        self.in_r, self.in_w = os.pipe()
+        self.out_r, self.out_w = os.pipe()
+        self.stdin = os.fdopen(self.in_r, "r", encoding="utf-8")
+        self.stdout = os.fdopen(self.out_w, "w", encoding="utf-8")
+        self.responses = queue.Queue()
+        self.thread = threading.Thread(target=serve, args=(api, self.stdin, self.stdout), daemon=True)
+        self.reader = threading.Thread(target=self._read_loop, daemon=True)
+
+    def _read_loop(self):
+        with os.fdopen(self.out_r, "r", encoding="utf-8") as stream:
+            for line in stream:
+                self.responses.put(json.loads(line))
+
+    def start(self):
+        self.reader.start()
+        self.thread.start()
+
+    def send(self, payload):
+        os.write(self.in_w, (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    def next_response(self, timeout=2.0):
+        return self.responses.get(timeout=timeout)
+
+    def close(self):
+        os.close(self.in_w)
+        self.thread.join(timeout=4.0)
+        self.stdin.close()
+        self.stdout.close()
+        self.reader.join(timeout=2.0)
 
 
 class McpProtocolTests(unittest.TestCase):
@@ -45,12 +92,22 @@ class McpProtocolTests(unittest.TestCase):
         self.assertEqual(init["result"]["serverInfo"]["name"], "videoseek")
         self.assertIn("tools", init["result"]["capabilities"])
         self.assertIn("resources", init["result"]["capabilities"])
+        self.assertIn("prompts", init["result"]["capabilities"])
+        self.assertIn("videoseek://status", init["result"]["instructions"])
 
         tools = handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, api)
         names = [item["name"] for item in tools["result"]["tools"]]
         self.assertEqual(
             names,
-            ["list_libraries", "sync_library", "search", "extract_frames", "export_clips", "export_timeline"],
+            [
+                "list_libraries",
+                "sync_library",
+                "search",
+                "extract_frames",
+                "export_clips",
+                "export_timeline",
+                "sync_status",
+            ],
         )
 
         resources = handle_message({"jsonrpc": "2.0", "id": 3, "method": "resources/list"}, api)
@@ -60,6 +117,60 @@ class McpProtocolTests(unittest.TestCase):
         self.assertIn("不会并成一页", search["description"])
         query_fields = search["inputSchema"]["properties"]["queries"]["items"]["properties"]
         self.assertIn("query", query_fields)
+
+    def test_initialize_negotiates_protocol_version(self):
+        api = FakeApi()
+        for requested, expected in (
+            ("2024-11-05", "2024-11-05"),
+            ("2025-06-18", "2025-06-18"),
+            ("2025-11-25", "2025-06-18"),
+            ("1999-01-01", "2025-06-18"),
+        ):
+            init = handle_message(
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": requested}},
+                api,
+            )
+            self.assertEqual(init["result"]["protocolVersion"], expected)
+
+    def test_tools_expose_titles_and_annotations(self):
+        api = FakeApi()
+        tools = handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, api)["result"]["tools"]
+        by_name = {item["name"]: item for item in tools}
+        for item in tools:
+            self.assertTrue(item["title"])
+            self.assertIn("readOnlyHint", item["annotations"])
+            self.assertIn("destructiveHint", item["annotations"])
+            self.assertIs(item["annotations"]["openWorldHint"], False)
+        self.assertIs(by_name["search"]["annotations"]["readOnlyHint"], True)
+        self.assertIs(by_name["extract_frames"]["annotations"]["readOnlyHint"], True)
+        self.assertIs(by_name["sync_library"]["annotations"]["readOnlyHint"], False)
+        self.assertIs(by_name["sync_library"]["annotations"]["destructiveHint"], False)
+        self.assertIs(by_name["export_timeline"]["annotations"]["destructiveHint"], True)
+
+    def test_quickstart_prompt_lists_and_renders_goal(self):
+        api = FakeApi()
+        listed = handle_message({"jsonrpc": "2.0", "id": 1, "method": "prompts/list"}, api)
+        self.assertEqual([p["name"] for p in listed["result"]["prompts"]], ["videoseek_quickstart"])
+
+        rendered = handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "prompts/get",
+                "params": {"name": "videoseek_quickstart", "arguments": {"goal": "找雨夜镜头"}},
+            },
+            api,
+        )
+        message = rendered["result"]["messages"][0]
+        self.assertEqual(message["role"], "user")
+        self.assertIn("找雨夜镜头", message["content"]["text"])
+        self.assertIn("videoseek://status", message["content"]["text"])
+        self.assertEqual(api.calls, [])
+
+        unknown = handle_message(
+            {"jsonrpc": "2.0", "id": 3, "method": "prompts/get", "params": {"name": "missing"}}, api
+        )
+        self.assertEqual(unknown["error"]["code"], -32602)
 
     def test_notification_has_no_response(self):
         stdout = io.StringIO()
@@ -226,10 +337,11 @@ class McpToolRoutingTests(unittest.TestCase):
         }
         result = self._call(api, "extract_frames", {"items": [{"video_path": "D:/a.mp4", "time_sec": 1}]})
         text = result["result"]["content"][0]["text"]
-        self.assertIn("[image]", text)
+        self.assertIn("[image 1]", text)
         self.assertNotIn("abcd", text)
-        self.assertEqual(result["result"]["content"][1]["type"], "image")
-        self.assertEqual(result["result"]["content"][1]["data"], "abcd")
+        self.assertIn("D:/a.mp4", result["result"]["content"][1]["text"])
+        self.assertEqual(result["result"]["content"][2]["type"], "image")
+        self.assertEqual(result["result"]["content"][2]["data"], "abcd")
 
     def test_search_thumbs_leave_the_json_as_image_blocks(self):
         api = FakeApi()
@@ -244,10 +356,32 @@ class McpToolRoutingTests(unittest.TestCase):
         text = result["result"]["content"][0]["text"]
         self.assertNotIn("aaaa", text)
         self.assertNotIn("bbbb", text)
-        self.assertEqual(text.count("[image]"), 2)
-        images = [item for item in result["result"]["content"] if item["type"] == "image"]
+        self.assertIn("[image 1]", text)
+        self.assertIn("[image 2]", text)
+        content = result["result"]["content"]
+        images = [item for item in content if item["type"] == "image"]
+        captions = [item["text"] for item in content if item["type"] == "text"][1:]
         self.assertEqual([item["data"] for item in images], ["aaaa", "bbbb"])
         self.assertEqual(images[0]["mimeType"], "image/jpeg")
+        self.assertIn("rank=1", captions[0])
+        self.assertIn("thumb_time_sec=1.0", captions[0])
+        self.assertIn("D:/a.mp4", captions[0])
+        self.assertIn("rank=2", captions[1])
+        self.assertIn("D:/b.mp4", captions[1])
+
+    def test_search_forwards_thumb_mode_strip_and_rejects_unknown(self):
+        api = FakeApi()
+        self._call(api, "search", {"query": "倒水", "return_thumbs": True, "thumb_mode": "strip"})
+        self.assertEqual(api.calls[0]["body"]["thumb_mode"], "strip")
+        self._call(
+            api,
+            "search",
+            {"queries": [{"query": "倒水"}], "return_thumbs": True, "thumb_mode": "strip"},
+        )
+        self.assertEqual(api.calls[1]["body"]["thumb_mode"], "strip")
+        bad = self._call(api, "search", {"query": "倒水", "thumb_mode": "grid"})
+        self.assertTrue(bad["result"]["isError"])
+        self.assertEqual(len(api.calls), 2)
 
     def test_manifest_and_timeline_use_different_routes(self):
         api = FakeApi()
@@ -376,6 +510,237 @@ class McpToolRoutingTests(unittest.TestCase):
                 query={"ready_only": True},
             )
         self.assertIn("ready_only=true", captured["url"])
+
+    def test_sync_status_reports_progress(self):
+        api = FakeApi()
+        api.next_payload = {
+            "ok": True,
+            "index_ready": True,
+            "index_stale": False,
+            "video_count": 12,
+            "index_sync_in_progress": True,
+            "index_sync_progress_current": 3,
+            "index_sync_progress_total": 10,
+            "index_sync_target_library_path": "D:/Videos",
+            "index_sync_active_library_path": "D:/Videos/sub",
+        }
+        result = self._call(api, "sync_status", {})
+        self.assertEqual(api.calls[0]["path"], "/api/v1/health")
+        body = json.loads(result["result"]["content"][0]["text"])
+        self.assertTrue(body["ready"])
+        self.assertEqual(body["video_count"], 12)
+        self.assertEqual(
+            body["sync"],
+            {
+                "in_progress": True,
+                "current": 3,
+                "total": 10,
+                "target_library_path": "D:/Videos",
+                "active_library_path": "D:/Videos/sub",
+            },
+        )
+
+    def test_status_resource_includes_sync_progress_and_tag_readiness(self):
+        api = FakeApi()
+        api.next_payload = {
+            "ok": True,
+            "index_ready": True,
+            "index_stale": True,
+            "video_count": 8,
+            "tag_index_ready": True,
+            "index_sync_in_progress": True,
+            "index_sync_progress_current": 2,
+            "index_sync_progress_total": 5,
+        }
+        result = handle_message(
+            {"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": "videoseek://status"}},
+            api,
+        )
+        body = json.loads(result["result"]["contents"][0]["text"])
+        self.assertTrue(body["index_stale"])
+        self.assertTrue(body["tag_index_ready"])
+        self.assertEqual(body["sync"]["in_progress"], True)
+        self.assertEqual(body["sync"]["current"], 2)
+        self.assertEqual(body["sync"]["total"], 5)
+
+    def test_read_timeout_becomes_tool_error_instead_of_crashing(self):
+        class _TimeoutResponse:
+            status = 200
+
+            def read(self):
+                raise TimeoutError("timed out")
+
+            def close(self):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        client = AgentHttpClient("http://127.0.0.1:8765")
+        with patch("src.web.mcp_server.urllib.request.urlopen", return_value=_TimeoutResponse()):
+            with self.assertRaises(AgentApiUnreachable) as caught:
+                client.request_json("POST", "/api/v1/search", body={"query": "雨"}, recover=False)
+        self.assertEqual(str(caught.exception), _MSG_TIMEOUT_REQ)
+
+        class _DownApi(FakeApi):
+            def request_json(self, *args, **kwargs):
+                return AgentHttpClient.request_json(self, *args, **kwargs)
+
+        with patch("src.web.mcp_server.urllib.request.urlopen", return_value=_TimeoutResponse()):
+            result = self._call(_DownApi(), "search", {"query": "雨"})
+        self.assertTrue(result["result"]["isError"])
+        self.assertIn(_MSG_TIMEOUT_REQ, result["result"]["content"][0]["text"])
+
+    def test_connection_reset_becomes_tool_error(self):
+        client = AgentHttpClient("http://127.0.0.1:8765")
+        with patch(
+            "src.web.mcp_server.urllib.request.urlopen",
+            side_effect=ConnectionResetError(10054, "reset"),
+        ):
+            with self.assertRaises(AgentApiUnreachable) as caught:
+                client.request_json("POST", "/api/v1/search", body={"query": "雨"}, recover=False)
+        self.assertEqual(str(caught.exception), _MSG_HEALTH)
+
+
+class McpConcurrencyTests(unittest.TestCase):
+    def test_slow_search_does_not_block_ping(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        class SlowApi(FakeApi):
+            def request_json(self, method, path, **kwargs):
+                if path == "/api/v1/search":
+                    started.set()
+                    release.wait(timeout=3.0)
+                return 200, {"ok": True, "hits": []}
+
+        harness = _StdioHarness(SlowApi())
+        harness.start()
+        try:
+            harness.send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": "search", "arguments": {"query": "雨夜"}},
+                }
+            )
+            self.assertTrue(started.wait(timeout=2.0))
+            harness.send({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+            pong = harness.next_response(timeout=1.0)
+            self.assertEqual(pong["id"], 2)
+            self.assertEqual(pong["result"], {})
+            self.assertTrue(harness.responses.empty())
+            release.set()
+            search_resp = harness.next_response(timeout=2.0)
+            self.assertEqual(search_resp["id"], 1)
+        finally:
+            release.set()
+            harness.close()
+
+    def test_cancel_notification_aborts_http_read_and_suppresses_response(self):
+        read_started = threading.Event()
+        read_finished = threading.Event()
+        closed = threading.Event()
+        sock = unittest.mock.Mock()
+
+        class _BlockingResponse:
+            status = 200
+            fp = type("Fp", (), {"raw": type("Raw", (), {"_sock": sock})()})()
+
+            def read(self):
+                read_started.set()
+                try:
+                    if not closed.wait(timeout=2.0):
+                        raise AssertionError("cancel did not close the active response")
+                    sock.shutdown.assert_called_with(2)
+                    raise ConnectionResetError("aborted")
+                finally:
+                    read_finished.set()
+
+            def close(self):
+                closed.set()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        class _CancelApi(AgentHttpClient):
+            def __init__(self):
+                super().__init__("http://127.0.0.1:8765")
+
+            def request_json(self, method, path, *, cancel_token=None, **kwargs):
+                if path == "/api/v1/search":
+                    return super().request_json(
+                        method, path, cancel_token=cancel_token, recover=False, **kwargs
+                    )
+                return 200, {"ok": True}
+
+        with patch("src.web.mcp_server.urllib.request.urlopen", return_value=_BlockingResponse()):
+            harness = _StdioHarness(_CancelApi())
+            harness.start()
+            try:
+                harness.send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "search", "arguments": {"query": "雨"}},
+                    }
+                )
+                self.assertTrue(read_started.wait(timeout=2.0))
+                harness.send(
+                    {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1}}
+                )
+                harness.send({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+                pong = harness.next_response(timeout=2.0)
+                self.assertEqual(pong["id"], 2)
+                self.assertTrue(read_finished.wait(timeout=2.0))
+                time.sleep(0.05)
+                self.assertTrue(harness.responses.empty())
+            finally:
+                harness.close()
+
+    def test_cancel_token_aborts_attached_response(self):
+        sock = unittest.mock.Mock()
+        response = unittest.mock.Mock()
+        response.fp.raw._sock = sock
+        token = _CancelToken()
+        token.attach(response)
+        token.cancel()
+        sock.shutdown.assert_called_once_with(2)
+        response.close.assert_called_once()
+        with self.assertRaises(RequestCancelled):
+            token.attach(unittest.mock.Mock())
+
+    def test_invalid_id_and_unexpected_exception_keep_serve_alive(self):
+        class BoomApi(FakeApi):
+            def request_json(self, method, path, **kwargs):
+                raise RuntimeError("boom")
+
+        harness = _StdioHarness(BoomApi())
+        harness.start()
+        try:
+            harness.send({"jsonrpc": "2.0", "id": [1], "method": "ping"})
+            self.assertEqual(harness.next_response()["error"]["code"], -32600)
+            harness.send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {"name": "search", "arguments": {"query": "雨"}},
+                }
+            )
+            self.assertEqual(harness.next_response()["error"]["code"], -32603)
+            harness.send({"jsonrpc": "2.0", "id": 3, "method": "ping"})
+            self.assertEqual(harness.next_response()["id"], 3)
+        finally:
+            harness.close()
 
 
 class InstanceLockTests(unittest.TestCase):
