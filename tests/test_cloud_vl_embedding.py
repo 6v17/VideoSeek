@@ -149,6 +149,46 @@ class CloudVlEmbeddingTests(unittest.TestCase):
         self.assertEqual(spec["dimension"], 1024)
         self.assertEqual(spec["provider"], CLOUD_VL_PROVIDER_ID)
 
+    def test_build_chunk_config_calibrates_balanced_for_cloud_vl_only(self):
+        from src.app.config import DEFAULT_CONFIG
+        from src.storage.config_store import build_chunk_config
+
+        config = dict(DEFAULT_CONFIG)
+        config["models"] = {
+            "active_profile": CLOUD_VL_PROFILE_ID,
+            "profiles": [build_cloud_vl_profile({"enabled": True})],
+        }
+        cloud_chunk = build_chunk_config(config)
+        self.assertAlmostEqual(cloud_chunk["similarity_threshold"], 0.74)
+        self.assertAlmostEqual(cloud_chunk["chunk_edge_threshold"], 0.72)
+
+        config["models"]["active_profile"] = "fgclip2_base"
+        local_chunk = build_chunk_config(config)
+        self.assertAlmostEqual(local_chunk["similarity_threshold"], 0.87)
+        self.assertAlmostEqual(local_chunk["chunk_edge_threshold"], 0.85)
+
+    def test_build_chunk_config_respects_user_chunk_overrides_on_cloud_vl(self):
+        from src.app.config import DEFAULT_CONFIG
+        from src.core.chunk_policy import CHUNK_POLICY_CUSTOM, CHUNK_POLICY_STABLE, apply_chunk_policy
+        from src.storage.config_store import build_chunk_config
+
+        base = dict(DEFAULT_CONFIG)
+        base["models"] = {
+            "active_profile": CLOUD_VL_PROFILE_ID,
+            "profiles": [build_cloud_vl_profile({"enabled": True})],
+        }
+        custom = apply_chunk_policy(base, CHUNK_POLICY_CUSTOM)
+        custom["similarity_threshold"] = 0.80
+        custom["chunk_edge_threshold"] = 0.78
+        chunk = build_chunk_config(custom)
+        self.assertAlmostEqual(chunk["similarity_threshold"], 0.80)
+        self.assertAlmostEqual(chunk["chunk_edge_threshold"], 0.78)
+
+        stable = apply_chunk_policy(base, CHUNK_POLICY_STABLE)
+        chunk = build_chunk_config(stable)
+        self.assertAlmostEqual(chunk["similarity_threshold"], 0.84)
+        self.assertAlmostEqual(chunk["chunk_edge_threshold"], 0.82)
+
 
 if __name__ == "__main__":
     unittest.main()
