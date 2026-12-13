@@ -75,6 +75,25 @@ def cloud_vl_variant(dimension: int) -> str:
     return f"qwen3-vl-embedding-{int(dimension)}"
 
 
+def is_cloud_vl_active(config: Mapping[str, Any] | None) -> bool:
+    models = (config or {}).get("models")
+    if not isinstance(models, dict):
+        return False
+    active_id = str(models.get("active_profile") or "").strip()
+    if not active_id:
+        return False
+    if active_id == CLOUD_VL_PROFILE_ID:
+        return True
+    for item in models.get("profiles") or []:
+        if (
+            isinstance(item, dict)
+            and str(item.get("id") or "").strip() == active_id
+            and str(item.get("provider") or "").strip() == CLOUD_VL_PROVIDER_ID
+        ):
+            return True
+    return False
+
+
 def _l2_normalize(rows: np.ndarray) -> np.ndarray:
     array = np.asarray(rows, dtype=np.float32)
     if array.ndim == 1:

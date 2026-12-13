@@ -609,11 +609,25 @@ def get_max_chunk_duration(config=None) -> float:
     return max(minimum, min(maximum, value))
 
 
+# Qwen3-VL embeddings have a wider within-shot cosine spread than CLIP presets
+# (adjacent 1fps median ~0.83 vs ~0.90); 0.87 splits over half the shots into <=2 frames.
+CLOUD_VL_BALANCED_SIMILARITY_THRESHOLD = 0.74
+CLOUD_VL_BALANCED_EDGE_THRESHOLD = 0.72
+
+
 def build_chunk_config(config=None) -> dict:
     cfg = _app_cfg(config)
+    similarity = get_similarity_threshold(cfg)
+    edge = get_chunk_edge_threshold(cfg)
+    from src.core.chunk_policy import CHUNK_POLICY_BALANCED, detect_chunk_policy
+    from src.core.cloud_vl_embedding import is_cloud_vl_active
+
+    if is_cloud_vl_active(cfg) and detect_chunk_policy(cfg) == CHUNK_POLICY_BALANCED:
+        similarity = CLOUD_VL_BALANCED_SIMILARITY_THRESHOLD
+        edge = CLOUD_VL_BALANCED_EDGE_THRESHOLD
     return chunk_config_payload(
-        similarity_threshold=get_similarity_threshold(cfg),
-        chunk_edge_threshold=get_chunk_edge_threshold(cfg),
+        similarity_threshold=similarity,
+        chunk_edge_threshold=edge,
         min_chunk_size=get_min_chunk_size(cfg),
         min_chunk_duration=get_min_chunk_duration(cfg),
         max_chunk_duration=get_max_chunk_duration(cfg),
