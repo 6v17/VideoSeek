@@ -414,7 +414,7 @@ _RESOURCES: list[dict[str, str]] = [
     {
         "uri": "videoseek://status",
         "name": "status",
-        "description": "索引是否就绪、画面和台词能不能搜、批量上限和搜索超时。开始搜索前先读一次。",
+        "description": "当前嵌入模型（model/embedding_space）、索引就绪与同步进度、各搜索能力、批量上限和超时。开始搜索前先读一次。",
         "mimeType": "application/json",
     },
     {
@@ -1331,6 +1331,10 @@ def _slim_status(payload: Mapping[str, Any], api_base_url: str) -> dict[str, Any
         "ready": bool(payload.get("index_ready")),
         "index_stale": bool(payload.get("index_stale")),
         "video_count": payload.get("video_count"),
+        "model": payload.get("model"),
+        "provider": payload.get("provider"),
+        "embedding_space": payload.get("embedding_space"),
+        "dimension": payload.get("dimension"),
         "chunk_index_ready": bool(capabilities.get("chunk_search")),
         "dialogue_index_ready": bool(payload.get("dialogue_index_ready")),
         "tag_index_ready": bool(payload.get("tag_index_ready")),

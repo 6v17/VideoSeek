@@ -418,6 +418,10 @@ class McpToolRoutingTests(unittest.TestCase):
             "api_version": "1",
             "index_ready": True,
             "dialogue_index_ready": False,
+            "model": "qwen3-vl-embedding",
+            "provider": "qwen3_vl_embedding_cloud",
+            "embedding_space": "qwen3_vl_embedding_cloud_2048",
+            "dimension": 2048,
             "capabilities": {"frame_search": True, "chunk_search": False, "export_clip": True},
             "max_batch_queries": 64,
             "max_batch_frame_extract": 16,
@@ -433,6 +437,10 @@ class McpToolRoutingTests(unittest.TestCase):
         self.assertEqual(api.calls[0]["path"], "/api/v1/health")
         body = json.loads(result["result"]["contents"][0]["text"])
         self.assertTrue(body["ready"])
+        self.assertEqual(body["model"], "qwen3-vl-embedding")
+        self.assertEqual(body["provider"], "qwen3_vl_embedding_cloud")
+        self.assertEqual(body["embedding_space"], "qwen3_vl_embedding_cloud_2048")
+        self.assertEqual(body["dimension"], 2048)
         self.assertTrue(body["frame_search_ready"])
         self.assertFalse(body["chunk_index_ready"])
         self.assertEqual(body["limits"]["batch_search"], 64)
