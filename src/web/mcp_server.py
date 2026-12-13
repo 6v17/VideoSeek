@@ -1,7 +1,8 @@
 """Stdio MCP adapter for the local Agent API.
 
 The desktop app keeps serving HTTP on 127.0.0.1. This process only forwards
-six tools and two resources. It does not search, index, or export by itself.
+seven tools, two resources, and one onboarding prompt. It does not search,
+index, or export by itself.
 
 Installed build (recommended)::
 
@@ -18,8 +19,11 @@ Windows pipes default to the ANSI code page. Protocol bytes are always UTF-8.
 
 from __future__ import annotations
 
+import concurrent.futures
+import http.client
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -30,11 +34,14 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Mapping
 
-PROTOCOL_VERSION = "2024-11-05"
+SUPPORTED_PROTOCOL_VERSIONS = ("2024-11-05", "2025-06-18")
+PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[-1]
 _SERVER_NAME = "videoseek"
 _MAX_FRAME_ITEMS = 16
 _MAX_EXPORT_ITEMS = 64
 _MAX_SEARCH_QUERIES = 64
+_MAX_WORKERS = 8
+_EOF_DRAIN_TIMEOUT_SEC = 2.0
 # Desktop accepts the job and returns; indexing continues in the app.
 _SYNC_ACCEPT_TIMEOUT_SEC = 60
 # add/refresh may scan folders before they accept.
@@ -50,6 +57,7 @@ _MSG_API_OFF = (
 )
 _MSG_HEALTH = "接口在听，健康检查失败。"
 _MSG_TIMEOUT = "启动超时，请手动打开 VideoSeek。"
+_MSG_TIMEOUT_REQ = "请求超时，桌面端未在限定时间内返回。"
 _MSG_OPEN = "请先打开 VideoSeek。"
 
 _PATH_RULE = (
@@ -57,9 +65,42 @@ _PATH_RULE = (
     "不要按显示名猜测文件名。写出的文件不要放进已索引的库目录。"
 )
 
+_INSTRUCTIONS = (
+    "VideoSeek 本机视频检索与剪辑桥（通过 MCP 工具调用，不要用 shell/curl 代替工具）。\n"
+    "1. 开始前先读资源 videoseek://status：ready=false 或 sync.in_progress=true 时，"
+    "先调 sync_status 确认进度，索引完成前搜索结果可能不完整。\n"
+    "2. " + _PATH_RULE + "\n"
+    "3. 找镜头用 search：先传 top_k=10~20 粗筛，默认 chunk 模式直接给出起止时间；"
+    "确认画面加 return_thumbs=true，确认动作过程用 thumb_mode=strip，"
+    "或用 extract_frames 抽高清帧；多句文案用 queries 批量搜。\n"
+    "4. 成片默认用 export_timeline 写剪映/达芬奇/Premiere 草稿（长片用 plan）。"
+    "只有用户明确要 mp4 文件时才用 export_clips。\n"
+    "5. sync_library 只是提交任务到桌面端，返回后用 sync_status 轮询 in_progress 变为 false 再搜索。"
+)
+
+_READ_ONLY_ANNOTATIONS = {
+    "readOnlyHint": True,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+_SYNC_ANNOTATIONS = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": False,
+    "openWorldHint": False,
+}
+_WRITE_FILE_ANNOTATIONS = {
+    "readOnlyHint": False,
+    "destructiveHint": True,
+    "idempotentHint": False,
+    "openWorldHint": False,
+}
+
 _TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_libraries",
+        "title": "列出媒体库",
         "description": (
             "列出画面库、库内已索引视频，或字幕库。"
             "先用 kind=libraries 看有哪些库，再用 kind=videos 取 video_path。"
@@ -83,9 +124,11 @@ _TOOLS: list[dict[str, Any]] = [
             "required": ["kind"],
             "additionalProperties": False,
         },
+        "annotations": _READ_ONLY_ANNOTATIONS,
     },
     {
         "name": "sync_library",
+        "title": "登记或同步媒体库",
         "description": (
             "登记库或同步索引。library_kind=visual（默认）是画面库，subtitle 是字幕库。"
             "action=add：把已有文件夹登记为库并开始同步；"
@@ -107,9 +150,11 @@ _TOOLS: list[dict[str, Any]] = [
             "required": ["action"],
             "additionalProperties": False,
         },
+        "annotations": _SYNC_ANNOTATIONS,
     },
     {
         "name": "search",
+        "title": "搜索视频镜头",
         "description": (
             "在已索引视频里搜索。一次用 query 或 preset_id。"
             "多句文案放进 queries：每一句各自返回 hits，不会并成一页。"
@@ -117,9 +162,12 @@ _TOOLS: list[dict[str, Any]] = [
             "不传 mode 就是 chunk，起止原样可用。只要一个时间点才传 frame。"
             "或用 image_folder 把文件夹里的图片各搜一次。"
             "search_kind 为 visual（默认画面）、dialogue（台词）或 tags。"
+            "省略 top_k 会沿用桌面默认条数（可能几百条）；先传 top_k=10~20 粗筛，确认后再加大。"
             "默认是路径和时间。确认画面时加 return_thumbs=true。"
-            "图以图片内容块返回，不嵌在 JSON 里。默认前 4 个不同镜头，"
-            "thumb_limit 最多 16。thumb_max_edge 用 160 粗筛或 320。"
+            "图以图片内容块返回，不嵌在 JSON 里；每张图前有 [image N] | rank=... 标签与 JSON 对应。"
+            "默认前 4 个不同镜头，thumb_limit 最多 16。thumb_max_edge 用 160 粗筛或 320。"
+            "确认动作过程（转身、倒水、进出画面）时传 thumb_mode=strip：把起点、命中帧、终点"
+            "按时间顺序拼成一张图，每格标注秒数（thumb_max_edge 对每格生效）。"
             "标了 duplicate_of_rank 的行不带图。要更大的图再调用 extract_frames。"
             "score 是余弦相似度，不是概率。meta.score_spread.gap 是第 1 条和第 5 条"
             "（不足 5 条则最后一条）的分差，接近 0 表示这一页挤在一起。"
@@ -174,14 +222,17 @@ _TOOLS: list[dict[str, Any]] = [
                 "return_thumbs": {"type": "boolean"},
                 "thumb_max_edge": {"type": "integer"},
                 "thumb_limit": {"type": "integer"},
+                "thumb_mode": {"type": "string", "enum": ["single", "strip"]},
                 "dedupe": {"type": "boolean"},
                 "continue_on_error": {"type": "boolean"},
             },
             "additionalProperties": False,
         },
+        "annotations": _READ_ONLY_ANNOTATIONS,
     },
     {
         "name": "extract_frames",
+        "title": "抽取视频帧",
         "description": (
             "按 video_path 和 time_sec 抽 JPEG，一次 1 到 16 帧。"
             "video_path 必须来自 search 或 list_libraries。"
@@ -211,9 +262,11 @@ _TOOLS: list[dict[str, Any]] = [
             "required": ["items"],
             "additionalProperties": False,
         },
+        "annotations": _READ_ONLY_ANNOTATIONS,
     },
     {
         "name": "export_clips",
+        "title": "导出视频片段",
         "description": (
             "把一段落成 mp4 文件。成片不要用这个，改起来麻烦，用 export_timeline 写草稿。"
             "一条可以用 output_dir；多条时每条都要自己的 output_path。"
@@ -251,9 +304,11 @@ _TOOLS: list[dict[str, Any]] = [
             "required": ["items"],
             "additionalProperties": False,
         },
+        "annotations": _WRITE_FILE_ANNOTATIONS,
     },
     {
         "name": "export_timeline",
+        "title": "导出剪辑时间线",
         "description": (
             "成片默认走这里。把 search 的 chunk 起止原样写成剪映草稿、达芬奇 FCPXML 或 Premiere XML。"
             "长成片优先传 plan：bpm、beats_per_cut、total_sec 和一小池 shots，服务端按拍展开，"
@@ -319,6 +374,39 @@ _TOOLS: list[dict[str, Any]] = [
             },
             "additionalProperties": False,
         },
+        "annotations": _WRITE_FILE_ANNOTATIONS,
+    },
+    {
+        "name": "sync_status",
+        "title": "查看索引进度",
+        "description": (
+            "查看当前索引是否就绪、是否正在同步，以及已处理/总数。"
+            "sync_library 受理后，用本工具轮询 sync.in_progress 变成 false 再开始搜索。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        "annotations": _READ_ONLY_ANNOTATIONS,
+    },
+]
+
+_PROMPTS: list[dict[str, Any]] = [
+    {
+        "name": "videoseek_quickstart",
+        "title": "VideoSeek 搜片与剪辑引导",
+        "description": (
+            "让 Agent 先检查 VideoSeek 索引状态与搜索预设，"
+            "再按你的需求搜画面/台词、确认镜头或导出剪辑时间线。"
+        ),
+        "arguments": [
+            {
+                "name": "goal",
+                "description": "想找的画面、台词，或想剪成的片子要求（可选）。",
+                "required": False,
+            }
+        ],
     },
 ]
 
@@ -357,6 +445,7 @@ _SEARCH_FIELDS = (
     "return_thumbs",
     "thumb_max_edge",
     "thumb_limit",
+    "thumb_mode",
     "dedupe",
 )
 _BATCH_FIELDS = (
@@ -374,12 +463,73 @@ _BATCH_FIELDS = (
     "return_thumbs",
     "thumb_max_edge",
     "thumb_limit",
+    "thumb_mode",
     "dedupe",
 )
 
 
 class AgentApiUnreachable(RuntimeError):
     """The desktop Agent API is not accepting connections."""
+
+
+class RequestCancelled(Exception):
+    """The client cancelled this request or closed stdin; do not send a response."""
+
+
+def _abort_response(response: Any) -> None:
+    """Unblock a thread stuck in response.read() on loopback."""
+    try:
+        sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+    finally:
+        close = getattr(response, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                pass
+
+
+class _CancelToken:
+    """Per-request cancellation flag that also aborts an active HTTP read."""
+
+    def __init__(self) -> None:
+        self._event = threading.Event()
+        self._lock = threading.Lock()
+        self._response: Any = None
+
+    @property
+    def cancelled(self) -> bool:
+        return self._event.is_set()
+
+    def attach(self, response: Any) -> None:
+        with self._lock:
+            if self._event.is_set():
+                _abort_response(response)
+                raise RequestCancelled()
+            self._response = response
+
+    def detach(self, response: Any) -> None:
+        with self._lock:
+            if self._response is response:
+                self._response = None
+
+    def cancel(self) -> None:
+        with self._lock:
+            self._event.set()
+            response = self._response
+            self._response = None
+        if response is not None:
+            _abort_response(response)
+
+
+def _raise_if_cancelled(cancel_token: _CancelToken | None) -> None:
+    if cancel_token is not None and cancel_token.cancelled:
+        raise RequestCancelled()
 
 
 class AgentHttpClient:
@@ -397,7 +547,9 @@ class AgentHttpClient:
         body: Mapping[str, Any] | None = None,
         timeout: float = 60,
         recover: bool = True,
+        cancel_token: _CancelToken | None = None,
     ) -> tuple[int, Any]:
+        _raise_if_cancelled(cancel_token)
         url = self.base_url + path
         if query:
             pairs = []
@@ -419,15 +571,28 @@ class AgentHttpClient:
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
-                raw = response.read()
-                status = int(response.status)
+                if cancel_token is not None:
+                    cancel_token.attach(response)
+                try:
+                    raw = response.read()
+                    status = int(response.status)
+                finally:
+                    if cancel_token is not None:
+                        cancel_token.detach(response)
         except urllib.error.HTTPError as exc:
-            raw = exc.read()
+            if cancel_token is not None:
+                cancel_token.attach(exc)
+            try:
+                raw = exc.read()
+            finally:
+                if cancel_token is not None:
+                    cancel_token.detach(exc)
             status = int(exc.code)
         except urllib.error.URLError as exc:
+            _raise_if_cancelled(cancel_token)
             if not recover:
                 raise AgentApiUnreachable(_MSG_OPEN) from exc
-            outcome = recover_local_api(self)
+            outcome = recover_local_api(self, cancel_token=cancel_token)
             if outcome != "ready":
                 raise AgentApiUnreachable(outcome) from exc
             return self.request_json(
@@ -437,7 +602,14 @@ class AgentHttpClient:
                 body=body,
                 timeout=timeout,
                 recover=False,
+                cancel_token=cancel_token,
             )
+        except (TimeoutError, OSError, http.client.HTTPException) as exc:
+            _raise_if_cancelled(cancel_token)
+            if isinstance(exc, TimeoutError):
+                raise AgentApiUnreachable(_MSG_TIMEOUT_REQ) from exc
+            raise AgentApiUnreachable(_MSG_HEALTH) from exc
+        _raise_if_cancelled(cancel_token)
         if not raw:
             return status, {}
         try:
@@ -488,19 +660,21 @@ class _LaunchGate:
 _launch_gate = _LaunchGate()
 
 
-def recover_local_api(client: AgentHttpClient) -> str:
+def recover_local_api(client: AgentHttpClient, *, cancel_token: _CancelToken | None = None) -> str:
     """Return ``ready`` or a message the model can show. Launch at most once at a time."""
     from src.app.instance_lock import read_instance_lock
 
+    _raise_if_cancelled(cancel_token)
     running = read_instance_lock()
     if running is not None:
         if running.get("api_enabled"):
-            return _wait_until_healthy(client)
+            return _wait_until_healthy(client, cancel_token=cancel_token)
         return _MSG_API_OFF
-    return _launch_gate.run(lambda: _launch_and_wait(client))
+    return _launch_gate.run(lambda: _launch_and_wait(client, cancel_token=cancel_token))
 
 
-def _launch_and_wait(client: AgentHttpClient) -> str:
+def _launch_and_wait(client: AgentHttpClient, *, cancel_token: _CancelToken | None = None) -> str:
+    _raise_if_cancelled(cancel_token)
     command, workdir = _gui_launch_command()
     kwargs: dict[str, Any] = {"cwd": workdir, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if sys.platform == "win32":
@@ -511,14 +685,17 @@ def _launch_and_wait(client: AgentHttpClient) -> str:
         subprocess.Popen(command, **kwargs)
     except OSError:
         return _MSG_OPEN
-    return _wait_until_healthy(client)
+    return _wait_until_healthy(client, cancel_token=cancel_token)
 
 
-def _wait_until_healthy(client: AgentHttpClient) -> str:
+def _wait_until_healthy(client: AgentHttpClient, *, cancel_token: _CancelToken | None = None) -> str:
     deadline = time.monotonic() + _HEALTH_WAIT_SEC
     while time.monotonic() < deadline:
+        _raise_if_cancelled(cancel_token)
         try:
-            status, payload = client.request_json("GET", "/api/v1/health", timeout=2, recover=False)
+            status, payload = client.request_json(
+                "GET", "/api/v1/health", timeout=2, recover=False, cancel_token=cancel_token
+            )
         except AgentApiUnreachable:
             time.sleep(0.4)
             continue
@@ -588,15 +765,94 @@ def cursor_mcp_config_text() -> str:
     return json.dumps(cursor_mcp_config(), ensure_ascii=False, indent=2)
 
 
-def handle_message(message: Mapping[str, Any], api: AgentHttpClient) -> dict[str, Any] | None:
+class _InflightRegistry:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._tokens: dict[Any, _CancelToken] = {}
+
+    def register(self, request_id: Any) -> _CancelToken:
+        token = _CancelToken()
+        with self._lock:
+            self._tokens[request_id] = token
+        return token
+
+    def unregister(self, request_id: Any, token: _CancelToken) -> None:
+        with self._lock:
+            if self._tokens.get(request_id) is token:
+                self._tokens.pop(request_id, None)
+
+    def cancel(self, request_id: Any) -> None:
+        with self._lock:
+            token = self._tokens.get(request_id)
+        if token is not None:
+            token.cancel()
+
+    def cancel_all(self) -> None:
+        with self._lock:
+            tokens = list(self._tokens.values())
+            self._tokens.clear()
+        for token in tokens:
+            token.cancel()
+
+
+def _valid_request_id(message: Mapping[str, Any]) -> bool:
+    if "id" not in message:
+        return True
+    request_id = message.get("id")
+    return request_id is None or (isinstance(request_id, (str, int)) and not isinstance(request_id, bool))
+
+
+def _serve_one(
+    message: Mapping[str, Any],
+    api: AgentHttpClient,
+    stdout,
+    write_lock: threading.Lock,
+    registry: _InflightRegistry,
+    token: _CancelToken,
+) -> None:
+    request_id = message.get("id")
+    try:
+        response = handle_message(message, api, cancel_token=token)
+    except RequestCancelled:
+        return
+    except Exception as exc:
+        response = _rpc_error(request_id, -32603, f"Internal error: {exc}")
+    finally:
+        registry.unregister(request_id, token)
+    if response is not None and not token.cancelled:
+        with write_lock:
+            if not token.cancelled:
+                _write(stdout, response)
+
+
+def _on_future_done(
+    pending: set,
+    pending_lock: threading.Lock,
+    registry: _InflightRegistry,
+    request_id: Any,
+    token: _CancelToken,
+    future: concurrent.futures.Future,
+) -> None:
+    registry.unregister(request_id, token)
+    with pending_lock:
+        pending.discard(future)
+
+
+def handle_message(
+    message: Mapping[str, Any],
+    api: AgentHttpClient,
+    *,
+    cancel_token: _CancelToken | None = None,
+) -> dict[str, Any] | None:
     """Return a JSON-RPC response, or None for notifications."""
     if "id" not in message:
         return None
+    _raise_if_cancelled(cancel_token)
     request_id = message.get("id")
     method = str(message.get("method") or "")
     params = message.get("params") if isinstance(message.get("params"), dict) else {}
     try:
-        result = _dispatch(method, params, api)
+        result = _dispatch(method, params, api, cancel_token=cancel_token)
     except AgentApiUnreachable as exc:
         if method == "tools/call":
             result = _tool_error(str(exc))
@@ -604,27 +860,58 @@ def handle_message(message: Mapping[str, Any], api: AgentHttpClient) -> dict[str
             return _rpc_error(request_id, -32000, str(exc))
     except ValueError as exc:
         return _rpc_error(request_id, -32602, str(exc))
+    _raise_if_cancelled(cancel_token)
     if result is None:
         return _rpc_error(request_id, -32601, f"Method not found: {method}")
     return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
 
 def serve(api: AgentHttpClient, stdin, stdout) -> None:
-    for line in stdin:
-        text = str(line).strip()
-        if not text:
-            continue
-        try:
-            message = json.loads(text)
-        except json.JSONDecodeError:
-            _write(stdout, _rpc_error(None, -32700, "Parse error"))
-            continue
-        if not isinstance(message, dict):
-            _write(stdout, _rpc_error(None, -32600, "Invalid request"))
-            continue
-        response = handle_message(message, api)
-        if response is not None:
-            _write(stdout, response)
+    write_lock = threading.Lock()
+    pending_lock = threading.Lock()
+    pending: set[concurrent.futures.Future] = set()
+    registry = _InflightRegistry()
+    executor = concurrent.futures.ThreadPoolExecutor(
+        max_workers=_MAX_WORKERS, thread_name_prefix="videoseek-mcp"
+    )
+    try:
+        for line in stdin:
+            text = str(line).strip()
+            if not text:
+                continue
+            try:
+                message = json.loads(text)
+            except json.JSONDecodeError:
+                with write_lock:
+                    _write(stdout, _rpc_error(None, -32700, "Parse error"))
+                continue
+            if not isinstance(message, dict) or not _valid_request_id(message):
+                with write_lock:
+                    _write(stdout, _rpc_error(None, -32600, "Invalid request"))
+                continue
+            if "id" not in message:
+                if str(message.get("method") or "") == "notifications/cancelled":
+                    params = message.get("params") if isinstance(message.get("params"), dict) else {}
+                    registry.cancel(params.get("requestId"))
+                continue
+            request_id = message.get("id")
+            token = registry.register(request_id)
+            future = executor.submit(_serve_one, message, api, stdout, write_lock, registry, token)
+            with pending_lock:
+                if not future.done():
+                    pending.add(future)
+            future.add_done_callback(
+                lambda done, _pending=pending, _lock=pending_lock, _reg=registry, _id=request_id, _tok=token: (
+                    _on_future_done(_pending, _lock, _reg, _id, _tok, done)
+                )
+            )
+    finally:
+        with pending_lock:
+            remaining = list(pending)
+        if remaining:
+            concurrent.futures.wait(remaining, timeout=_EOF_DRAIN_TIMEOUT_SEC)
+        registry.cancel_all()
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 def _force_utf8_stdio() -> None:
@@ -645,13 +932,57 @@ def main() -> int:
     return 0
 
 
-def _dispatch(method: str, params: Mapping[str, Any], api: AgentHttpClient) -> Any | None:
+def _negotiate_protocol_version(requested: Any) -> str:
+    text = str(requested or "").strip()
+    if text in SUPPORTED_PROTOCOL_VERSIONS:
+        return text
+    return PROTOCOL_VERSION
+
+
+def _quickstart_prompt(arguments: Mapping[str, Any]) -> dict[str, Any]:
+    goal = str(arguments.get("goal") or "").strip()
+    lines = [
+        "请作为 VideoSeek 视频检索与剪辑助手开始工作（全程使用 MCP 工具，不要扫盘）：",
+        "1. 先读取资源 videoseek://status 和 videoseek://presets，确认索引就绪状态、同步进度和可用搜索预设。",
+        "2. 如果索引未就绪或 sync.in_progress=true，用 sync_status 查看进度，并提醒用户等同步完成后再搜。",
+        "3. 用 list_libraries（kind=libraries）告诉用户有哪些画面库和字幕库；只报库名、文件名和数量，不要贴绝对路径。",
+        "4. " + _PATH_RULE,
+        "5. 按需求用 search 搜镜头（先传 top_k=10~20 粗筛，默认 chunk；确认画面加 return_thumbs=true，"
+        "确认动作过程用 thumb_mode=strip，高清图用 extract_frames）；"
+        "成片用 export_timeline 写草稿，用户明确要 mp4 才用 export_clips。",
+    ]
+    if goal:
+        lines.extend(["", f"我的需求：{goal}"])
+    else:
+        lines.extend(["", "先简要告诉我当前能搜什么、有哪些库，再问我这次想找什么或剪什么。"])
+    return {
+        "description": "VideoSeek 搜片与剪辑引导",
+        "messages": [
+            {
+                "role": "user",
+                "content": {"type": "text", "text": "\n".join(lines)},
+            }
+        ],
+    }
+
+
+def _dispatch(
+    method: str,
+    params: Mapping[str, Any],
+    api: AgentHttpClient,
+    *,
+    cancel_token: _CancelToken | None = None,
+) -> Any | None:
     if method == "initialize":
-        client_version = str(params.get("protocolVersion") or PROTOCOL_VERSION)
         return {
-            "protocolVersion": client_version or PROTOCOL_VERSION,
-            "capabilities": {"tools": {"listChanged": False}, "resources": {"listChanged": False}},
+            "protocolVersion": _negotiate_protocol_version(params.get("protocolVersion")),
+            "capabilities": {
+                "tools": {"listChanged": False},
+                "resources": {"listChanged": False},
+                "prompts": {"listChanged": False},
+            },
             "serverInfo": {"name": _SERVER_NAME, "version": "1"},
+            "instructions": _INSTRUCTIONS,
         }
     if method == "ping":
         return {}
@@ -660,19 +991,33 @@ def _dispatch(method: str, params: Mapping[str, Any], api: AgentHttpClient) -> A
     if method == "tools/call":
         name = str(params.get("name") or "")
         arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
-        return _call_tool(name, arguments, api)
+        return _call_tool(name, arguments, api, cancel_token=cancel_token)
     if method == "resources/list":
         return {"resources": _RESOURCES}
     if method == "resources/templates/list":
         return {"resourceTemplates": []}
     if method == "resources/read":
-        return _read_resource(str(params.get("uri") or ""), api)
+        return _read_resource(str(params.get("uri") or ""), api, cancel_token=cancel_token)
+    if method == "prompts/list":
+        return {"prompts": _PROMPTS}
+    if method == "prompts/get":
+        name = str(params.get("name") or "")
+        if name != "videoseek_quickstart":
+            raise ValueError(f"Unknown prompt: {name}")
+        arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        return _quickstart_prompt(arguments)
     return None
 
 
-def _call_tool(name: str, arguments: Mapping[str, Any], api: AgentHttpClient) -> dict[str, Any]:
+def _call_tool(
+    name: str,
+    arguments: Mapping[str, Any],
+    api: AgentHttpClient,
+    *,
+    cancel_token: _CancelToken | None = None,
+) -> dict[str, Any]:
     try:
-        status, payload = _invoke_tool(name, arguments, api)
+        status, payload = _invoke_tool(name, arguments, api, cancel_token=cancel_token)
     except AgentApiUnreachable:
         raise
     except ValueError as exc:
@@ -681,23 +1026,33 @@ def _call_tool(name: str, arguments: Mapping[str, Any], api: AgentHttpClient) ->
     return _tool_result(payload, is_error=failed)
 
 
-def _invoke_tool(name: str, arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[int, Any]:
+def _invoke_tool(
+    name: str,
+    arguments: Mapping[str, Any],
+    api: AgentHttpClient,
+    *,
+    cancel_token: _CancelToken | None = None,
+) -> tuple[int, Any]:
     if name == "list_libraries":
-        return _list_libraries(arguments, api)
+        return _list_libraries(arguments, api, cancel_token=cancel_token)
     if name == "sync_library":
-        return _sync_library(arguments, api)
+        return _sync_library(arguments, api, cancel_token=cancel_token)
     if name == "search":
-        return _search(arguments, api)
+        return _search(arguments, api, cancel_token=cancel_token)
     if name == "extract_frames":
-        return _extract_frames(arguments, api)
+        return _extract_frames(arguments, api, cancel_token=cancel_token)
     if name == "export_clips":
-        return _export_clips(arguments, api)
+        return _export_clips(arguments, api, cancel_token=cancel_token)
     if name == "export_timeline":
-        return _export_timeline(arguments, api)
+        return _export_timeline(arguments, api, cancel_token=cancel_token)
+    if name == "sync_status":
+        return _sync_status(arguments, api, cancel_token=cancel_token)
     raise ValueError(f"Unknown tool: {name}")
 
 
-def _list_libraries(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[int, Any]:
+def _list_libraries(
+    arguments: Mapping[str, Any], api: AgentHttpClient, *, cancel_token: _CancelToken | None = None
+) -> tuple[int, Any]:
     kind = str(arguments.get("kind") or "")
     query = {
         "library_path": arguments.get("library_path"),
@@ -708,17 +1063,21 @@ def _list_libraries(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple
         "offset": arguments.get("offset"),
     }
     if kind == "libraries":
-        return api.request_json("GET", "/api/v1/libraries", timeout=60)
+        return api.request_json("GET", "/api/v1/libraries", timeout=60, cancel_token=cancel_token)
     if kind == "videos":
-        return api.request_json("GET", "/api/v1/videos", query=query, timeout=60)
+        return api.request_json("GET", "/api/v1/videos", query=query, timeout=60, cancel_token=cancel_token)
     if kind == "subtitle_libraries":
-        return api.request_json("GET", "/api/v1/subtitle-libraries", timeout=60)
+        return api.request_json("GET", "/api/v1/subtitle-libraries", timeout=60, cancel_token=cancel_token)
     if kind == "subtitle_videos":
-        return api.request_json("GET", "/api/v1/subtitle-libraries/videos", query=query, timeout=60)
+        return api.request_json(
+            "GET", "/api/v1/subtitle-libraries/videos", query=query, timeout=60, cancel_token=cancel_token
+        )
     raise ValueError("kind must be libraries, videos, subtitle_libraries, or subtitle_videos.")
 
 
-def _sync_library(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[int, Any]:
+def _sync_library(
+    arguments: Mapping[str, Any], api: AgentHttpClient, *, cancel_token: _CancelToken | None = None
+) -> tuple[int, Any]:
     action = str(arguments.get("action") or "")
     library_path = arguments.get("library_path")
     video_paths = arguments.get("video_paths")
@@ -744,6 +1103,7 @@ def _sync_library(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
             add_path,
             body={"library_path": library_path},
             timeout=_SCAN_ACCEPT_TIMEOUT_SEC,
+            cancel_token=cancel_token,
         )
     if action == "include":
         if not isinstance(video_paths, list) or not video_paths:
@@ -753,6 +1113,7 @@ def _sync_library(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
             include_path,
             body={"video_paths": video_paths},
             timeout=_SYNC_ACCEPT_TIMEOUT_SEC,
+            cancel_token=cancel_token,
         )
     if action == "refresh":
         body = {"library_path": library_path} if library_path else {}
@@ -761,6 +1122,7 @@ def _sync_library(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
             refresh_path,
             body=body,
             timeout=_SCAN_ACCEPT_TIMEOUT_SEC,
+            cancel_token=cancel_token,
         )
     if action == "sync":
         return api.request_json(
@@ -768,11 +1130,17 @@ def _sync_library(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
             sync_path,
             body={"library_path": library_path, "video_ids": video_ids, "video_paths": video_paths},
             timeout=_SYNC_ACCEPT_TIMEOUT_SEC,
+            cancel_token=cancel_token,
         )
     raise ValueError("action must be add, include, refresh, or sync.")
 
 
-def _search(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[int, Any]:
+def _search(
+    arguments: Mapping[str, Any], api: AgentHttpClient, *, cancel_token: _CancelToken | None = None
+) -> tuple[int, Any]:
+    thumb_mode = arguments.get("thumb_mode")
+    if thumb_mode is not None and str(thumb_mode).strip().lower() not in {"single", "strip"}:
+        raise ValueError("thumb_mode must be single or strip.")
     queries = arguments.get("queries")
     image_folder = arguments.get("image_folder")
     batch = bool(image_folder) or isinstance(queries, list)
@@ -786,14 +1154,18 @@ def _search(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[int, An
         if arguments.get("query") or arguments.get("preset_id"):
             raise ValueError("use queries for a batch, or query / preset_id for one search.")
         body = {key: arguments.get(key) for key in _BATCH_FIELDS}
-        return api.request_json("POST", "/api/v1/search/batch", body=body, timeout=1200)
+        return api.request_json(
+            "POST", "/api/v1/search/batch", body=body, timeout=1200, cancel_token=cancel_token
+        )
     if not any(arguments.get(key) for key in ("query", "preset_id", "image_path")):
         raise ValueError("search needs query, preset_id, or image_path.")
     body = {key: arguments.get(key) for key in _SEARCH_FIELDS}
-    return api.request_json("POST", "/api/v1/search", body=body, timeout=600)
+    return api.request_json("POST", "/api/v1/search", body=body, timeout=600, cancel_token=cancel_token)
 
 
-def _extract_frames(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[int, Any]:
+def _extract_frames(
+    arguments: Mapping[str, Any], api: AgentHttpClient, *, cancel_token: _CancelToken | None = None
+) -> tuple[int, Any]:
     items = arguments.get("items")
     if not isinstance(items, list) or not items:
         raise ValueError("items must contain 1 to 16 frames.")
@@ -808,16 +1180,22 @@ def _extract_frames(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple
         one = dict(items[0])
         if one.get("max_edge") is None and arguments.get("max_edge") is not None:
             one["max_edge"] = arguments.get("max_edge")
-        return api.request_json("POST", "/api/v1/frames/extract", body=one, timeout=120)
+        return api.request_json(
+            "POST", "/api/v1/frames/extract", body=one, timeout=120, cancel_token=cancel_token
+        )
     body = {
         "items": items,
         "max_edge": arguments.get("max_edge"),
         "continue_on_error": arguments.get("continue_on_error", True),
     }
-    return api.request_json("POST", "/api/v1/frames/extract/batch", body=body, timeout=120)
+    return api.request_json(
+        "POST", "/api/v1/frames/extract/batch", body=body, timeout=120, cancel_token=cancel_token
+    )
 
 
-def _export_clips(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[int, Any]:
+def _export_clips(
+    arguments: Mapping[str, Any], api: AgentHttpClient, *, cancel_token: _CancelToken | None = None
+) -> tuple[int, Any]:
     items = arguments.get("items")
     if not isinstance(items, list) or not items:
         raise ValueError("items must contain at least one clip.")
@@ -833,7 +1211,9 @@ def _export_clips(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
             item["encode_mode"] = arguments.get("encode_mode")
         if not item.get("output_path") and not item.get("output_dir"):
             raise ValueError("a single clip needs output_path or output_dir.")
-        return api.request_json("POST", "/api/v1/export/clip", body=item, timeout=1200)
+        return api.request_json(
+            "POST", "/api/v1/export/clip", body=item, timeout=1200, cancel_token=cancel_token
+        )
     for item in items:
         if not isinstance(item, dict) or not str(item.get("output_path") or "").strip():
             raise ValueError("each clip in a batch needs its own output_path.")
@@ -843,10 +1223,14 @@ def _export_clips(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[i
         "encode_mode": arguments.get("encode_mode"),
         "continue_on_error": arguments.get("continue_on_error", True),
     }
-    return api.request_json("POST", "/api/v1/export/clips/batch", body=body, timeout=1200)
+    return api.request_json(
+        "POST", "/api/v1/export/clips/batch", body=body, timeout=1200, cancel_token=cancel_token
+    )
 
 
-def _export_timeline(arguments: Mapping[str, Any], api: AgentHttpClient) -> tuple[int, Any]:
+def _export_timeline(
+    arguments: Mapping[str, Any], api: AgentHttpClient, *, cancel_token: _CancelToken | None = None
+) -> tuple[int, Any]:
     output = str(arguments.get("output") or "timeline")
     items = arguments.get("items")
     plan = arguments.get("plan")
@@ -865,7 +1249,9 @@ def _export_timeline(arguments: Mapping[str, Any], api: AgentHttpClient) -> tupl
             "dedupe": arguments.get("dedupe"),
             "write_path": arguments.get("write_path"),
         }
-        return api.request_json("POST", "/api/v1/export/manifest", body=body, timeout=45)
+        return api.request_json(
+            "POST", "/api/v1/export/manifest", body=body, timeout=45, cancel_token=cancel_token
+        )
     if output != "timeline":
         raise ValueError("output must be timeline or manifest.")
     fmt = str(arguments.get("format") or "").strip()
@@ -887,19 +1273,41 @@ def _export_timeline(arguments: Mapping[str, Any], api: AgentHttpClient) -> tupl
         body["audio"] = arguments["audio"]
     if "dedupe" in arguments:
         body["dedupe"] = arguments["dedupe"]
-    status, payload = api.request_json("POST", "/api/v1/export/timeline", body=body, timeout=200)
+    status, payload = api.request_json(
+        "POST", "/api/v1/export/timeline", body=body, timeout=200, cancel_token=cancel_token
+    )
     if _is_engine_busy(status, payload):
         raise ValueError(_TIMELINE_TIMEOUT_HINT)
     return status, payload
 
 
-def _read_resource(uri: str, api: AgentHttpClient) -> dict[str, Any]:
+def _sync_status(
+    _arguments: Mapping[str, Any], api: AgentHttpClient, *, cancel_token: _CancelToken | None = None
+) -> tuple[int, Any]:
+    status, payload = api.request_json("GET", "/api/v1/health", timeout=60, cancel_token=cancel_token)
+    if status < 400 and isinstance(payload, dict):
+        slim = _slim_status(payload, api.base_url)
+        return status, {
+            "ok": slim["ok"],
+            "ready": slim["ready"],
+            "index_stale": slim["index_stale"],
+            "video_count": slim["video_count"],
+            "sync": slim["sync"],
+        }
+    return status, payload
+
+
+def _read_resource(
+    uri: str, api: AgentHttpClient, *, cancel_token: _CancelToken | None = None
+) -> dict[str, Any]:
     if uri == "videoseek://status":
-        status, payload = api.request_json("GET", "/api/v1/health", timeout=60)
+        status, payload = api.request_json("GET", "/api/v1/health", timeout=60, cancel_token=cancel_token)
         if status < 400 and isinstance(payload, dict):
             payload = _slim_status(payload, api.base_url)
     elif uri == "videoseek://presets":
-        _status, payload = api.request_json("GET", "/api/v1/search/presets", timeout=60)
+        _status, payload = api.request_json(
+            "GET", "/api/v1/search/presets", timeout=60, cancel_token=cancel_token
+        )
     else:
         raise ValueError(f"Unknown resource: {uri}")
     return {
@@ -921,9 +1329,20 @@ def _slim_status(payload: Mapping[str, Any], api_base_url: str) -> dict[str, Any
         "ok": payload.get("ok"),
         "api_version": payload.get("api_version"),
         "ready": bool(payload.get("index_ready")),
+        "index_stale": bool(payload.get("index_stale")),
+        "video_count": payload.get("video_count"),
         "chunk_index_ready": bool(capabilities.get("chunk_search")),
         "dialogue_index_ready": bool(payload.get("dialogue_index_ready")),
+        "tag_index_ready": bool(payload.get("tag_index_ready")),
         "frame_search_ready": bool(capabilities.get("frame_search")),
+        "text_search_enhance_enabled": bool(payload.get("text_search_enhance_enabled")),
+        "sync": {
+            "in_progress": bool(payload.get("index_sync_in_progress")),
+            "current": payload.get("index_sync_progress_current"),
+            "total": payload.get("index_sync_progress_total"),
+            "target_library_path": str(payload.get("index_sync_target_library_path") or ""),
+            "active_library_path": str(payload.get("index_sync_active_library_path") or ""),
+        },
         "limits": {
             "batch_search": payload.get("max_batch_queries"),
             "frames_per_call": payload.get("max_batch_frame_extract"),
@@ -948,7 +1367,9 @@ def _tool_result(payload: Any, *, is_error: bool) -> dict[str, Any]:
     content: list[dict[str, Any]] = [
         {"type": "text", "text": json.dumps(slim, ensure_ascii=False, indent=2)}
     ]
-    content.extend(images)
+    for index, (caption, image) in enumerate(images, start=1):
+        content.append({"type": "text", "text": caption or f"[image {index}]"})
+        content.append(image)
     result: dict[str, Any] = {"content": content}
     if is_error:
         result["isError"] = True
@@ -959,22 +1380,43 @@ def _tool_error(message: str) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": message}], "isError": True}
 
 
-def _lift_images(payload: Any) -> tuple[Any, list[dict[str, str]]]:
-    images: list[dict[str, str]] = []
+def _image_caption(node: Mapping[str, Any], index: int) -> str:
+    parts = [f"[image {index}]"]
+    if node.get("rank") is not None:
+        parts.append(f"rank={node['rank']}")
+    if node.get("thumb_time_sec") is not None:
+        parts.append(f"thumb_time_sec={node['thumb_time_sec']}")
+    elif node.get("time_sec") is not None:
+        parts.append(f"time_sec={node['time_sec']}")
+    if node.get("thumb_times_sec"):
+        parts.append(f"panels={node['thumb_times_sec']}")
+    if node.get("start_sec") is not None and node.get("end_sec") is not None:
+        parts.append(f"span={node['start_sec']}~{node['end_sec']}s")
+    if node.get("video_path"):
+        parts.append(str(node["video_path"]))
+    return " | ".join(parts)
+
+
+def _lift_images(payload: Any) -> tuple[Any, list[tuple[str, dict[str, str]]]]:
+    images: list[tuple[str, dict[str, str]]] = []
 
     def walk(node: Any) -> Any:
         if isinstance(node, dict):
             copied: dict[str, Any] = {}
             for key, value in node.items():
                 if key in {"image_base64", "thumb_base64"} and isinstance(value, str) and value:
+                    caption = _image_caption(node, len(images) + 1)
                     images.append(
-                        {
-                            "type": "image",
-                            "data": value,
-                            "mimeType": str(node.get("mime") or "image/jpeg"),
-                        }
+                        (
+                            caption,
+                            {
+                                "type": "image",
+                                "data": value,
+                                "mimeType": str(node.get("mime") or "image/jpeg"),
+                            },
+                        )
                     )
-                    copied[key] = "[image]"
+                    copied[key] = f"[image {len(images)}]"
                 else:
                     copied[key] = walk(value)
             return copied

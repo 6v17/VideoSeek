@@ -85,6 +85,8 @@ class AgentSearchRequest(BaseModel):
     return_thumbs: Optional[bool] = None
     thumb_max_edge: Optional[int] = None
     thumb_limit: Optional[int] = None
+    # single (default) = scoring frame; strip = start/peak/end filmstrip with timestamps.
+    thumb_mode: Optional[str] = None
     # Default true: keep the lead of each repeated shot and drop the rest.
     # false returns every row so the agent can compare.
     dedupe: bool = True
@@ -121,6 +123,7 @@ class AgentBatchSearchRequest(BaseModel):
     return_thumbs: Optional[bool] = None
     thumb_max_edge: Optional[int] = None
     thumb_limit: Optional[int] = None
+    thumb_mode: Optional[str] = None
     dedupe: bool = True
     export: Optional[AgentBatchSearchExportOptions] = None
 

@@ -49,7 +49,7 @@
 | POST | `/export/clip` | 导出单个片段 |
 | POST | `/export/clips/batch` | 批量导出片段 |
 
-**MCP（同一套能力，另一种入口）：** 设置里「复制 MCP」得到 Cursor 的 stdio 配置。安装版用 `VideoSeek.exe --mcp-stdio`（也认 `--mcp-server`）；源码开发用 `python -m src.web.mcp_server`。桥只转发到上面的 HTTP，自己不搜片。工具：`list_libraries`、`sync_library`、`search`、`extract_frames`、`export_clips`、`export_timeline`。`sync_library` 默认是画面库；字幕库传 `library_kind=subtitle`（add / include / refresh / sync）。资源：`videoseek://status`、`videoseek://presets`。`agent-starter`、`agent-doc`、`/search/telemetry` 仍只在 HTTP。路径规则与本文相同。VideoSeek 需保持打开，且本机搜索接口已开。
+**MCP（同一套能力，另一种入口）：** 设置里「复制 MCP」得到 stdio 配置（`mcpServers` 格式，Cursor / Claude Desktop / Kimi 等通用）。安装版用 `VideoSeek.exe --mcp-stdio`（也认 `--mcp-server`）；源码开发用 `python -m src.web.mcp_server`。桥只转发到上面的 HTTP，自己不搜片。协议协商支持 `2024-11-05` 与 `2025-06-18`，`initialize` 返回 `instructions`，并提供 `videoseek_quickstart` prompt。工具：`list_libraries`、`sync_library`、`search`、`extract_frames`、`export_clips`、`export_timeline`、`sync_status`（查索引进度）。`sync_library` 默认是画面库；字幕库传 `library_kind=subtitle`（add / include / refresh / sync），受理后用 `sync_status` 轮询 `sync.in_progress` 变为 `false` 再搜索。资源：`videoseek://status`（含 `sync` 进度）、`videoseek://presets`。`agent-starter`、`agent-doc`、`/search/telemetry` 仍只在 HTTP。路径规则与本文相同。VideoSeek 需保持打开，且本机搜索接口已开。
 
 ---
 
@@ -116,7 +116,7 @@
 | `preset_id` | 与 `query` 互斥；二者都缺 → 400 |
 | `query` + `query_type` | `text` 或 `image_path`（`image_path` 时 `query` 为本地图片绝对路径）；也可用简写字段 `image_path`（等价于 `query` + `query_type=image_path`） |
 | `search_kind` | 可选：`visual`（默认，CLIP 画面）\| `dialogue`（硬字幕/台词关键词）\| `tags`（理解页 VLM 标签）；与 `mode` frame/chunk 正交 |
-| `top_k` | 这一次返回多少条 hit。省略时 300。要更多就传更大的数，上限 10000。没有页码或 offset，一次响应就是这些条 |
+| `top_k` | 这一次返回多少条 hit。省略时沿用桌面 `search_top_k`（默认 300）。**Agent 先传 10~20 粗筛**，确认后再加大；上限 10000。没有页码或 offset，一次响应就是这些条 |
 | `image_folder` | 与 `queries` 二选一；扫描 `.png/.jpg/.jpeg/.webp/.bmp/.gif`，每张图一条 query；`client_request_id` = 文件名 |
 
 `search_precision_mode`（图搜）：`fast` \| `precise`；未传时见 `/health` 的 `agent_api_default_image_precision`；纯文搜忽略。  
@@ -125,6 +125,20 @@
 `search_kind=tags`：仅 `query_type=text`；先看 `/health` 的 `tag_index_ready` / `capabilities.tag_search`（需在理解页生成标签，并点「同步到搜索」写入投影；Agent **不代跑** VLM）。命中时间为 chunk 段区间；`matched_text` 为该 chunk 完整标签集（多标签用 ` · ` 拼接）。多个标签可用 `query` 写成 `tagA · tagB`（AND：同一 chunk 须同时命中）。  
 `match_mode`（`search_kind=dialogue` 或 `tags`）：`exact` \| `fuzzy`（及 `auto`）；团队用户机也可把同一值放在 `search_mode` 里透传。`fuzzy` 优先完整子字段命中，再按散落命中率排序。  
 `text_enhance`（仅**画面文搜** `query_type=text`）：**由 Agent 按需开关**——`true`/`false` 覆盖本机/服务机面板默认；省略则跟 `/health.text_search_enhance_enabled`。frame 与 chunk 均可。响应看 `meta.text_enhance`（意图）与 `meta.text_enhance_applied`（是否真的跑了增强）。图搜、`query_vector` 预计算、dialogue/tags **不走**增强。
+
+**预览图（`return_thumbs`，`/search` 与 `/search/batch` 均支持）：**
+
+| 字段 | 说明 |
+|------|------|
+| `return_thumbs` | 默认 `false`。为 `true` 时给去重后的前若干个镜头附 JPEG（base64）；标了 `duplicate_of_rank` 的行不带图 |
+| `thumb_limit` | 最多给几个不同镜头带图，默认 **4**，范围 1~16 |
+| `thumb_max_edge` | 图片长边像素，默认 **320**，范围 64~640（粗筛可用 160） |
+| `thumb_mode` | `single`（默认，只取命中帧 `peak_sec`）\| `strip`（**胶片图**：按时间顺序取片段起点、命中帧、终点拼成一张横图，每格顶部标注秒数；`thumb_max_edge` 对每格生效。片段短于 0.5s 或点命中自动退化为单帧） |
+| `meta.thumbs_attached` / `thumbs_failed` / `thumbs_omitted` | 实际带图数 / 抽帧失败数 / 超出 `thumb_limit` 未带图数 |
+| hit 上的图字段 | `thumb_base64`、`thumb_width`、`thumb_height`、`thumb_time_sec`；`strip` 实际拼成多格时另有 `thumb_mode: "strip"` 和 `thumb_times_sec` |
+| `same_shot_count` / `duplicate_of_rank` | 首发行的 `same_shot_count` 表示本页同镜头条数；`dedupe=false` 时非首发行带 `duplicate_of_rank=<首发 rank>`（默认 `dedupe=true` 已将这些行去掉） |
+
+确认**动作过程**（转身、倒水、进出画面）时优先 `thumb_mode: "strip"`，比逐点调 `/frames/extract` 省轮次。MCP 会把 base64 抽成独立图片块，并在每张图前输出 `[image N] | rank=... | thumb_time_sec=... | video_path` 标签与 JSON 里的 `[image N]` 对应。
 
 **跳过时段不是请求字段。** 画面搜索（`search_kind=visual`，含 frame/chunk）使用桌面「跳过时段」。这条规则对所有 Agent 和用户机生效，请求体不能单独覆盖。`search_skip_ranges` 是保存的原文，多段用 `;` 隔开：`0-90` 是每条视频的 0–90 秒，`10:00-12:00` 是 10 分到 12 分。同一段套在每一条视频上；结果和其中任一段有交集就会被去掉。多段彼此重叠会先并成并集。可读时钟见 `search_skip_ranges_display`（如 `0:00–1:30`）。空字符串表示不过滤。某条视频去掉这些时段后剩下不足 30 秒时，这条视频整段保留、不再过滤。台词（`dialogue`）和标签（`tags`）搜索不走这道过滤。
 
