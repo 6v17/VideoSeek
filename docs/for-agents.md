@@ -116,7 +116,7 @@
 | `preset_id` | 与 `query` 互斥；二者都缺 → 400 |
 | `query` + `query_type` | `text` 或 `image_path`（`image_path` 时 `query` 为本地图片绝对路径）；也可用简写字段 `image_path`（等价于 `query` + `query_type=image_path`） |
 | `search_kind` | 可选：`visual`（默认，CLIP 画面）\| `dialogue`（硬字幕/台词关键词）\| `tags`（理解页 VLM 标签）；与 `mode` frame/chunk 正交 |
-| `top_k` | 这一次返回多少条 hit。省略时沿用桌面 `search_top_k`（默认 300）。**Agent 先传 10~20 粗筛**，确认后再加大；上限 10000。没有页码或 offset，一次响应就是这些条 |
+| `top_k` | 这一次返回多少条 hit。省略时由服务端固定窗口返回（`SEARCH_CANDIDATE_LIMIT=300`），桌面没有可调此项的开关。**Agent 先传 10~20 粗筛**，确认后再加大；上限 10000。没有页码或 offset，一次响应就是这些条 |
 | `image_folder` | 与 `queries` 二选一；扫描 `.png/.jpg/.jpeg/.webp/.bmp/.gif`，每张图一条 query；`client_request_id` = 文件名 |
 
 `search_precision_mode`（图搜）：`fast` \| `precise`；未传时见 `/health` 的 `agent_api_default_image_precision`；纯文搜忽略。  
