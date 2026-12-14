@@ -162,7 +162,7 @@ _TOOLS: list[dict[str, Any]] = [
             "不传 mode 就是 chunk，起止原样可用。只要一个时间点才传 frame。"
             "或用 image_folder 把文件夹里的图片各搜一次。"
             "search_kind 为 visual（默认画面）、dialogue（台词）或 tags。"
-            "省略 top_k 会沿用桌面默认条数（可能几百条）；先传 top_k=10~20 粗筛，确认后再加大。"
+            "省略 top_k 时由服务端固定窗口返回（300 条），桌面没有可调此项的开关；先传 top_k=10~20 粗筛，确认后再加大。"
             "默认是路径和时间。确认画面时加 return_thumbs=true。"
             "图以图片内容块返回，不嵌在 JSON 里；每张图前有 [image N] | rank=... 标签与 JSON 对应。"
             "默认前 4 个不同镜头，thumb_limit 最多 16。thumb_max_edge 用 160 粗筛或 320。"
