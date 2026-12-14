@@ -105,7 +105,6 @@ _TOOLS: list[dict[str, Any]] = [
             "列出画面库、库内已索引视频，或字幕库。"
             "先用 kind=libraries 看有哪些库，再用 kind=videos 取 video_path。"
             "字幕用 kind=subtitle_libraries / subtitle_videos。"
-            + _PATH_RULE
         ),
         "inputSchema": {
             "type": "object",
@@ -136,7 +135,6 @@ _TOOLS: list[dict[str, Any]] = [
             "sync：同步整库，或只同步 video_ids / video_paths。"
             "字幕库的 sync、add、include 会登记后提取还没有字幕的片子，已有字幕会沿用。"
             "四条都是交给桌面开始后就返回，不会等到结束。add 和 refresh 可能要扫盘，比 sync 慢。"
-            + _PATH_RULE
         ),
         "inputSchema": {
             "type": "object",
@@ -164,7 +162,7 @@ _TOOLS: list[dict[str, Any]] = [
             "search_kind 为 visual（默认画面）、dialogue（台词）或 tags。"
             "省略 top_k 时由服务端固定窗口返回（300 条），桌面没有可调此项的开关；先传 top_k=10~20 粗筛，确认后再加大。"
             "默认是路径和时间。确认画面时加 return_thumbs=true。"
-            "图以图片内容块返回，不嵌在 JSON 里；每张图前有 [image N] | rank=... 标签与 JSON 对应。"
+            "缩略图是图片内容块，不嵌在 JSON；[image N] 标签与对应行一一对应。"
             "默认前 4 个不同镜头，thumb_limit 最多 16。thumb_max_edge 用 160 粗筛或 320。"
             "确认动作过程（转身、倒水、进出画面）时传 thumb_mode=strip：把起点、命中帧、终点"
             "按时间顺序拼成一张图，每格标注秒数（thumb_max_edge 对每格生效）。"
