@@ -111,11 +111,18 @@ class ThumbnailHttpTests(unittest.TestCase):
         for value in (50, 128, 230):
             self.assertFalse(is_blank_preview_frame(solid(value)), value)
 
-        # mean 30, spread ~10: still a fade, just a little texture.
+        # mean ~28, spread < 10: still a fade, just a little texture.
         fade = np.full((8, 8, 3), 24, dtype=np.uint8)
-        fade.reshape(-1, 3)[:16] = 48
-        self.assertLess(float(fade.std()), 18.0)
+        fade.reshape(-1, 3)[:10] = 48
+        self.assertLess(float(fade.std()), 10.0)
         self.assertTrue(is_blank_preview_frame(fade))
+
+        # Dim scene with texture in the 10-18 spread band: real content, keep it.
+        texture = np.full((8, 8, 3), 24, dtype=np.uint8)
+        texture.reshape(-1, 3)[:16] = 48
+        self.assertGreaterEqual(float(texture.std()), 10.0)
+        self.assertLess(float(texture.mean()), 45.0)
+        self.assertFalse(is_blank_preview_frame(texture))
 
         # Dark field with a bright patch. Spread stays above the fade gate.
         detail = np.full((8, 8, 3), 22, dtype=np.uint8)

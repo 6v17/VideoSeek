@@ -154,8 +154,9 @@ def is_blank_preview_frame(frame) -> bool:
         return False
     mean = float(pixels.mean())
     spread = float(pixels.std())
-    # Dark fade, including a little grain above the old spread gate of 10.
-    if mean < 45.0 and spread < 18.0:
+    # Dark fade grays sit in a low mean band and are nearly flat. The spread
+    # gate stays at 10 so dim scenes with real texture are kept.
+    if mean < 45.0 and spread < 10.0:
         return True
     # Near-uniform white flash. A bright picture with real contrast is kept.
     if spread <= 10.0 and mean > 235.0:
