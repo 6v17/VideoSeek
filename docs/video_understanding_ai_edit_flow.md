@@ -1,6 +1,7 @@
 # 视频理解与 AI 剪辑（Recap）流程图
 
 > 本文档用于快速回顾 VideoSeek「视频理解 → 解说剪辑（Recap）」的端到端链路、断点续跑入口与对应模块。
+> 下一版规划（按需 VLM、文案主时钟、长视频粗稿，未实现）：[`ai_edit_architecture.md`](ai_edit_architecture.md)。
 
 ## 1. 端到端总览
 
