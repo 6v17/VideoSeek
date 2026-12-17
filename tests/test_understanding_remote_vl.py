@@ -146,6 +146,69 @@ class RemoteVlCaptionTests(unittest.TestCase):
         request = mock_urlopen.call_args.args[0]
         self.assertEqual(request.get_header("Authorization"), "Bearer sk-test-key")
 
+    def _fake_http(self, body: dict):
+        resp = MagicMock()
+        resp.read.return_value = json.dumps(body).encode("utf-8")
+        resp.__enter__ = MagicMock(return_value=resp)
+        resp.__exit__ = MagicMock(return_value=False)
+        return resp
+
+    def test_infer_never_falls_back_to_reasoning_content(self):
+        from src.core.understanding.components.remote_vl_caption import call_remote_vlm_text_completion
+
+        image = np.zeros((32, 32, 3), dtype=np.uint8)
+        config = {
+            "understanding": {
+                "remote_vlm": {
+                    "base_url": "https://api.deepseek.com/v1",
+                    "model": "deepseek-reasoner-vl",
+                    "max_tokens": 192,
+                }
+            }
+        }
+        body = {
+            "choices": [
+                {
+                    "finish_reason": "length",
+                    "message": {"content": "", "reasoning_content": "左帧13.6 右17.4，画面是沙漠……"},
+                }
+            ]
+        }
+        component = RemoteVlCaptionComponent(REMOTE_MANIFEST, "/tmp/qwen3-vl-remote", config=config)
+        with patch("urllib.request.urlopen", return_value=self._fake_http(body)):
+            with self.assertRaises(RuntimeError) as ctx:
+                component.infer(image)
+            self.assertIn("reasoning only", str(ctx.exception))
+            with self.assertRaises(RuntimeError):
+                call_remote_vlm_text_completion(prompt="写大纲", config=config)
+
+    def test_payload_options_thinking_budget_and_json_mode(self):
+        image = np.zeros((32, 32, 3), dtype=np.uint8)
+        body = {"choices": [{"message": {"content": '{"visible":"a"}'}}]}
+        for model, expected_key in (("qwen3-vl-plus", "enable_thinking"), ("deepseek-vl", "thinking")):
+            config = {
+                "understanding": {
+                    "remote_vlm": {
+                        "provider_preset": "dashscope",
+                        "base_url": "https://example.com/v1",
+                        "model": model,
+                        "max_tokens": 2048,
+                        "disable_thinking": True,
+                        "response_format_json": True,
+                    }
+                }
+            }
+            component = RemoteVlCaptionComponent(REMOTE_MANIFEST, "/tmp/qwen3-vl-remote", config=config)
+            with patch("urllib.request.urlopen", return_value=self._fake_http(body)) as mock_open:
+                component.infer(image)
+            payload = json.loads(mock_open.call_args.args[0].data.decode("utf-8"))
+            self.assertEqual(payload["max_tokens"], 2048)
+            self.assertEqual(payload["response_format"], {"type": "json_object"})
+            if expected_key == "enable_thinking":
+                self.assertIs(payload["enable_thinking"], False)
+            else:
+                self.assertEqual(payload["thinking"], {"type": "disabled"})
+
     def test_infer_empty_image_returns_empty_text(self):
         component = RemoteVlCaptionComponent(REMOTE_MANIFEST, "/tmp/qwen3-vl-remote")
         self.assertEqual(component.infer(None)["text"], "")

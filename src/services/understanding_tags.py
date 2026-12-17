@@ -402,6 +402,7 @@ def parse_motion_vlm_payload(raw_text: str) -> dict[str, Any]:
         "tags": [],
         "inferred": "",
         "inferred_weight": 0.0,
+        "parse_ok": False,
     }
     if not text:
         return empty
@@ -443,7 +444,9 @@ def parse_motion_vlm_payload(raw_text: str) -> dict[str, Any]:
                 line = prose.split("\n", 1)[0].strip()
                 fields["visible"] = line[:120]
                 prose = line[:120]
-        return _finalize_motion_tags(fields, extra_evidence=prose)
+        finalized = _finalize_motion_tags(fields, extra_evidence=prose)
+        finalized["parse_ok"] = True
+        return finalized
 
     # No JSON object: do not invent structure from long prose beyond a short visible line.
     if _looks_like_prose(text):

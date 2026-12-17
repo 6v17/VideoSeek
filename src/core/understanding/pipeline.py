@@ -265,6 +265,22 @@ class UnderstandingPipeline:
             raw_text = str(infer_result.get("text", "") or "").strip()
             if self.output_mode == UNDERSTANDING_MODE_MOTION:
                 motion = parse_motion_vlm_payload(raw_text)
+                if raw_text and not motion.get("parse_ok") and (len(raw_text) > 120 or "\n" in raw_text):
+                    logger.warning(
+                        "Motion VLM output for %s is long/multi-line unstructured text (likely truncated reasoning); refusing as evidence",
+                        component_id,
+                    )
+                    return {
+                        "source": component_id,
+                        "text": "",
+                        "raw_text": raw_text,
+                        "parse_failed": True,
+                        "tags": [],
+                        "visible": "",
+                        "change": "",
+                        "inferred": "",
+                        "inferred_weight": 0.0,
+                    }
                 display = format_motion_cap_text(motion["visible"], motion["change"]) or raw_text
                 return {
                     "source": component_id,

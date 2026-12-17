@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 修复远程 VLM 使用思考型模型时把 `reasoning_content` 当作画面描述/正文入库的问题：视觉探测、图像描述与文本补全均只读取 `content`，思考耗尽导致 `content` 为空时明确报错；motion 模式超长或多行的无结构输出标记 `parse_failed` 并拒绝入库（走既有重试）。证据 `provenance` 新增 `remote_vlm_model` 记录实际模型，`max_tokens` 上限放宽到 4096，支持 `disable_thinking`、`response_format_json` 与 `extra_body` 配置。
+
 ## [1.0.95] - 2026-12-14
 
 相对 v1.0.94。
