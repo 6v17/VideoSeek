@@ -582,9 +582,13 @@ def finalize_remote_vlm_settings(raw_remote_vlm: Mapping[str, Any] | None) -> di
     except (TypeError, ValueError):
         remote_vlm["timeout_sec"] = float(DEFAULT_REMOTE_VLM_CONFIG["timeout_sec"])
     try:
-        remote_vlm["max_tokens"] = max(16, min(512, int(raw_remote_vlm.get("max_tokens", remote_vlm["max_tokens"]))))
+        remote_vlm["max_tokens"] = max(16, min(4096, int(raw_remote_vlm.get("max_tokens", remote_vlm["max_tokens"]))))
     except (TypeError, ValueError):
         remote_vlm["max_tokens"] = int(DEFAULT_REMOTE_VLM_CONFIG["max_tokens"])
+    remote_vlm["disable_thinking"] = bool(raw_remote_vlm.get("disable_thinking", False))
+    remote_vlm["response_format_json"] = bool(raw_remote_vlm.get("response_format_json", False))
+    if isinstance(raw_remote_vlm.get("extra_body"), dict):
+        remote_vlm["extra_body"] = dict(raw_remote_vlm["extra_body"])
     try:
         remote_vlm["concurrency"] = max(1, min(4, int(raw_remote_vlm.get("concurrency", remote_vlm.get("concurrency", 2)))))
     except (TypeError, ValueError):

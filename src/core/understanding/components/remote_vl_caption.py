@@ -128,9 +128,10 @@ def probe_remote_vl_vision(
                 ],
             }
         ],
-        "max_tokens": 16,
+        "max_tokens": 256 if settings.get("disable_thinking") else 64,
         "temperature": 0.0,
     }
+    _apply_remote_vlm_options(payload, model=model, settings=settings)
     request = urllib.request.Request(
         f"{base_url}/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
@@ -171,19 +172,62 @@ def probe_remote_vl_vision(
     except RuntimeError as exc:
         return {"ok": False, "error": str(exc), "http_status": 0, "detail": ""}
 
+    try:
+        text = _extract_message_text(body, context="vision probe")
+    except RuntimeError as exc:
+        return {"ok": False, "error": str(exc), "http_status": 200, "detail": ""}
+    return {"ok": True, "error": "", "http_status": 200, "detail": text[:80]}
+
+
+def _extract_message_text(body: Mapping[str, Any], *, context: str) -> str:
+    """Return assistant ``content`` only; never substitute chain-of-thought for an answer."""
     choices = body.get("choices") or []
     if not choices:
-        return {"ok": False, "error": "vision probe returned no choices", "http_status": 200, "detail": ""}
-    message = choices[0].get("message") or {}
-    text = str(message.get("content", "") or message.get("reasoning_content", "") or "").strip()
-    if not text:
-        return {
-            "ok": False,
-            "error": "vision probe returned empty content (model may be text-only)",
-            "http_status": 200,
-            "detail": "",
-        }
-    return {"ok": True, "error": "", "http_status": 200, "detail": text[:80]}
+        raise RuntimeError(f"{context}: remote VLM returned no choices")
+    choice = choices[0] or {}
+    message = choice.get("message") or {}
+    raw_content = message.get("content")
+    if isinstance(raw_content, list):
+        parts = [
+            str(part.get("text") or "")
+            for part in raw_content
+            if isinstance(part, Mapping) and part.get("type") in (None, "text")
+        ]
+        text = "".join(parts).strip()
+    else:
+        text = str(raw_content or "").strip()
+    if text:
+        return text
+    finish = str(choice.get("finish_reason") or "").strip() or "unknown"
+    reasoning = str(message.get("reasoning_content") or message.get("reasoning") or "").strip()
+    if reasoning:
+        raise RuntimeError(
+            f"{context}: model returned reasoning only with empty content "
+            f"(finish_reason={finish}); disable thinking or use a non-reasoning instruct VLM"
+        )
+    raise RuntimeError(f"{context}: model returned empty content (finish_reason={finish})")
+
+
+def _apply_remote_vlm_options(
+    payload: dict[str, Any],
+    *,
+    model: str,
+    settings: Mapping[str, Any],
+) -> None:
+    model_l = str(model or "").lower()
+    preset = str(settings.get("provider_preset") or "").strip().lower()
+    if settings.get("disable_thinking"):
+        if "deepseek" in model_l:
+            payload["thinking"] = {"type": "disabled"}
+        elif "qwen" in model_l or preset == "dashscope":
+            payload["enable_thinking"] = False
+    if settings.get("response_format_json"):
+        payload["response_format"] = {"type": "json_object"}
+    extra_body = settings.get("extra_body")
+    if isinstance(extra_body, Mapping):
+        for key, value in extra_body.items():
+            if key not in {"model", "messages"}:
+                payload[str(key)] = value
 
 
 def _encode_image_jpeg_base64(image_bgr: np.ndarray, *, jpeg_quality: int = 85) -> str:
@@ -278,9 +322,10 @@ class RemoteVlCaptionComponent(UnderstandingComponent):
                     ],
                 }
             ],
-            "max_tokens": max(16, min(512, max_tokens)),
+            "max_tokens": max(16, min(4096, max_tokens)),
             "temperature": float(self._params.get("temperature", 0.2) or 0.2),
         }
+        _apply_remote_vlm_options(payload, model=model, settings=settings)
 
         request = urllib.request.Request(
             f"{base_url}/chat/completions",
@@ -307,13 +352,7 @@ class RemoteVlCaptionComponent(UnderstandingComponent):
         except TimeoutError as exc:
             raise RuntimeError(f"remote VLM timed out after {timeout_sec:.0f}s") from exc
 
-        choices = body.get("choices") or []
-        if not choices:
-            raise RuntimeError("remote VLM returned no choices")
-        message = choices[0].get("message") or {}
-        text = str(message.get("content", "") or "").strip()
-        if not text and message.get("reasoning_content"):
-            text = str(message.get("reasoning_content", "") or "").strip()
+        text = _extract_message_text(body, context="remote VLM caption")
         return {"text": text}
 
     def close(self) -> None:
@@ -355,9 +394,10 @@ def call_remote_vlm_text_completion(
     payload = {
         "model": model,
         "messages": [{"role": "user", "content": prompt_text}],
-        "max_tokens": max(32, min(1024, int(max_tokens))),
+        "max_tokens": max(32, min(4096, int(max_tokens))),
         "temperature": float(temperature),
     }
+    _apply_remote_vlm_options(payload, model=model, settings=settings)
     request = urllib.request.Request(
         f"{base_url}/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
@@ -383,11 +423,4 @@ def call_remote_vlm_text_completion(
     except TimeoutError as exc:
         raise RuntimeError(f"remote VLM timed out after {timeout_sec:.0f}s") from exc
 
-    choices = body.get("choices") or []
-    if not choices:
-        raise RuntimeError("remote VLM returned no choices")
-    message = choices[0].get("message") or {}
-    text = str(message.get("content", "") or "").strip()
-    if not text and message.get("reasoning_content"):
-        text = str(message.get("reasoning_content", "") or "").strip()
-    return text
+    return _extract_message_text(body, context="remote VLM text completion")

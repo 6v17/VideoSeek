@@ -602,6 +602,16 @@ def _assemble_evidence_payload(
         "chunk_total": int(chunk_total),
         "chunks_completed": len(chunk_payloads),
     }
+    components_map = provenance["components"]
+    if any(
+        str(key) == "image_caption" and "remote" in str(value).lower()
+        for key, value in components_map.items()
+    ):
+        from src.services.understanding_resource_service import get_remote_vlm_settings
+
+        remote_model = str(get_remote_vlm_settings(config).get("model") or "").strip()
+        if remote_model:
+            provenance["remote_vlm_model"] = remote_model
     payload: dict[str, Any] = {
         "schema_version": EVIDENCE_BUNDLE_SCHEMA_VERSION,
         "video": {

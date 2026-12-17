@@ -45,6 +45,66 @@ class UnderstandingPipelineStopTests(unittest.TestCase):
         self.assertNotIn("object_detection", steps)
         self.assertIn("image_caption", steps)
 
+    def test_motion_wrap_rejects_unstructured_prose(self):
+        pipeline = UnderstandingPipeline(PROFILE_MANIFEST, output_mode="motion")
+        long_cot = (
+            "我们需要回答 JSON。需要分析抽帧。左帧13.6 右17.4。画面是沙漠/沙丘，"
+            "远处似乎有人影但不确定，需要进一步观察光线与构图，判断是否属于同一场景，"
+            "再决定 change 字段如何填写，避免编造不存在的动作。\n{\"visible\":\"沙漠"
+        )
+        wrapped = pipeline._wrap_step_result(
+            "vision/image_caption/qwen3-vl-remote",
+            "image_caption",
+            {"text": long_cot},
+        )
+        self.assertTrue(wrapped["parse_failed"])
+        self.assertEqual(wrapped["text"], "")
+        self.assertEqual(wrapped["visible"], "")
+
+        from src.services.understanding_service import chunk_payload_has_evidence
+
+        poisoned = {"tags": [], "evidence": {"vision": {"image_caption": wrapped}}}
+        self.assertFalse(chunk_payload_has_evidence(poisoned))
+
+        valid = pipeline._wrap_step_result(
+            "vision/image_caption/qwen3-vl-remote",
+            "image_caption",
+            {"text": '{"visible":"两人查成绩","change":"对视一眼"}'},
+        )
+        self.assertNotIn("parse_failed", valid)
+        self.assertEqual(valid["text"], "两人查成绩；对视一眼")
+
+        short_prose = pipeline._wrap_step_result(
+            "vision/image_caption/qwen3-vl-remote",
+            "image_caption",
+            {"text": "the figure raises a hand"},
+        )
+        self.assertNotIn("parse_failed", short_prose)
+        self.assertEqual(short_prose["text"], "the figure raises a hand")
+
+    def test_provenance_records_remote_vlm_model(self):
+        from src.services.understanding_service import _assemble_evidence_payload
+
+        pipeline = UnderstandingPipeline(PROFILE_MANIFEST)
+        cfg = {
+            "understanding": {
+                "remote_vlm": {
+                    "base_url": "https://api.deepseek.com/v1",
+                    "model": "deepseek-vl-real",
+                }
+            }
+        }
+        payload = _assemble_evidence_payload(
+            video_context={"video_id": "v1", "video_path": "D:/a.mp4"},
+            profile_id="vision_baseline_v1",
+            pipeline=pipeline,
+            chunk_payloads=[],
+            config=cfg,
+            generation_status="in_progress",
+            chunk_total=2,
+        )
+        self.assertEqual(payload["provenance"]["remote_vlm_model"], "deepseek-vl-real")
+
     def test_run_video_chunks_honors_stop_between_chunks(self):
         frame = np.zeros((120, 160, 3), dtype=np.uint8)
         pipeline = UnderstandingPipeline(PROFILE_MANIFEST)

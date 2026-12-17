@@ -128,6 +128,7 @@ class EvidenceProvenance:
     chunk_source: ChunkSourceProvenance
     keyframe_strategy: str
     generated_at: str
+    remote_vlm_model: str = ""
 
 
 @dataclass(frozen=True)
@@ -334,6 +335,7 @@ def _parse_provenance(raw_value: object) -> EvidenceProvenance:
         ),
         keyframe_strategy=_require_text(payload.get("keyframe_strategy"), "provenance.keyframe_strategy"),
         generated_at=_require_text(payload.get("generated_at"), "provenance.generated_at"),
+        remote_vlm_model=str(payload.get("remote_vlm_model") or "").strip(),
     )
 
 
@@ -429,6 +431,8 @@ def evidence_bundle_to_dict(bundle: EvidenceBundle) -> dict[str, Any]:
         "keyframe_strategy": bundle.provenance.keyframe_strategy,
         "generated_at": bundle.provenance.generated_at,
     }
+    if bundle.provenance.remote_vlm_model:
+        provenance_payload["remote_vlm_model"] = bundle.provenance.remote_vlm_model
     payload = {
         "schema_version": bundle.schema_version,
         "video": video_payload,
