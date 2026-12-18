@@ -4,7 +4,6 @@ import pytest
 
 from src.domain.edit_project import (
     EditProject,
-    SubtitleCue,
     TimelineClip,
     TimelineClock,
     clip_at,
