@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -99,6 +100,14 @@ def fetch_models_catalog(
             "error": f"timed out after {timeout_sec:.0f}s",
             "available_models": [],
         }
+    except (OSError, http.client.HTTPException) as exc:
+        return {
+            "auth_ok": False,
+            "reachable": False,
+            "error_code": "unreachable",
+            "error": str(exc) or "connection failed",
+            "available_models": [],
+        }
 
     if status in {401, 403}:
         detail = body.decode("utf-8", errors="replace").strip()
@@ -175,6 +184,8 @@ def probe_minimal_text_chat(
         return {"ok": False, "error": str(getattr(exc, "reason", exc) or exc), "http_status": 0}
     except TimeoutError:
         return {"ok": False, "error": f"timed out after {timeout_sec:.0f}s", "http_status": 0}
+    except (OSError, http.client.HTTPException) as exc:
+        return {"ok": False, "error": str(exc) or "connection failed", "http_status": 0}
     except RuntimeError as exc:
         return {"ok": False, "error": str(exc), "http_status": 0}
 
@@ -182,7 +193,7 @@ def probe_minimal_text_chat(
     if not choices:
         return {"ok": False, "error": "chat probe returned no choices", "http_status": 200}
     message = choices[0].get("message") or {}
-    text = str(message.get("content", "") or message.get("reasoning_content", "") or "").strip()
+    text = str(message.get("content", "") or "").strip()
     if not text:
         return {"ok": False, "error": "chat probe returned empty content", "http_status": 200}
     return {"ok": True, "error": "", "http_status": 200, "detail": text[:80]}

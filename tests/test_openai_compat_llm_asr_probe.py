@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from src.services.asr_settings import probe_remote_asr_draft
 from src.services.llm_settings import probe_remote_llm_draft
@@ -79,6 +79,68 @@ class OpenAiCompatLlmAsrProbeTests(unittest.TestCase):
 
         self.assertEqual(probe.get("error_code"), "model_not_found")
         self.assertFalse(probe.get("model_available"))
+
+    def test_probe_chat_wraps_connection_closed(self):
+        import http.client
+
+        from src.services.openai_compat_probe import probe_minimal_text_chat
+
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=http.client.RemoteDisconnected("Remote end closed connection without response"),
+        ):
+            result = probe_minimal_text_chat(
+                base_url="http://127.0.0.1:9/v1",
+                headers={},
+                model="m",
+                timeout_sec=5.0,
+            )
+        self.assertFalse(result.get("ok"))
+        self.assertIn("Remote end closed", result.get("error", ""))
+
+    def test_probe_chat_ignores_reasoning_content_as_answer(self):
+        from src.services.openai_compat_probe import probe_minimal_text_chat
+
+        resp = MagicMock()
+        resp.read.return_value = json.dumps(
+            {"choices": [{"message": {"content": "", "reasoning_content": "thinking..."}}]}
+        ).encode("utf-8")
+        resp.__enter__ = MagicMock(return_value=resp)
+        resp.__exit__ = MagicMock(return_value=False)
+        with patch("urllib.request.urlopen", return_value=resp):
+            result = probe_minimal_text_chat(
+                base_url="http://127.0.0.1:9/v1",
+                headers={},
+                model="m",
+                timeout_sec=5.0,
+            )
+        self.assertFalse(result.get("ok"))
+        self.assertIn("empty", result.get("error", ""))
+
+    def test_fetch_models_catalog_wraps_connection_closed(self):
+        import http.client
+
+        from src.services.openai_compat_probe import fetch_models_catalog
+
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=http.client.RemoteDisconnected("Remote end closed connection without response"),
+        ):
+            result = fetch_models_catalog(
+                base_url="http://127.0.0.1:9/v1", headers={}, timeout_sec=5.0, light=False
+            )
+        self.assertFalse(result.get("reachable"))
+        self.assertEqual(result.get("error_code"), "unreachable")
+
+        with patch(
+            "src.services.cancellable_http.urlopen_read_with_deadline",
+            side_effect=http.client.RemoteDisconnected("Remote end closed connection without response"),
+        ):
+            result = fetch_models_catalog(
+                base_url="http://127.0.0.1:9/v1", headers={}, timeout_sec=5.0, light=True
+            )
+        self.assertFalse(result.get("reachable"))
+        self.assertEqual(result.get("error_code"), "unreachable")
 
 
 if __name__ == "__main__":
