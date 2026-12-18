@@ -253,6 +253,28 @@ class RemoteVlCaptionTests(unittest.TestCase):
         self.assertNotIn("thinking", payload)
         self.assertNotIn("enable_thinking", payload)
 
+    def test_infer_wraps_remote_disconnect_as_runtime_error(self):
+        import http.client
+
+        image = np.zeros((32, 32, 3), dtype=np.uint8)
+        config = {
+            "understanding": {
+                "remote_vlm": {
+                    "provider_preset": "dashscope",
+                    "base_url": "https://example.com/v1",
+                    "model": "qwen3-vl-plus",
+                }
+            }
+        }
+        component = RemoteVlCaptionComponent(REMOTE_MANIFEST, "/tmp/qwen3-vl-remote", config=config)
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=http.client.RemoteDisconnected("Remote end closed connection without response"),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                component.infer(image)
+        self.assertIn("connection failed", str(ctx.exception))
+
     def test_infer_empty_image_returns_empty_text(self):
         component = RemoteVlCaptionComponent(REMOTE_MANIFEST, "/tmp/qwen3-vl-remote")
         self.assertEqual(component.infer(None)["text"], "")

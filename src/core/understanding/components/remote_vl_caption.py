@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -166,6 +167,13 @@ def probe_remote_vl_vision(
         return {
             "ok": False,
             "error": f"vision probe timed out after {timeout_sec:.0f}s",
+            "http_status": 0,
+            "detail": "",
+        }
+    except (OSError, http.client.HTTPException) as exc:
+        return {
+            "ok": False,
+            "error": str(exc) or "vision probe connection failed",
             "http_status": 0,
             "detail": "",
         }
@@ -363,6 +371,8 @@ class RemoteVlCaptionComponent(UnderstandingComponent):
             raise RuntimeError(f"remote VLM unreachable at {base_url}: {exc.reason}") from exc
         except TimeoutError as exc:
             raise RuntimeError(f"remote VLM timed out after {timeout_sec:.0f}s") from exc
+        except (OSError, http.client.HTTPException) as exc:
+            raise RuntimeError(f"remote VLM connection failed: {exc}") from exc
 
         text = _extract_message_text(body, context="remote VLM caption")
         return {"text": text}
@@ -434,5 +444,7 @@ def call_remote_vlm_text_completion(
         raise RuntimeError(f"remote VLM unreachable at {base_url}: {exc.reason}") from exc
     except TimeoutError as exc:
         raise RuntimeError(f"remote VLM timed out after {timeout_sec:.0f}s") from exc
+    except (OSError, http.client.HTTPException) as exc:
+        raise RuntimeError(f"remote VLM connection failed: {exc}") from exc
 
     return _extract_message_text(body, context="remote VLM text completion")

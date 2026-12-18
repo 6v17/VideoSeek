@@ -9,6 +9,7 @@
 ### Fixed
 
 - 修复远程 VLM 使用思考型模型时把 `reasoning_content` 当作画面描述/正文入库的问题：视觉探测、图像描述与文本补全均只读取 `content`，思考耗尽导致 `content` 为空时明确报错；motion 模式超长或多行的无结构输出标记 `parse_failed` 并拒绝入库（走既有重试）。证据 `provenance` 新增 `remote_vlm_model` 记录实际模型，`max_tokens` 上限放宽到 4096，支持 `disable_thinking`、`response_format_json` 与 `extra_body` 配置。模型名属于思考型（含 `deepseek`、`reasoner`、`thinking`）时自动关闭思考，不用再手动开 `disable_thinking`。
+- 修复解说剪辑的远程 LLM 调用遇到「连接被对端关闭且无响应」（`RemoteDisconnected`，属 OSError 而非 URLError）时直接失败、不走重试的问题：远程 LLM 与远程 VLM 的各调用点都把这类传输层异常转成可重试的 `RuntimeError`。
 
 ## [1.0.95] - 2026-12-14
 

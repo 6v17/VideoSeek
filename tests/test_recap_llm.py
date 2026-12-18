@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from src.media.fcpxml import fps_fraction, layout_clips_on_timeline, merge_vo_cues, write_fcpxml, write_srt
 from src.services.llm_settings import (
@@ -285,6 +285,48 @@ class LlmSettingsTests(unittest.TestCase):
                 return_value=config["understanding"]["remote_llm"],
             ),
             patch("src.services.llm_settings._call_remote_llm_once", side_effect=_once),
+            patch("src.services.llm_settings.time.sleep"),
+        ):
+            text = call_remote_llm(system="", user="hello", config=config, attempts=2)
+        self.assertEqual(text, "ok")
+        self.assertEqual(calls["n"], 2)
+
+    def test_call_remote_llm_retries_when_connection_closes_without_response(self):
+        import http.client
+
+        from src.services.llm_settings import call_remote_llm
+
+        config = {
+            "understanding": {
+                "remote_llm": {
+                    "provider_mode": "cloud",
+                    "provider_preset": "custom",
+                    "base_url": "http://127.0.0.1:9/v1",
+                    "model": "test-model",
+                    "timeout_sec": 30,
+                    "max_tokens": 256,
+                }
+            }
+        }
+        calls = {"n": 0}
+
+        def _urlopen(*_args, **_kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise http.client.RemoteDisconnected("Remote end closed connection without response")
+            resp = MagicMock()
+            resp.read.return_value = json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode("utf-8")
+            resp.__enter__ = MagicMock(return_value=resp)
+            resp.__exit__ = MagicMock(return_value=False)
+            return resp
+
+        with (
+            patch("src.services.llm_settings.load_config", return_value=config),
+            patch(
+                "src.services.llm_settings.get_remote_llm_settings",
+                return_value=config["understanding"]["remote_llm"],
+            ),
+            patch("urllib.request.urlopen", side_effect=_urlopen),
             patch("src.services.llm_settings.time.sleep"),
         ):
             text = call_remote_llm(system="", user="hello", config=config, attempts=2)

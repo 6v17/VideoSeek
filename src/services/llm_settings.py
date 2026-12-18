@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -473,6 +474,11 @@ def _call_remote_llm_once(
         raise RuntimeError(f"remote LLM unreachable at {base_url}: {exc.reason}") from exc
     except TimeoutError as exc:
         raise RuntimeError(f"remote LLM timed out after {timeout_sec:.0f}s") from exc
+    except (OSError, http.client.HTTPException) as exc:
+        # The peer can close the connection before sending a response
+        # (http.client.RemoteDisconnected is an OSError, not a URLError).
+        # Treat it like any other transport blip so call_remote_llm retries.
+        raise RuntimeError(f"remote LLM connection failed: {exc}") from exc
     choices = body.get("choices") or []
     if not choices:
         raise RuntimeError("remote LLM returned no choices")
