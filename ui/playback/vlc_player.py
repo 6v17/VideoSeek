@@ -748,6 +748,32 @@ class VlcPreviewPlayer:
             _log_vlc_debug("set playback time", exc)
         return target_ms
 
+    def set_time_scrub(self, ms, unlock=False):
+        """Seek without reopening the media, for timeline scrubbing and cut switching.
+
+        ``set_time`` reopens on the previous keyframe so a one-shot preview
+        jump never shows a broken picture, but that costs about half a second
+        per seek and lands on the keyframe. Dragging a playhead issues many
+        seeks a second and needs the frame at the exact position: measured on
+        this player, a direct seek lands within milliseconds and the paused
+        picture is the exact target frame (docs/ai/pipelines.md, Pipeline 7).
+        Mid-GOP seeks can still artifact on decoders that need the reopen
+        protection; if that shows up, scrub previews should use decoded
+        thumbnails instead. The plain preview path keeps ``set_time``.
+        """
+        if self._player is None or self._released:
+            return None
+        if unlock:
+            self.unlock_full_playback()
+        target_ms = max(0, int(ms))
+        self._pending_seek_ms = target_ms
+        self._pending_seek_applied_ms = target_ms
+        try:
+            self._player.set_time(target_ms)
+        except Exception as exc:
+            _log_vlc_debug("scrub seek", exc)
+        return target_ms
+
     def _reopen_earlier_than_origin(self, target_ms: int) -> bool:
         """Reload so a backward seek is not clamped by ``:start-time``."""
         if (

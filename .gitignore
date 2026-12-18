@@ -50,6 +50,9 @@ build/
 main.build/
 main.dist/
 
+# Web timeline editor dependencies (build output lives in resources/web_editor)
+web_editor/node_modules/
+
 # Local runtime profile / Lance scratch (tests must not write here either)
 profile/
 **/__manifest__/
