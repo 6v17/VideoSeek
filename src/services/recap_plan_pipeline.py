@@ -11,6 +11,7 @@ import json
 from typing import Any, Callable, Mapping, Sequence
 
 from src.app.config import load_config
+from src.app.logging_utils import get_logger
 from src.core.understanding.base import UnderstandingStoppedError
 from src.services.recap_constants import (
     ENDING_COVER_RATIO,
@@ -125,7 +126,9 @@ def resolve_plan_act_windows(
         warnings.append("recap_warn_plan_structure")
     except UnderstandingStoppedError:
         raise
-    except Exception:
+    except Exception as exc:
+        logger = get_logger("recap_plan")
+        logger.warning("Recap structure plan failed, falling back to time/silence acts: %s", exc)
         warnings.append("recap_warn_plan_structure")
 
     return split_story_into_plan_acts(pack), warnings, focus
@@ -250,7 +253,10 @@ def _try_story_plan_llm(
                 should_stop_callback=should_stop_callback,
             )
             return parse_story_plan(text)
-        except RuntimeError:
+        except RuntimeError as exc:
+            get_logger("recap_plan").warning(
+                "Recap act plan attempt %d/%d failed: %s", attempt + 1, attempts, exc
+            )
             if attempt + 1 >= attempts:
                 return None
             continue
