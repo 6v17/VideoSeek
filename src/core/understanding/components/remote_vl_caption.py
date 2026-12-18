@@ -208,6 +208,18 @@ def _extract_message_text(body: Mapping[str, Any], *, context: str) -> str:
     raise RuntimeError(f"{context}: model returned empty content (finish_reason={finish})")
 
 
+# Model-name markers for reasoning/thinking-by-default models. These get the
+# provider's thinking-off switch automatically (a reasoning model that spends
+# its whole token budget thinking returns an empty ``content``), even when
+# ``disable_thinking`` was never set.
+_THINKING_MODEL_NAME_MARKERS = ("deepseek", "reasoner", "thinking")
+
+
+def _model_needs_thinking_disabled(model: str) -> bool:
+    model_l = str(model or "").lower()
+    return any(marker in model_l for marker in _THINKING_MODEL_NAME_MARKERS)
+
+
 def _apply_remote_vlm_options(
     payload: dict[str, Any],
     *,
@@ -216,7 +228,7 @@ def _apply_remote_vlm_options(
 ) -> None:
     model_l = str(model or "").lower()
     preset = str(settings.get("provider_preset") or "").strip().lower()
-    if settings.get("disable_thinking"):
+    if settings.get("disable_thinking") or _model_needs_thinking_disabled(model):
         if "deepseek" in model_l:
             payload["thinking"] = {"type": "disabled"}
         elif "qwen" in model_l or preset == "dashscope":

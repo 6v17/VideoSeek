@@ -209,6 +209,50 @@ class RemoteVlCaptionTests(unittest.TestCase):
             else:
                 self.assertEqual(payload["thinking"], {"type": "disabled"})
 
+    def test_thinking_models_disable_thinking_by_name_without_setting(self):
+        image = np.zeros((32, 32, 3), dtype=np.uint8)
+        body = {"choices": [{"message": {"content": '{"visible":"a"}'}}]}
+        for model, expected_key in (
+            ("deepseek-v4-flash", "thinking"),
+            ("qwen3-vl-thinking", "enable_thinking"),
+        ):
+            config = {
+                "understanding": {
+                    "remote_vlm": {
+                        "provider_preset": "dashscope",
+                        "base_url": "https://example.com/v1",
+                        "model": model,
+                    }
+                }
+            }
+            component = RemoteVlCaptionComponent(REMOTE_MANIFEST, "/tmp/qwen3-vl-remote", config=config)
+            with patch("urllib.request.urlopen", return_value=self._fake_http(body)) as mock_open:
+                component.infer(image)
+            payload = json.loads(mock_open.call_args.args[0].data.decode("utf-8"))
+            if expected_key == "thinking":
+                self.assertEqual(payload.get("thinking"), {"type": "disabled"}, model)
+            else:
+                self.assertIs(payload.get("enable_thinking"), False, model)
+
+    def test_plain_model_name_does_not_get_thinking_flags(self):
+        image = np.zeros((32, 32, 3), dtype=np.uint8)
+        body = {"choices": [{"message": {"content": "a plain description"}}]}
+        config = {
+            "understanding": {
+                "remote_vlm": {
+                    "provider_preset": "openai",
+                    "base_url": "https://example.com/v1",
+                    "model": "gpt-4o",
+                }
+            }
+        }
+        component = RemoteVlCaptionComponent(REMOTE_MANIFEST, "/tmp/qwen3-vl-remote", config=config)
+        with patch("urllib.request.urlopen", return_value=self._fake_http(body)) as mock_open:
+            component.infer(image)
+        payload = json.loads(mock_open.call_args.args[0].data.decode("utf-8"))
+        self.assertNotIn("thinking", payload)
+        self.assertNotIn("enable_thinking", payload)
+
     def test_infer_empty_image_returns_empty_text(self):
         component = RemoteVlCaptionComponent(REMOTE_MANIFEST, "/tmp/qwen3-vl-remote")
         self.assertEqual(component.infer(None)["text"], "")
