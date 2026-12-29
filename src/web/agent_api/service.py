@@ -240,15 +240,12 @@ class AgentApiService:
         async def endpoint(request: Request):
             body = await _read_json_body(request)
             stop = threading.Event() if spec.cancellable else None
-            cancellable = {"should_stop": stop.is_set} if spec.cancellable else {}
+            # ``body`` only reaches work when there is one: a GET handler takes path parameters alone.
+            work_args = {**({"body": body} if body is not None else {}), **dict(request.path_params)}
+            if spec.cancellable:
+                work_args["should_stop"] = stop.is_set
             return await self.run_local_work(
-                spec.work,
-                timeout=spec.timeout_sec,
-                stop=stop,
-                local_only=spec.local_only,
-                body=body,
-                **cancellable,
-                **dict(request.path_params),
+                spec.work, timeout=spec.timeout_sec, stop=stop, local_only=spec.local_only, **work_args
             )
 
         endpoint.__name__ = "_plugin_" + "".join(ch if ch.isalnum() else "_" for ch in spec.path)
