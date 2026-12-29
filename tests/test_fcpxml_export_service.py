@@ -59,7 +59,7 @@ class FcpxmlExportServiceTests(unittest.TestCase):
 
         if os.name != "nt":
             self.skipTest("Windows pathurl format")
-        url = media_path_to_premiere_pathurl(r"E:\素材\clip.mp4")
+        url = media_path_to_premiere_pathurl(r"E:\Media\clip.mp4")
         self.assertTrue(url.startswith("file://localhost/E:/"), url)
         self.assertNotIn("E%3a", url.lower().replace("e%3a", "E%3a"))
         self.assertFalse(url.startswith("file:///E:"), url)

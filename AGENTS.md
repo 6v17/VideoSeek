@@ -5,9 +5,9 @@
 
 ## 0. 仓库与环境
 
-- 唯一产品仓库：`D:\PycharmProjects\VideoSeek`（`github.com/6v17/VideoSeek`）。不存在 VideoSeek-Pro、OSS-first 合并流程，不要建议或执行。扩展功能走插件：插件是独立的包或仓库，只通过 `src/app/plugins.py` 的钩子接入，不与本仓库互相合并（接口见 `docs/architecture.md`「插件」一节）。
+- 唯一产品仓库：本仓库（`github.com/6v17/VideoSeek`）。不存在 VideoSeek-Pro、OSS-first 合并流程，不要建议或执行。扩展功能走插件：插件是独立的包或仓库，只通过 `src/app/plugins.py` 的钩子接入，不与本仓库互相合并（接口见 `docs/architecture.md`「插件」一节）。
 - 操作系统：Windows，Shell 为 PowerShell。命令串联用 `;`，不要用 `&&`。
-- Python 解释器：`C:\Users\LiuWei\.conda\envs\VideoSeek\python.exe`（conda 环境 `VideoSeek`）。
+- Python 解释器：conda 环境 `VideoSeek` 里的 `python`（激活环境后直接用 `python`；未激活时 `conda run -n VideoSeek python`）。
 - 分支：`master` 是受保护主线，人工把关。
 
 ## 1. 绝对禁止（Hard Rules）
@@ -50,12 +50,12 @@
 1. `git diff --stat` 与 `git diff` 自查，确认没有误改上面"禁止"清单里的文件。
 2. 对改动的 Python 文件做语法校验：
    ```powershell
-   C:\Users\LiuWei\.conda\envs\VideoSeek\python.exe -m py_compile <改动的文件>
+   python -m py_compile <改动的文件>
    ```
 3. 运行相关测试，例如：
    ```powershell
-   C:\Users\LiuWei\.conda\envs\VideoSeek\python.exe -m unittest tests.test_text_search_enhance
-   C:\Users\LiuWei\.conda\envs\VideoSeek\python.exe -m pytest tests/ -q
+   python -m unittest tests.test_text_search_enhance
+   python -m pytest tests/ -q
    ```
    涉及 embedding / 索引链时，按 `docs/ai/agents.md` 的要求跑更完整的测试。
 4. 测试没过，不要 commit。

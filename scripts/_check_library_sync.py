@@ -19,7 +19,7 @@ from src.utils import canonicalize_library_path
 
 
 def main() -> int:
-    library_path = sys.argv[1] if len(sys.argv) > 1 else r"C:\Users\LiuWei\Desktop\新建文件夹"
+    library_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.expanduser("~"), "Videos")
     config = load_config()
     model_dirs = get_local_model_asset_dirs(config=config)
     meta = load_metadata(model_dirs["meta_file"])

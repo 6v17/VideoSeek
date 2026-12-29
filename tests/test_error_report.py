@@ -66,15 +66,15 @@ class ErrorReportTests(unittest.TestCase):
             logging.ERROR,
             __file__,
             1,
-            "open C:\\Users\\LiuWei\\Videos\\clip.mp4 and E:\\素材\\clip.mp4",
+            "open C:\\Users\\alice\\Videos\\clip.mp4 and E:\\Media\\clip.mp4",
             (),
             None,
         )
         recent_log_handler().emit(record)
         report = build_error_report("预览失败", "boom", language="zh")
         self.assertIn("~\\Videos\\clip.mp4", report)
-        self.assertIn("E:\\素材\\clip.mp4", report)
-        self.assertNotIn("LiuWei", report)
+        self.assertIn("E:\\Media\\clip.mp4", report)
+        self.assertNotIn("alice", report)
 
     def test_error_dialog_copies_the_report(self):
         dialog = AppMessageDialog(

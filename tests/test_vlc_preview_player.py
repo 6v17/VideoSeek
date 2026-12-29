@@ -222,9 +222,9 @@ class VlcSameFileSeekTests(unittest.TestCase):
 
     @patch("ui.playback.vlc_player.QTimer.singleShot", side_effect=lambda _ms, fn: fn())
     def test_long_gop_fragment_opens_on_the_sync_sample(self, _mock_timer):
-        path = r"E:\素材\网络素材\13384448_1920_1080_30fps.mp4"
-        if not os.path.isfile(path):
-            self.skipTest("sample file is not on this machine")
+        path = os.environ.get("VIDEOSEEK_TEST_LONG_GOP_MP4", "")
+        if not path or not os.path.isfile(path):
+            self.skipTest("set VIDEOSEEK_TEST_LONG_GOP_MP4 to a long-GOP sample file to run")
         player, mock_mp, mock_instance = self._player()
         self.assertTrue(player.play(path, 12.0, stop_sec=18.0))
         options = [str(item) for item in mock_instance.media_new.call_args[0][1:]]

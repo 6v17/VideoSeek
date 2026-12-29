@@ -32,12 +32,12 @@ class TeamClientScopeTests(unittest.TestCase):
                 server_url="http://192.168.1.2:8765",
                 query_data="巨人",
                 is_text=True,
-                scope_video_paths=[r"e:\素材\a.mp4"],
+                scope_video_paths=[r"e:\media\a.mp4"],
             )
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0].video_path, "http://192.168.1.2:18080/videos/lib1/a.mp4")
         scope = captured["payload"].get("scope") or {}
-        self.assertEqual(scope.get("video_paths"), [r"e:\素材\a.mp4"])
+        self.assertEqual(scope.get("video_paths"), [r"e:\media\a.mp4"])
         self.assertNotIn("library_paths", scope)
 
     def test_search_sends_library_scope_when_no_videos(self):
@@ -52,10 +52,10 @@ class TeamClientScopeTests(unittest.TestCase):
                 server_url="http://192.168.1.2:8765",
                 query_data="巨人",
                 is_text=True,
-                scope_library_paths=[r"e:\素材"],
+                scope_library_paths=[r"e:\media"],
             )
         scope = captured["payload"].get("scope") or {}
-        self.assertEqual(scope.get("library_paths"), [r"e:\素材"])
+        self.assertEqual(scope.get("library_paths"), [r"e:\media"])
 
     def test_search_sends_video_discovery_enabled(self):
         captured = {}

@@ -22,7 +22,7 @@ class ElidedPathEditTests(unittest.TestCase):
         edit = ElidedPathEdit()
         seen = []
         edit.textChanged.connect(seen.append)
-        full = r"C:\Users\LiuWei\AppData\Local\VideoSeek\ffmpeg\bin\ffmpeg.exe"
+        full = r"C:\Users\alice\AppData\Local\VideoSeek\ffmpeg\bin\ffmpeg.exe"
         edit.setFixedWidth(160)
         edit.setText(full)
         self.assertEqual(edit.text(), full)

@@ -4,7 +4,7 @@ Run with conda VideoSeek env:
 
   conda activate VideoSeek
   python scripts/import_npy_to_lance.py
-  python scripts/import_npy_to_lance.py --profile "C:/Users/.../model_assets/clip_onnx/vit-base-patch32"
+  python scripts/import_npy_to_lance.py --profile "<profile_base_dir>/model_assets/clip_onnx/vit-base-patch32"
   python scripts/import_npy_to_lance.py --all-profiles
 """
 from __future__ import annotations

@@ -203,7 +203,7 @@ class UtilsConfigSyncTests(unittest.TestCase):
     ):
         mock_default_model_dir.return_value = "D:/VideoSeek/models"
         # Use normpath-stable path so sync_model_dir_to_config does not extra-save on slash normalization.
-        missing_custom = os.path.normpath("C:/Users/LiuWei/AppData/Local/VideoSeek/models")
+        missing_custom = os.path.normpath("C:/Users/alice/AppData/Local/VideoSeek/models")
         mock_load_config.return_value = {"model_dir": missing_custom}
         mock_get_effective_model_dir.return_value = missing_custom
         mock_get_active_profile.return_value = {"id": "clip_onnx_default"}
@@ -229,7 +229,7 @@ class UtilsConfigSyncTests(unittest.TestCase):
         mock_load_config,
         mock_save_config,
     ):
-        stale_runtime_dir = os.path.normpath("C:/Users/LiuWei/AppData/Local/VideoSeek/models")
+        stale_runtime_dir = os.path.normpath("C:/Users/alice/AppData/Local/VideoSeek/models")
         moved_model_root = os.path.normpath("D:/vsdata/models")
         config = {
             "model_dir": moved_model_root,

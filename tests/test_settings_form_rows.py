@@ -292,16 +292,16 @@ class SettingsFormRowTests(unittest.TestCase):
         ).x()
         self.assertEqual(manage_after - remove_after, gap_before)
         self.assertTrue(page.search_telemetry_body_widget.isVisible())
-        user_path = r"C:\Users\liuwe\AppData\Local\VideoSeek\ffmpeg.exe"
+        user_path = r"C:\Users\alice\AppData\Local\VideoSeek\ffmpeg.exe"
         page.input_ffmpeg_path.setText(user_path)
         page.set_runtime_status_texts("backend", f"当前使用：{user_path}", "")
         self.app.processEvents()
         painted = QLineEdit.text(page.input_ffmpeg_path)
-        self.assertNotIn("liuwe", painted)
+        self.assertNotIn("alice", painted)
         self.assertTrue(painted.startswith("~"))
         self.assertEqual(page.input_ffmpeg_path.text(), user_path)
-        self.assertNotIn("liuwe", page.runtime_status_ffmpeg.text())
-        self.assertIn("liuwe", page.runtime_status_ffmpeg.toolTip())
+        self.assertNotIn("alice", page.runtime_status_ffmpeg.text())
+        self.assertIn("alice", page.runtime_status_ffmpeg.toolTip())
         self.assertFalse(page.runtime_status_ffmpeg.wordWrap())
         labels = [label for label in page.findChildren(QLabel) if label.property("settingLabel")]
         self.assertGreater(len(labels), 0)

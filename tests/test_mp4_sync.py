@@ -54,9 +54,9 @@ class Mp4SyncTests(unittest.TestCase):
     def test_real_long_gop_snaps_before_the_broken_span(self):
         from src.media.mp4_sync import previous_sync_seconds
 
-        path = r"E:\素材\网络素材\13384448_1920_1080_30fps.mp4"
-        if not os.path.isfile(path):
-            self.skipTest("sample file is not on this machine")
+        path = os.environ.get("VIDEOSEEK_TEST_LONG_GOP_MP4", "")
+        if not path or not os.path.isfile(path):
+            self.skipTest("set VIDEOSEEK_TEST_LONG_GOP_MP4 to a long-GOP sample file to run")
         sync = previous_sync_seconds(path, 12.0)
         self.assertIsNotNone(sync)
         self.assertAlmostEqual(sync, 8.341667, places=3)
