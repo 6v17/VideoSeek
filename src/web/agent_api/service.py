@@ -822,7 +822,7 @@ class AgentApiService:
     async def _export_timeline(self, body: AgentTimelineExportRequest):
         from src.app.plugins import get_registry
 
-        plugin_format = get_registry().export_formats.get(str(body.format or "").strip())
+        plugin_format = get_registry().export_format(str(body.format or "").strip())
         if plugin_format is not None:
             # A plugin renders this format (minutes long): a timeout also stops the work.
             stop = threading.Event()

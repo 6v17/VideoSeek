@@ -1311,7 +1311,7 @@ def _export_timeline(
     fmt = str(arguments.get("format") or "").strip()
     from src.app.plugins import get_registry
 
-    plugin_format = get_registry().export_formats.get(fmt)
+    plugin_format = get_registry().export_format(fmt)
     if fmt not in {"jianying", "fcpxml", "fcp7_xml"} and plugin_format is None:
         known = "jianying, fcpxml, fcp7_xml" + "".join(f", {name}" for name in get_registry().export_formats)
         raise ValueError(f"timeline export needs format: {known}.")

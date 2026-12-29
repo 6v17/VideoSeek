@@ -164,7 +164,7 @@ class PluginApiRouteTests(unittest.TestCase):
             seen["should_stop"] = callable(should_stop)
             return {"ok": True, "rendered": request.format}
 
-        get_registry().register_export_format("mp4", render, timeout_sec=900)
+        get_registry().register_export_format("mp4", render, timeout_sec=900, aliases=("video", "render"))
         client = self._client()
         item = {"video_path": "a.mp4", "start_sec": 0, "end_sec": 1}
 
@@ -172,6 +172,11 @@ class PluginApiRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(seen, {"format": "mp4", "should_stop": True})
         self.assertEqual(response.json()["rendered"], "mp4")
+
+        # An alias reaches the same work.
+        response = client.post("/api/v1/export/timeline", json={"format": "video", "items": [item]})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(seen["format"], "video")
 
         # Formats nobody registered still go to the built-in exporter (and its errors).
         response = client.post("/api/v1/export/timeline", json={"format": "gif", "items": [item]})
@@ -231,11 +236,16 @@ class PluginMcpTests(unittest.TestCase):
                 self.calls.append((method, path, dict(body or {}), timeout))
                 return 200, {"ok": True, "format": body["format"]}
 
-        get_registry().register_export_format("mp4", lambda request, should_stop=None: {}, timeout_sec=900)
+        get_registry().register_export_format(
+            "mp4", lambda request, should_stop=None: {}, timeout_sec=900, aliases=("video",)
+        )
         api = Api()
         items = [{"video_path": "a.mp4", "start_sec": 0, "end_sec": 1}]
         status, _payload = mcp._invoke_tool("export_timeline", {"format": "mp4", "items": items}, api)
         self.assertEqual(status, 200)
+        status, _payload = mcp._invoke_tool("export_timeline", {"format": "video", "items": items}, api)
+        self.assertEqual(status, 200)
+        self.assertEqual([(call[2]["format"], call[3]) for call in api.calls], [("mp4", 920.0), ("video", 920.0)])
         self.assertEqual(api.calls[0][:3], ("POST", "/api/v1/export/timeline", {
             "format": "mp4",
             "project": None,
@@ -245,7 +255,6 @@ class PluginMcpTests(unittest.TestCase):
             "draft_name": None,
             "items": items,
         }))
-        self.assertEqual(api.calls[0][3], 920.0)
 
         with self.assertRaises(ValueError) as raised:
             mcp._invoke_tool("export_timeline", {"format": "gif", "items": items}, api)

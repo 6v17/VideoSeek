@@ -81,12 +81,16 @@ class ApiRouteSpec:
 
 @dataclass
 class ExportFormatSpec:
-    """An extra ``format`` for ``/api/v1/export/timeline`` and the MCP tool."""
+    """An extra ``format`` for ``/api/v1/export/timeline`` and the MCP tool.
+
+    ``aliases`` answer the same way but stay out of the tool's advertised list.
+    """
 
     format: str
     work: Callable[..., Any]
     timeout_sec: float
     description: str = ""
+    aliases: tuple[str, ...] = ()
 
 
 @dataclass
@@ -290,19 +294,31 @@ class PluginRegistry:
         *,
         timeout_sec: float,
         description: str = "",
+        aliases: Sequence[str] = (),
     ) -> None:
-        """Serve ``format=fmt`` on ``/api/v1/export/timeline`` with ``work(request, should_stop=...)``."""
+        """Serve ``format=fmt`` (and its aliases) on ``/api/v1/export/timeline`` with ``work(request, should_stop=...)``."""
         name = str(fmt or "").strip()
-        if not name:
+        names = (name,) + tuple(str(alias or "").strip() for alias in aliases)
+        if not name or not all(names):
             raise ValueError("format is required")
-        if name in {"jianying", "fcpxml", "fcp7_xml"} or name in self.export_formats:
-            raise ValueError(f"export format already served: {name}")
+        for alias in names:
+            if alias in {"jianying", "fcpxml", "fcp7_xml"} or self.export_format(alias) is not None:
+                raise ValueError(f"export format already served: {alias}")
         self.export_formats[name] = ExportFormatSpec(
             format=name,
             work=work,
             timeout_sec=float(timeout_sec),
             description=str(description or ""),
+            aliases=tuple(names[1:]),
         )
+
+    def export_format(self, name: str) -> Optional[ExportFormatSpec]:
+        """The plugin export format a request asked for, by name or alias."""
+        wanted = str(name or "").strip()
+        for spec in self.export_formats.values():
+            if wanted == spec.format or wanted in spec.aliases:
+                return spec
+        return None
 
     def register_mcp_tool(self, spec: Dict[str, Any], handler: Callable[..., Any]) -> None:
         name = str((spec or {}).get("name") or "").strip()

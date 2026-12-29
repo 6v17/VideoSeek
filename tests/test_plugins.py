@@ -233,6 +233,18 @@ class PluginRegistryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             registry.register_style("QLabel{}")
 
+    def test_export_format_answers_to_its_aliases(self):
+        registry = get_registry()
+        registry.register_export_format("mp4", lambda request: {}, timeout_sec=900, aliases=("video", "render"))
+        self.assertEqual(registry.export_format("mp4").format, "mp4")
+        self.assertEqual(registry.export_format(" video ").format, "mp4")
+        self.assertIsNone(registry.export_format("gif"))
+        self.assertEqual(list(registry.export_formats), ["mp4"])  # the tool advertises the name alone
+        with self.assertRaises(ValueError):
+            registry.register_export_format("render", lambda request: {}, timeout_sec=900)  # alias taken
+        with self.assertRaises(ValueError):
+            registry.register_export_format("gif", lambda request: {}, timeout_sec=1, aliases=("mp4",))
+
     def test_plugin_health_merges_providers_and_skips_a_broken_one(self):
         registry = get_registry()
         registry.register_health_provider(lambda: {"capabilities": {"draft_edit": True}, "limits": {"max_drafts": 3}})
