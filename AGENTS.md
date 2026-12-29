@@ -5,7 +5,7 @@
 
 ## 0. 仓库与环境
 
-- 唯一产品仓库：`D:\PycharmProjects\VideoSeek`（`github.com/6v17/VideoSeek`）。不存在 VideoSeek-Pro、双仓、OSS-first 合并流程，不要建议或执行。
+- 唯一产品仓库：`D:\PycharmProjects\VideoSeek`（`github.com/6v17/VideoSeek`）。不存在 VideoSeek-Pro、OSS-first 合并流程，不要建议或执行。扩展功能走插件：插件是独立的包或仓库，只通过 `src/app/plugins.py` 的钩子接入，不与本仓库互相合并（接口见 `docs/architecture.md`「插件」一节）。
 - 操作系统：Windows，Shell 为 PowerShell。命令串联用 `;`，不要用 `&&`。
 - Python 解释器：`C:\Users\LiuWei\.conda\envs\VideoSeek\python.exe`（conda 环境 `VideoSeek`）。
 - 分支：`master` 是受保护主线，人工把关。
@@ -29,6 +29,7 @@
 8. **不得把业务逻辑塞回 `ui/windows/gui.py`**。
 9. **不得扩展 legacy FAISS / npy 写入或搜索路径**（主线是 Lance-only）。
 10. **不得跨包 import `_private` 符号**。
+11. **不得把时间轴编辑器的代码加回本仓库**（草稿模型、网页时间轴、剧情数据流及其测试）；这类功能以插件形式存在，本仓库只提供钩子。
 
 ## 2. 工作流程（必须遵守）
 
@@ -86,6 +87,7 @@
 - **搜索阈值默认**：`src/app/config.py` 的 `DEFAULT_CONFIG`，不要在没有实测数据时修改。
 - **i18n 文案**：`src/app/i18n.py`，中英文两处都要改（zh 在前，en 在后）。
 - **UI 测试**：Qt 相关用 offscreen 的 `unittest`，不要靠手动点浏览器验证。
+- **插件**：钩子在 `src/app/plugins.py`，接口见 `docs/architecture.md`「插件」一节；核心不 import 任何插件。改了钩子签名或插件用到的内部接口时，同级目录若有 `videoseek-plugin-*` 插件仓，把它们的测试也跑一遍（见 `docs/ai/agents.md`「插件」）。
 - **报告目录**：`reports/` 下是分析报告，修改时只补充，不删除已有结论。
 
 ## 5. 仓库里的文档索引

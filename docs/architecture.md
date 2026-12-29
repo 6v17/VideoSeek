@@ -49,6 +49,7 @@
 | 视频总结生成 | `from src.services.understanding_service import generate_evidence_for_video` |
 | 理解资源就绪 | `from src.services.understanding_resource_service import get_understanding_resource_status` |
 | Agent HTTP | `src/web/agent_api/` → `execute_agent_search`（直接调 `search_service`） |
+| 插件挂接 | `from src.app.plugins import get_registry`；见[插件](#插件srcapppluginspy)一节 |
 
 ## 热路径
 
@@ -236,6 +237,29 @@ sequenceDiagram
 | `mobile_bridge.py` | 手机传图 | 可选；薄封装 |
 | `display_qr.py` | 手机配对二维码 | 可选 UI 辅助 |
 
+## 插件（`src/app/plugins.py`）
+
+插件是独立的 Python 包，放在 VideoSeek 旁边就自动加载；核心不 import 任何插件。发现顺序：`VIDEOSEEK_PLUGINS`（模块名）/ `VIDEOSEEK_PLUGIN_PATHS`（目录）环境变量 → 应用目录旁的 `videoseek-plugin-*/videoseek_plugin_*` → `profile/plugins.json` → 已安装的包。插件模块提供两个函数：
+
+- `pre_app(registry)`：`QApplication` 创建之前调用（`main.py` → `run_pre_app_hooks()`），只用于必须在建窗口前做的事（如注册自定义 URL scheme）。
+- `register(registry)`：建窗口时调用（`load_plugins()`），用 `registry` 挂接下面的入口。
+
+| `registry` 方法 | 作用 |
+|------|------|
+| `register_page(page_id, *, label_key, factory, insert_after, visible_fn, hides=())` | 侧栏加一页；`hides` 列出的内置页隐藏，跳到它时落到搜索页 |
+| `hide_pages(*page_ids)` | 只隐藏内置页 |
+| `register_feature(FeatureHooks)` | 生命周期回调：`on_init` / `wire_signals` / `apply_texts` / `on_page_shown` / `shutdown` / `is_busy`，都收到主窗口 |
+| `register_package_kind(kind, *, detect_fn, import_fn)` | 结果包导入器 |
+| `register_i18n(texts_zh, texts_en)` | 文案覆盖；`COPY_OVERRIDES` 仍然优先 |
+| `register_settings_drill(label_key, tooltip_key, on_click, summary_fn)` | 设置页模型卡片区域的一行入口 |
+| `register_api_route(method, path, work, *, timeout_sec=30, local_only=True, cancellable=False)` | Agent API 端点，`path` 在 `/api/` 下；`work` 是阻塞函数，在线程里跑，收 `body`（有请求体时）和路径参数，可取消的路由再收 `should_stop` |
+| `register_export_format(fmt, work, *, timeout_sec, description="", aliases=())` | `/export/timeline` 的 `format=fmt`（含别名），MCP `export_timeline` 同步认得 |
+| `register_mcp_tool(spec, handler)` / `register_mcp_instructions(text)` | MCP 工具（`tools/list` 合并、`tools/call` 分发）与说明文字 |
+| `register_health_provider(fn)` | `fn()` 返回 `{"capabilities": {...}, "limits": {...}}` 并入 `/health`，内置键优先 |
+| `register_style(fn)` | `fn(colors)` 返回 QSS，接在内置规则之后；可用样式表的 `__TOKENS__` |
+
+Agent API 路由的约定（`AgentApiService.run_local_work`）：默认只在本机回环地址回答；`ApiRequestRejected` 保留自己的状态码与 `code`，`ValueError` → 400 `invalid_request`；超过 `timeout_sec` 返回 503 `engine_busy`，可取消的路由同时收到停止信号。插件路由不复制搜索逻辑，要用引擎走 `get_engine()` / `search_assets`。
+
 ## 主流程（简）
 
 ### 建索引
@@ -266,7 +290,7 @@ sequenceDiagram
 ```text
 main.py
 src/
-  app/           配置、i18n、日志
+  app/           配置、i18n、日志、插件注册表（plugins.py）
   domain/        SearchHit, EvidenceBundle
   services/      search_service, indexing_service, understanding_*, search_scope, …
   core/          clip_embedding, extract_frames, faiss_index（仅 legacy/迁移）, understanding/, …
@@ -289,6 +313,7 @@ docs/
 
 | 日期 | 变更 |
 |------|------|
+| 2026-12-29 | 插件钩子：启动前回调、隐藏内置页、设置入口、Agent API 路由、导出格式、MCP 工具、`/health`、样式；同级目录自动发现 |
 | 2026-12-06 | 本机 Agent API / MCP 可同步字幕库，步骤与画面库相同 |
 | 2026-11-17 | 找图与视频搜索共用 300 起翻倍窗口；条数、重排和聚组约定写进 `search.md` |
 | 2026-11-09 | 补画面几何：方图预处理按库锁定；空库跟各模型训练方式；FG-CLIP2 走 NaFlex |
