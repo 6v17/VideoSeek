@@ -122,10 +122,6 @@ def pytest_runtest_teardown(item, nextitem):
     return result
 
 
-def pytest_sessionfinish(session, exitstatus) -> None:
-    gc.unfreeze()  # in a process that goes on to run more, the imports are not permanent
-
-
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_sessionfinish(session, exitstatus):
     """Run outside the other sessionfinish hooks, then leave if this is CI.
@@ -136,6 +132,7 @@ def pytest_sessionfinish(session, exitstatus):
     pytest already chose, once the summary is flushed.
     """
     result = yield
+    gc.unfreeze()  # in a process that goes on to run more, the imports are not permanent
     if os.environ.get("GITHUB_ACTIONS") == "true" and os.name == "nt":
         sys.stdout.flush()
         sys.stderr.flush()

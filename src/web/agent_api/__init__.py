@@ -93,6 +93,7 @@ __all__ = [
     "AgentSearchScope",
     "AgentTimelineClipItem",
     "AgentTimelineExportRequest",
+    "ApiRequestRejected",
     "DEFAULT_FRAME_PAD_AFTER_SEC",
     "DEFAULT_FRAME_PAD_BEFORE_SEC",
     "DEFAULT_HOST",
