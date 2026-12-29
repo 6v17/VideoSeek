@@ -66,7 +66,9 @@ class ApiRouteSpec:
     """A loopback Agent API endpoint backed by a plugin's blocking ``work``.
 
     ``work(**kwargs)`` runs off the event loop with ``body`` (parsed JSON, for
-    methods with a body) and the URL path parameters as keyword arguments.
+    methods with a body) and the URL path parameters as keyword arguments. A
+    ``cancellable`` route also receives ``should_stop``: a callable that turns
+    true once the request timed out, so long work can end.
     """
 
     method: str
@@ -74,6 +76,7 @@ class ApiRouteSpec:
     work: Callable[..., Any]
     timeout_sec: float
     local_only: bool
+    cancellable: bool = False
 
 
 @dataclass
@@ -258,6 +261,7 @@ class PluginRegistry:
         *,
         timeout_sec: float = 30.0,
         local_only: bool = True,
+        cancellable: bool = False,
     ) -> None:
         """A loopback Agent API endpoint; ``work`` is blocking and runs in a thread."""
         method = str(method or "").strip().upper()
@@ -275,6 +279,7 @@ class PluginRegistry:
                 work=work,
                 timeout_sec=float(timeout_sec),
                 local_only=bool(local_only),
+                cancellable=bool(cancellable),
             )
         )
 

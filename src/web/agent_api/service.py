@@ -239,11 +239,15 @@ class AgentApiService:
     def _make_plugin_route(self, spec):
         async def endpoint(request: Request):
             body = await _read_json_body(request)
+            stop = threading.Event() if spec.cancellable else None
+            cancellable = {"should_stop": stop.is_set} if spec.cancellable else {}
             return await self.run_local_work(
                 spec.work,
                 timeout=spec.timeout_sec,
+                stop=stop,
                 local_only=spec.local_only,
                 body=body,
+                **cancellable,
                 **dict(request.path_params),
             )
 

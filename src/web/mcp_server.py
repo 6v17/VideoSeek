@@ -1426,6 +1426,11 @@ def _is_engine_busy(status: int, payload: Any) -> bool:
     return False
 
 
+def engine_busy(status: int, payload: Any) -> bool:
+    """Whether an Agent API answer is a 503 ``engine_busy`` (a timeout). Plugin tools use this."""
+    return _is_engine_busy(status, payload)
+
+
 def _tool_result(payload: Any, *, is_error: bool) -> dict[str, Any]:
     slim, images = _lift_images(payload)
     content: list[dict[str, Any]] = [

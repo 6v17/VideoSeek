@@ -143,6 +143,19 @@ class PluginApiRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
 
+    def test_a_cancellable_route_gets_a_stop_flag(self):
+        seen = {}
+
+        def render(draft_id, body=None, should_stop=None):
+            seen["draft_id"] = draft_id
+            seen["should_stop"] = callable(should_stop)
+            return {"ok": True}
+
+        get_registry().register_api_route("POST", "/api/v1/drafts/{draft_id}/render", render, cancellable=True)
+        response = self._client().post("/api/v1/drafts/d-1/render", json={})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(seen, {"draft_id": "d-1", "should_stop": True})
+
     def test_export_format_takes_over_its_format_only(self):
         seen = {}
 
@@ -237,6 +250,11 @@ class PluginMcpTests(unittest.TestCase):
         with self.assertRaises(ValueError) as raised:
             mcp._invoke_tool("export_timeline", {"format": "gif", "items": items}, api)
         self.assertIn("mp4", str(raised.exception))
+
+    def test_engine_busy_is_public_for_plugin_tools(self):
+        self.assertTrue(mcp.engine_busy(503, {"error": {"code": "engine_busy"}}))
+        self.assertFalse(mcp.engine_busy(200, {"error": {"code": "engine_busy"}}))
+        self.assertFalse(mcp.engine_busy(503, {}))
 
     def test_initialize_and_quickstart_carry_plugin_instructions(self):
         get_registry().register_mcp_instructions("drafts: edit the cut.")
