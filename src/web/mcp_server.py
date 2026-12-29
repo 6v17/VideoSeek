@@ -1337,6 +1337,12 @@ def _export_timeline(
         "POST", "/api/v1/export/timeline", body=body, timeout=timeout, cancel_token=cancel_token
     )
     if _is_engine_busy(status, payload):
+        # A plugin format has its own, longer limit; say that one, not the draft's.
+        if plugin_format is not None:
+            raise ValueError(
+                f"{plugin_format.format} 是当场完成的，上限 {float(plugin_format.timeout_sec):g} 秒，"
+                "超时返回 engine_busy 并停止；重试前减少 items 或缩短每段。"
+            )
         raise ValueError(_TIMELINE_TIMEOUT_HINT)
     return status, payload
 
