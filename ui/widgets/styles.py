@@ -784,6 +784,17 @@ QPushButton::menu-indicator {
     border-color: __LINE__;
     color: __MUTED__;
 }
+/* Words only, for a panel header's close button. */
+#GhostButton[chrome="quiet"] {
+    background: transparent;
+    border-color: transparent;
+    color: __MUTED__;
+}
+#GhostButton[chrome="quiet"]:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border-color: transparent;
+    color: __HEADLINE__;
+}
 #GhostButton[chrome="filterToggle"] {
     background: __BUTTON_SOFT__;
     border: 1px solid __LINE_STRONG__;

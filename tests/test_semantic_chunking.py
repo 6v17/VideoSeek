@@ -239,6 +239,20 @@ class SemanticChunkingTests(unittest.TestCase):
         self.assertGreater(len(chunks), 1)
         self.assertLess(max(chunk["end"] - chunk["start"] for chunk in chunks), 3.0)
 
+    def test_close_chunk_ranges_meets_the_next_sample(self):
+        from src.core.semantic_chunking import chunk_end_matches, close_chunk_ranges
+
+        closed = close_chunk_ranges(
+            [
+                {"start": 0.0, "end": 4.5},
+                {"start": 5.0, "end": 5.5},
+                {"start": 6.0, "end": 9.0},
+            ]
+        )
+        self.assertEqual([(row["start"], row["end"]) for row in closed], [(0.0, 5.0), (5.0, 6.0), (6.0, 9.5)])
+        self.assertTrue(chunk_end_matches(5.0, 4.5))
+        self.assertFalse(chunk_end_matches(5.0, 3.0))
+
     def test_merge_short_chunks_combines_short_tail(self):
         records = [
             {

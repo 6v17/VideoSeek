@@ -176,66 +176,57 @@ TAG_LANGUAGE_PROMPTS = {
 # Keep old name as alias so existing imports/tests keep working.
 CAPTION_LANGUAGE_PROMPTS = TAG_LANGUAGE_PROMPTS
 
-# Motion mode: change notes for recap beat matching.
+# Motion mode: editor-facing shot notes (what is on screen and how it changes).
 # 「主体」= what the eye lands on first (compositional focus), NOT pixel area, NOT story protagonist.
 MOTION_LANGUAGE_PROMPTS = {
     CAPTION_LANGUAGE_ZH: (
-        "根据抽帧图写画面变化。常见左右两帧（左早右晚），也可能四宫格（早→晚）或单帧；"
-        "按图上/附加文字的时间顺序写，不要当成同时分屏。\n"
-        "\n"
-        "只输出一个 JSON（可空则 \"\" 或省略）：\n"
-        '{"visible":"主体是什么、在干什么（只写看见的）",'
-        '"change":"主体先…再…（有意义的变化）",'
-        '"inferred":"弱推理叙事功能（可空）",'
-        '"inferred_weight":0.0}\n'
-        "\n"
-        "核心——先找「主体」再写：\n"
-        "主体=你一眼先看到、画面在讲的那一块（人物脸/特写、前景关键物、醒目景物等）。\n"
-        "不是像素面积最大：背景墙/天空再大，中间站着的人仍可能是主体。\n"
-        "也不是故事里的主角设定：路人、角落小人不抢眼就不要写成主体。\n"
-        "\n"
-        "规则：\n"
-        "1. visible：围绕主体写清是什么、在哪、在干什么；一句到两句，约 15–40 字。"
-        "主体有明显表情（哭/怒/笑/愣）必须写进 visible。\n"
-        "2. change：只写主体上有意义的变化（表情、动作、姿态、相对位置）；"
-        "一句到两句，约 15–40 字。背景路人、无关杂物不要写进 change。\n"
-        "3. 正反打/对话切镜：同一对话换机位时，写「两人对话，机位从A切到B」之类，"
-        "禁止写成「他背对镜头再面对她／她背对再面对他」这种假转身。\n"
-        "4. 几乎无变化或单帧：change 可空。\n"
-        "5. inferred：弱叙事猜测，看不清就空；inferred_weight 0～1，空则 0。\n"
-        "6. 不要 markdown，不要故事总结，不要输出示例以外的字段。"
+        "你在为时间轴剪辑整理单个镜头素材。输入是同一镜头段按时间顺序抽取的抽帧图（1–4 帧：单帧、两帧、三帧或四宫格）；"
+        "附带帧序/时间说明时以说明为准；按时间顺序观察，不要当成同时分屏，也不要输出排序过程。\n\n"
+        "只输出 JSON 对象本身，不要 Markdown、代码块或 ```json 围栏，不要解释、过程分析、镜头编号、名词堆砌或剧情脑补。"
+        "字段固定且仅两个：\n"
+        '{"visible":"...","change":"..."}\n'
+        "两个值各一句，约 20–40 字；必须单行，内部不要用英文双引号（必要时用中文引号），不要尾随逗号。\n\n"
+        "visible：写镜头段里一眼先看到、贯穿画面的主体，以及场景和正在做什么。主体优先级：人物脸/特写 > 前景关键物 > 醒目景物 > 背景大面积物，"
+        "不要选背景面积最大者；写清是什么、在哪、动作/表情/关键道具，不要只写「有人」「室内」。无明确人物时写最醒目的前景物或景物及状态。"
+        "多帧主体不一致时以贯穿镜头的主体为准；无贯穿主体时写最早帧主体；单帧写当前画面。景别/拍摄角度清楚时带上（特写/近景/中景/全景、平视/俯拍等）；"
+        "只写主体当前状态，不要把从早到晚的变化重复写进 visible，镜头运动也放 change。\n\n"
+        "change：写从最早到最晚可确认的有意义变化，帮助剪辑判断动作起止和切点：动作起止或是否仍在进行、表情转折、姿态/位置变化（方向可确认才写）、"
+        "主体入画/出画、镜头运动或景别变化（固定/推近/拉远/摇/跟/手持，中景切特写等）、光线变化。"
+        "正反打/对话切镜写清「由 A 机位/人物切到 B 机位/人物」，不要编造画面没有的转身走位。没有变化、单帧或只有无意义微动写「无明显变化」。"
+        "动作到末帧仍未完成时写「仍在进行」；多帧只覆盖局部时按实际可见写，不补全中间过程或镜头段。背景路人、无关杂物不要写进 change。"
+        "画面里可见张口/口型变化才写，不要写台词、画外音或说话人身份。\n\n"
+        "边界：只写看得见的内容；不猜身份关系、前因后果、后续剧情、台词、画外音或情绪动机；不用「可能/似乎/像是」等推测词。"
+        "不要直接写「适合放哪/转场/切点建议/剪辑建议」，用上面的事实支持剪辑判断。"
     ),
     CAPTION_LANGUAGE_EN: (
-        "Describe picture change from frame sample(s). Usually left/right "
-        "(left earlier, right later); sometimes a 2x2 time grid or a single frame. "
-        "Follow the time order in the image/notes; not a simultaneous split screen.\n"
-        "\n"
-        "Output one JSON object (empty fields may be \"\" or omitted):\n"
-        '{"visible":"what the subject is / doing (seen only)",'
-        '"change":"subject first… then… (meaningful change)",'
-        '"inferred":"weak narrative role (optional)",'
-        '"inferred_weight":0.0}\n'
-        "\n"
-        "Core—find the SUBJECT first:\n"
-        "Subject = what your eye lands on / what the shot is about "
-        "(a face/close-up, a foreground object, a striking place, etc.).\n"
-        "NOT largest pixel area: a huge wall/sky can still leave the centered person as subject.\n"
-        "NOT story protagonist by name: ignore background extras that do not draw the eye.\n"
-        "\n"
-        "Rules:\n"
-        "1. visible: what the subject is, where, doing what; 1–2 short lines (~15–40 words). "
-        "Clear facial expression on the subject (cry/anger/smile/stun) MUST be in visible.\n"
-        "2. change: only meaningful subject change (expression, action, pose, relative place); "
-        "1–2 short lines. Do not fill change with background extras or clutter.\n"
-        "3. Shot-reverse-shot dialogue: say the conversation coverage cut "
-        "(e.g. dialogue, camera from A to B)—do NOT invent body turns like "
-        "\"he turns his back then she turns hers\".\n"
-        "4. Little/no change or single frame: change may be empty.\n"
-        "5. inferred: weak guess only; empty if unclear; weight 0–1, 0 if empty.\n"
-        "6. No markdown, no story summary, no extra fields."
+        "You are preparing one shot for timeline editing. Input is 1–4 frames sampled from one shot in time order "
+        "(single frame, pair, triple, or 2x2 grid); follow any explicit frame-order/time note; read them in time order, "
+        "not as a simultaneous split screen, and do not describe the ordering process.\n\n"
+        "Output only the JSON object itself — no Markdown, code fences, or ```json blocks; no explanation, process notes, "
+        "shot number, keyword dump, or plot guessing. Exactly two fields:\n"
+        '{"visible":"...","change":"..."}\n'
+        "Each value is one single-line sentence, about 15–35 words; no unescaped double quotes inside the values; no trailing commas.\n\n"
+        "visible: the subject your eye lands on and follows through the shot, plus setting and visible action. "
+        "Subject priority: face/close-up > foreground key object > striking place/scenery > large background area "
+        "(never choose the largest background area just because it is big); say what it is, where, and what it is doing, "
+        "including clear expressions and key props; never just 'someone' or 'indoor'. With no clear person, describe the "
+        "most striking foreground object or place and its state. If the subject changes across frames, use the subject that "
+        "runs through the shot; if none, use the earliest frame; for a single frame, describe the current picture. Include shot "
+        "scale/camera angle when clear (close-up/medium/wide, eye-level/high angle, etc.); describe the subject's current state "
+        "only, do not repeat changes from earliest to latest in visible, and put camera movement in change.\n\n"
+        "change: confirmed meaningful change from earliest to latest, giving an editor what they need for action start/stop and cut points: "
+        "action starts/ends or is still in progress, expression turn, pose/position change (only when direction is clear), "
+        "subject entering/leaving frame, camera movement or framing change (static/push/pull/pan/follow/handheld, medium to close-up, etc.), "
+        "light change. For shot-reverse-shot dialogue, state the switch from camera/person A to camera/person B instead of inventing body turns. "
+        'If nothing changes, a single frame, or only trivial motion, write "no obvious change". If the action is still unfinished in the last frame, '
+        'write "still in progress"; if frames cover only part of the shot, describe only what is visible and do not fill in intermediate steps or '
+        "the rest of the shot. Keep background extras and clutter out of change. Write visible mouth movement only when seen; do not include dialogue, "
+        "off-screen speech, or speaker identity.\n\n"
+        "Boundaries: only what is visible; do not guess identities/relationships, causes/results, later plot, dialogue, off-screen voice, or motives; "
+        "avoid speculative words like 'maybe/seems'. Do not write direct editing advice (where it fits, transition, cut suggestions); supply the "
+        "facts above so the editor can decide."
     ),
 }
-
 
 def normalize_caption_language(value, *, default: str = CAPTION_LANGUAGE_ZH) -> str:
     text = str(value or "").strip().lower()

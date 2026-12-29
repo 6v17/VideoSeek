@@ -18,7 +18,13 @@ from ui.widgets.styles import repolish_widget
 
 
 class VSDialogShell(QDialog):
-    """QDialog + dialog card with title/body header, content host, and footer actions."""
+    """QDialog + dialog card with title/body header, content host, and footer actions.
+
+    ``elevated`` is passed to the card. Pass ``False`` for content that draws
+    frames of its own (a web view): the card's shadow effect would hold it on
+    its last frame. The shadow is not visible on a card that fills the window
+    either way.
+    """
 
     def __init__(
         self,
@@ -31,6 +37,7 @@ class VSDialogShell(QDialog):
         outer_margins: tuple[int, int, int, int] = (14, 14, 14, 14),
         card_margins: tuple[int, int, int, int] = (18, 18, 18, 14),
         card_spacing: int = 12,
+        elevated: bool = True,
     ):
         super().__init__(parent)
         self.setModal(True)
@@ -47,6 +54,7 @@ class VSDialogShell(QDialog):
             margins=card_margins,
             spacing=card_spacing,
             object_name="DialogCard",
+            elevated=elevated,
         )
         card_layout = self._card.content_layout
 

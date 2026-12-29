@@ -308,6 +308,35 @@ def draw_top_caption_bar(frame_bgr, text: str, *, bar_height: int = 28):
     return canvas
 
 
+def compose_row_bgr(frames, *, captions: list[str] | None = None):
+    """Resize to a shared height and concatenate frames left to right."""
+    usable = [frame for frame in list(frames or []) if frame is not None and getattr(frame, "size", 0)]
+    if not usable:
+        return None
+    labels = list(captions or [])
+    if len(usable) == 1:
+        caption = str(labels[0] if labels else "")
+        return draw_top_caption_bar(usable[0], caption) if caption else usable[0]
+    cv2 = _cv2()
+    height = min(int(frame.shape[0]) for frame in usable)
+    if height <= 0:
+        return usable[0]
+
+    def _resize(frame):
+        if int(frame.shape[0]) == height:
+            return frame
+        width = max(1, int(round(frame.shape[1] * (height / float(frame.shape[0])))))
+        return cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
+
+    cells = [_resize(frame) for frame in usable]
+    if any(str(label or "").strip() for label in labels[: len(cells)]):
+        cells = [
+            draw_top_caption_bar(cell, str(labels[index] if index < len(labels) else ""))
+            for index, cell in enumerate(cells)
+        ]
+    return cv2.hconcat(cells)
+
+
 def compose_side_by_side_bgr(left_bgr, right_bgr, *, left_caption: str = "", right_caption: str = ""):
     """Resize to a shared height and concatenate left|right. Missing side is skipped."""
     frames = [frame for frame in (left_bgr, right_bgr) if frame is not None and getattr(frame, "size", 0)]

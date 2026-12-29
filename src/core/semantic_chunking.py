@@ -329,6 +329,50 @@ def cosine_similarity(left, right):
     return float(np.dot(left_vector, right_vector))
 
 
+# Old chunk rows store the last sampled frame as ``end``. The next chunk starts
+# on the following sample, 0.5 s or 1.0 s later in the current library.
+_SAMPLE_GAP_SLACK_SEC = 1.05
+
+
+def close_chunk_ranges(chunks):
+    """Return chunks whose ranges meet. ``end`` becomes the next chunk's start.
+
+    The last chunk extends by the same sample step as the gaps before it.
+    Already-continuous rows stay as they are. Input rows are copied.
+    """
+    rows = [dict(chunk) for chunk in chunks or []]
+    rows.sort(key=lambda chunk: float(chunk.get("start") or 0.0))
+    gaps = []
+    for current, following in zip(rows, rows[1:]):
+        gap = float(following.get("start") or 0.0) - float(current.get("end") or 0.0)
+        if gap > 1e-6:
+            gaps.append(gap)
+    step = sorted(gaps)[len(gaps) // 2] if gaps else 0.0
+    for index, row in enumerate(rows):
+        start = float(row.get("start") or 0.0)
+        end = float(row.get("end") or start)
+        if index + 1 < len(rows):
+            end = max(end, float(rows[index + 1].get("start") or end))
+        elif step > 0.0:
+            end = end + step
+        row["start"] = start
+        row["end"] = end
+    return rows
+
+
+def chunk_end_matches(chunk_end, payload_end) -> bool:
+    """True when payload end is the continuous end, or the older last-frame end."""
+    try:
+        current = float(chunk_end)
+        saved = float(payload_end)
+    except (TypeError, ValueError):
+        return False
+    if abs(current - saved) < 0.05:
+        return True
+    gap = current - saved
+    return 0.05 <= gap <= _SAMPLE_GAP_SLACK_SEC
+
+
 def pack_chunks(chunks):
     if not chunks:
         return None

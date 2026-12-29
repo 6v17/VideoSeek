@@ -32,7 +32,16 @@ CARD_VARIANTS = {
 
 
 class VSCard(QFrame):
-    """Styled content card with a standard inner layout."""
+    """Styled content card with a standard inner layout.
+
+    ``elevated`` attaches the drop shadow (``ui.widgets.elevation``). A widget
+    that has a graphics effect is drawn, with everything inside it, into an
+    offscreen pixmap first. Content that produces frames of its own, such as a
+    web view, then stays on its last pixmap: the new frame is rendered, the
+    pixmap is not refreshed. A card that fills a whole window gains nothing
+    from the shadow, which ends up outside the window, so such a card passes
+    ``elevated=False``.
+    """
 
     def __init__(
         self,
@@ -42,11 +51,13 @@ class VSCard(QFrame):
         parent=None,
         *,
         object_name: str | None = None,
+        elevated: bool = True,
     ):
         super().__init__(parent)
         resolved = (object_name or "").strip() or CARD_VARIANTS.get(variant, CARD_VARIANTS["panel"])
         self.setObjectName(resolved)
-        apply_elevation(self, 3 if variant == "dialog" else 1)
+        if elevated:
+            apply_elevation(self, 3 if variant == "dialog" else 1)
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(*margins)
         self._layout.setSpacing(spacing)

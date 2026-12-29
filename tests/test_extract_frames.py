@@ -463,7 +463,7 @@ class VideoProbeTests(unittest.TestCase):
     def test_get_video_stream_info_reads_ffprobe_json(self, mock_run, _mock_ffprobe):
         mock_run.return_value = MagicMock(
             returncode=0,
-            stdout='{"streams":[{"width":1920,"height":1080}],"format":{"duration":"12.5"}}',
+            stdout='{"streams":[{"width":1920,"height":1080,"avg_frame_rate":"30000/1001"}],"format":{"duration":"12.5"}}',
         )
 
         info = get_video_stream_info("D:/video.mp4")
@@ -471,6 +471,7 @@ class VideoProbeTests(unittest.TestCase):
         self.assertEqual(info["width"], 1920)
         self.assertEqual(info["height"], 1080)
         self.assertEqual(info["duration"], 12.5)
+        self.assertAlmostEqual(info["fps"], 30000 / 1001)
 
     @patch("src.media.probe._probe_video_duration_with_opencv", return_value=8.0)
     @patch("src.media.probe.get_video_stream_info", return_value={"width": None, "height": None, "duration": None})

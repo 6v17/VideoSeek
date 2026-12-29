@@ -13,6 +13,7 @@ class DialogueTranscriptSqliteStoreTests(unittest.TestCase):
             iter_matching_transcript_segment_rows,
             list_dialogue_transcript_summaries,
             load_dialogue_transcript,
+            load_dialogue_transcript_info,
             save_dialogue_transcript,
         )
         from src.storage.lance_dialogue_search import keyword_search_dialogue
@@ -60,6 +61,14 @@ class DialogueTranscriptSqliteStoreTests(unittest.TestCase):
                 self.assertEqual(len(summaries), 1)
                 self.assertEqual(summaries[0]["video_id"], "vid1")
                 self.assertEqual(summaries[0]["segment_count"], 2)
+
+                info = load_dialogue_transcript_info("vid1")
+                self.assertIsNotNone(info)
+                self.assertEqual(info["segment_count"], 2)
+                self.assertEqual(info["start_sec"], 1.0)
+                self.assertEqual(info["end_sec"], 4.0)
+                self.assertEqual(info["languages"], ["en", "zh"])
+                self.assertNotIn("segments", info)
 
                 scoped = list_dialogue_transcript_summaries(video_ids=["missing"])
                 self.assertEqual(scoped, [])

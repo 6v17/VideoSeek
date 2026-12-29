@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import importlib.util
 import os
 import sys
@@ -90,6 +91,39 @@ def pytest_collectstart(collector) -> None:
 
 def pytest_runtest_setup(item) -> None:
     _restore_protected_modules()
+
+
+def pytest_collection_finish(session) -> None:
+    # Every test module is imported by now. What the imports made stays for the whole
+    # session, so the collector is told to leave it alone; that is what keeps the
+    # collection after every test (below) down to a few milliseconds.
+    gc.collect()
+    gc.freeze()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item, nextitem):
+    """Collect garbage once every test is over.
+
+    A widget that a test drops without deleting can sit in a reference cycle
+    (timers connected to its own methods); only the cyclic collector frees it,
+    whenever it runs next. Running in the middle of a Qt call that walks every
+    widget — an application style change does — it freed a widget under Qt's
+    feet and took the whole run down with a heap corruption. Here nothing
+    walks them.
+    """
+    result = yield
+    gc.collect()
+    if nextitem is None or nextitem.path != item.path:
+        # The module is over and nothing in it is garbage any more: what is
+        # alive has lasted the module, and the collector leaves it alone from
+        # here on, so the next module's collections stay cheap.
+        gc.freeze()
+    return result
+
+
+def pytest_sessionfinish(session, exitstatus) -> None:
+    gc.unfreeze()  # in a process that goes on to run more, the imports are not permanent
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)

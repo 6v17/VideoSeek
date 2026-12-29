@@ -8,7 +8,7 @@ from typing import Any, Mapping
 from src.app.logging_utils import get_logger
 from src.core.understanding.base import UnderstandingStoppedError
 from src.core.understanding.registry import build_understanding_component
-from src.media.thumbnail import compose_side_by_side_bgr, get_single_thumbnail
+from src.media.thumbnail import get_single_thumbnail
 from src.services.understanding_paths import get_component_manifest_path
 from src.services.understanding_resource_service import is_component_installed, validate_component_manifest
 
@@ -19,6 +19,7 @@ TASK_TO_VISION_KEY = {
 }
 
 KEYFRAME_STRATEGY_MIDPOINT = "midpoint"
+KEYFRAME_STRATEGY_MIDPOINT_NEIGHBORS = "midpoint_neighbors"
 KEYFRAME_STRATEGY_INTERIOR_PAIR = "interior_pair"
 KEYFRAME_STRATEGY_INTERIOR_QUAD = "interior_quad"
 KEYFRAME_STRATEGY_START_END = "start_end"  # accepted alias; samples are still interior
@@ -30,6 +31,10 @@ INTERIOR_PAIR_LO = 0.12
 INTERIOR_PAIR_HI = 0.88
 MIN_INTERIOR_GAP_SEC = 0.25
 TWO_FRAME_STRATEGIES = frozenset({KEYFRAME_STRATEGY_INTERIOR_PAIR, "start_end", "interior"})
+# Neighbors stay close to the midpoint so a long shot is not read as two distant moments.
+NEIGHBOR_GAP_SEC = 0.4
+MIN_NEIGHBOR_GAP_SEC = 0.2
+SAMPLE_INSET_SEC = 0.05
 
 
 def format_motion_vlm_context(
@@ -63,6 +68,22 @@ def format_motion_vlm_context(
             f"Chunk spans {start:.1f}–{end:.1f}s ({span:.1f}s). "
             "Describe change in that order; this is not a simultaneous split screen."
         )
+    if len(stamps) >= 3:
+        earlier, middle, later = stamps[0], stamps[1], stamps[2]
+        gap = max(0.0, middle - earlier)
+        if lang == CAPTION_LANGUAGE_ZH:
+            return (
+                f"三帧从左到右：较早（{earlier:.1f}s）、中点（{middle:.1f}s）、较晚（{later:.1f}s），"
+                f"相邻间隔约 {gap:.1f} 秒。"
+                f"该语义段范围 {start:.1f}–{end:.1f} 秒（时长 {span:.1f} 秒）。"
+                "按从早到晚描述画面变化；不要把三帧当成同时发生的分屏。"
+            )
+        return (
+            f"Three frames left to right: earlier ({earlier:.1f}s), midpoint ({middle:.1f}s), "
+            f"later ({later:.1f}s), about {gap:.1f}s apart. "
+            f"Chunk spans {start:.1f}–{end:.1f}s ({span:.1f}s). "
+            "Describe change from earlier to later; this is not a simultaneous split screen."
+        )
     if len(stamps) >= 2:
         earlier, later = stamps[0], stamps[1]
         gap = max(0.0, later - earlier)
@@ -93,30 +114,28 @@ def format_motion_frame_captions(
     timestamps_sec: list[float],
     *,
     language: str = "zh",
-) -> tuple[str, str]:
-    from src.services.understanding_resource_service import (
-        CAPTION_LANGUAGE_ZH,
-        normalize_caption_language,
-    )
-
+) -> tuple[str, ...]:
     stamps = [float(item) for item in timestamps_sec if item is not None]
-    lang = normalize_caption_language(language)
+    if len(stamps) >= 3:
+        earlier, middle, later = stamps[0], stamps[1], stamps[2]
+        return (
+            f"L earlier {earlier:.1f}s",
+            f"M mid {middle:.1f}s",
+            f"R later {later:.1f}s",
+        )
     if len(stamps) < 2:
         stamp = stamps[0] if stamps else 0.0
-        if lang == CAPTION_LANGUAGE_ZH:
-            return (f"MID {stamp:.1f}s", "")
-        return (f"MID {stamp:.1f}s", "")
+        return (f"MID {stamp:.1f}s",)
     earlier, later = stamps[0], stamps[1]
-    if lang == CAPTION_LANGUAGE_ZH:
-        return (f"L earlier {earlier:.1f}s", f"R later {later:.1f}s")
     return (f"L earlier {earlier:.1f}s", f"R later {later:.1f}s")
 
 
 def resolve_chunk_sample(start_sec: float, end_sec: float, *, strategy: str) -> dict[str, Any]:
-    """Pick one or two sample times inside a chunk.
+    """Pick sample times inside a chunk.
 
-    Motion pairs sit near the shot ends (not 1/3–2/3) so a 1–2s cut still has
-    visible change. Exact start/end are avoided. Sub-threshold spans stay one midpoint.
+    ``midpoint_neighbors`` takes the midpoint and one frame on each side, at most
+    0.4s away. A span too short for that gap stays on the midpoint. Older pair
+    and quad strategies still sample nearer the shot ends.
     """
     start = float(start_sec)
     end = float(end_sec)
@@ -124,6 +143,21 @@ def resolve_chunk_sample(start_sec: float, end_sec: float, *, strategy: str) -> 
         end = start
     duration = end - start
     requested = str(strategy or KEYFRAME_STRATEGY_MIDPOINT).strip() or KEYFRAME_STRATEGY_MIDPOINT
+    if requested == KEYFRAME_STRATEGY_MIDPOINT_NEIGHBORS:
+        midpoint = start + (duration / 2.0) if duration else start
+        room = min(midpoint - start, end - midpoint) - SAMPLE_INSET_SEC
+        gap = min(NEIGHBOR_GAP_SEC, room)
+        if gap + 1e-9 < MIN_NEIGHBOR_GAP_SEC:
+            return {
+                "timestamp_sec": float(midpoint),
+                "timestamps_sec": [float(midpoint)],
+                "strategy": KEYFRAME_STRATEGY_MIDPOINT_NEIGHBORS,
+            }
+        return {
+            "timestamp_sec": float(midpoint),
+            "timestamps_sec": [float(midpoint - gap), float(midpoint), float(midpoint + gap)],
+            "strategy": KEYFRAME_STRATEGY_MIDPOINT_NEIGHBORS,
+        }
     if requested == KEYFRAME_STRATEGY_INTERIOR_QUAD:
         if duration >= MIN_QUAD_SPAN_SEC:
             stamps = [start + duration * fraction for fraction in QUAD_SAMPLE_FRACTIONS]
@@ -193,7 +227,7 @@ class UnderstandingPipeline:
                 settings.get("understanding_mode", UNDERSTANDING_MODE_TAGS)
             )
         if self.output_mode == UNDERSTANDING_MODE_MOTION:
-            self.keyframe_strategy = KEYFRAME_STRATEGY_INTERIOR_PAIR
+            self.keyframe_strategy = KEYFRAME_STRATEGY_MIDPOINT_NEIGHBORS
 
     def close(self) -> None:
         for component in self._component_cache.values():
@@ -338,10 +372,10 @@ class UnderstandingPipeline:
         language = normalize_caption_language(
             get_remote_vlm_settings(self.config).get("caption_language", "zh")
         )
-        left_caption = right_caption = ""
+        captions: tuple[str, ...] = ()
         prompt_suffix = ""
         if self.output_mode == UNDERSTANDING_MODE_MOTION:
-            left_caption, right_caption = format_motion_frame_captions(timestamps, language=language)
+            captions = format_motion_frame_captions(timestamps, language=language)
             prompt_suffix = format_motion_vlm_context(
                 chunk_start_sec=start_sec,
                 chunk_end_sec=end_sec,
@@ -354,18 +388,15 @@ class UnderstandingPipeline:
 
             frame_bgr = compose_quad_bgr(frames[:4])
         elif len(frames) >= 2:
-            frame_bgr = compose_side_by_side_bgr(
-                frames[0],
-                frames[1],
-                left_caption=left_caption,
-                right_caption=right_caption,
-            )
+            from src.media.thumbnail import compose_row_bgr
+
+            frame_bgr = compose_row_bgr(frames, captions=list(captions))
         elif frames:
             frame_bgr = frames[0]
-            if left_caption:
+            if captions:
                 from src.media.thumbnail import draw_top_caption_bar
 
-                frame_bgr = draw_top_caption_bar(frame_bgr, left_caption)
+                frame_bgr = draw_top_caption_bar(frame_bgr, captions[0])
         else:
             frame_bgr = None
         evidence = {"vision": {}, "audio": {}}

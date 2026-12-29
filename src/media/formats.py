@@ -34,6 +34,31 @@ def is_supported_video_path(path: str | os.PathLike[str]) -> bool:
     return name.endswith(VIDEO_EXTS)
 
 
+# Sound files a timeline draft may place as audio. The library does not take
+# them: they are not indexed, only played and mixed.
+AUDIO_EXTS = (
+    ".wav",
+    ".mp3",
+    ".m4a",
+    ".aac",
+    ".flac",
+    ".ogg",
+    ".oga",
+    ".opus",
+    ".wma",
+    ".aiff",
+    ".aif",
+    ".ac3",
+    ".mka",
+)
+
+
+def is_supported_audio_path(path: str | os.PathLike[str]) -> bool:
+    """A sound file, or a video, whose sound a timeline draft may use."""
+    name = os.fspath(path).lower()
+    return name.endswith(AUDIO_EXTS) or name.endswith(VIDEO_EXTS)
+
+
 # Still images for the image gallery. HEIC is decoded by ``load_image_bgr`` when pillow-heif is present.
 IMAGE_EXTS = (
     ".jpg",

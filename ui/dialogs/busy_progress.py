@@ -11,7 +11,11 @@ from ui.widgets.layout import COMPONENT_SIZES
 
 
 class AppBusyDialog(VSDialogShell):
-    """Modal progress shell with title + status text + progress bar; no cancel."""
+    """Modal progress shell with title + status text + progress bar.
+
+    There is no way out unless ``cancel_text`` is given: work that takes
+    minutes then shows one button, and ``on_cancel`` hears when it is pressed.
+    """
 
     def __init__(
         self,
@@ -21,6 +25,8 @@ class AppBusyDialog(VSDialogShell):
         label: str = "",
         maximum: int = 0,
         minimum_width: int = 420,
+        cancel_text: str = "",
+        on_cancel=None,
     ):
         super().__init__(
             parent,
@@ -48,6 +54,17 @@ class AppBusyDialog(VSDialogShell):
         )
         self.content_layout.addWidget(self.progress_bar)
         self.setRange(0, int(maximum or 0))
+        self._cancel_button = None
+        if cancel_text:
+            self._footer.show()
+            self._cancel_button = self.add_footer_button(str(cancel_text), on_click=on_cancel)
+
+    def set_cancelling(self, text: str = "") -> None:
+        """A stop was asked for: the button waits with the work instead of asking twice."""
+        if self._cancel_button is not None:
+            self._cancel_button.setEnabled(False)
+            if text:
+                self._cancel_button.setText(str(text))
 
     def setLabelText(self, text: str) -> None:
         """QProgressDialog-compatible status update."""
