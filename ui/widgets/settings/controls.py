@@ -650,18 +650,22 @@ class SettingsDrillDialog(VSDialogShell):
 
 
 class SettingsDrillRow(QWidget):
-    """One settings row: label, current value, ›. Click opens a dialog."""
+    """One settings row: label, current value, ›. Click opens a dialog.
 
-    def __init__(self, parent=None):
+    ``on_click(row)`` replaces the built-in dialog (plugin rows open their own).
+    """
+
+    def __init__(self, parent=None, *, on_click=None):
         super().__init__(parent)
         self.setObjectName("SettingsDrillRow")
         self._value_full = ""
+        self._on_click = on_click
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        self.header = _DrillHeader(self.open_dialog, self)
+        self.header = _DrillHeader(self._handle_click, self)
         header_layout = QHBoxLayout(self.header)
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(8)
@@ -699,6 +703,12 @@ class SettingsDrillRow(QWidget):
 
     def value_text(self) -> str:
         return self._value_full
+
+    def _handle_click(self) -> None:
+        if callable(self._on_click):
+            self._on_click(self)
+            return
+        self.open_dialog()
 
     def open_dialog(self) -> None:
         self.dialog.set_title(self.label.text())

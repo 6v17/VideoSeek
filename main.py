@@ -44,6 +44,20 @@ if __name__ == "__main__":
     # the transport beside it into a native window that keeps the first frame:
     # seeks still land, but the slider and times never move on screen.
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_DontCreateNativeWidgetSiblings, True)
+
+    # Some plugin work must precede QApplication (QtWebEngine, for one, wants its
+    # URL scheme registered first). This imports the plugins only; pages, features
+    # and service hooks are registered later by load_plugins.
+    from src.app.plugins import run_pre_app_hooks
+
+    try:
+        plugins = run_pre_app_hooks()
+    except Exception:
+        logger.exception("Plugin pre-app hooks failed")
+        raise
+    if plugins.pre_app_done:
+        logger.info("Plugin pre-app hooks done for: %s", ", ".join(plugins.pre_app_done))
+
     app = QApplication(sys.argv)
     from ui.dialogs.error_hook import install_uncaught_exception_hook
     from ui.widgets.rounded_windows import install_rounded_frames

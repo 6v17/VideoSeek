@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QGridLayout,
     QSizePolicy,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -19,6 +20,7 @@ from ui.widgets.settings.build import SettingsBuildMixin
 
 from ui.widgets.settings.controls import (
     ElidedPathEdit as ElidedPathEdit,
+    SettingsDrillRow,
     ToggleSwitch,
     _FIELD_WIDTH,
 )
@@ -40,6 +42,41 @@ class SettingsPage(QWidget, SettingsFormMixin, SettingsSectionsMixin, SettingsBu
         self._init_settings_section_forms()
         self._assemble_settings_page(content_layout, shell_layout)
         self.apply_share_edit_icon()
+        self._init_plugin_drills()
+
+    def _init_plugin_drills(self) -> None:
+        """Rows plugins registered: on the model card, after the built-in rows."""
+        from src.app.plugins import get_registry
+
+        self._plugin_drills = []
+        specs = list(get_registry().settings_drills)
+        if not specs:
+            return
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.section_model_gpu_form.addLayout(layout, 8, 0, 1, 2)
+        for spec in specs:
+            row = SettingsDrillRow(on_click=lambda row, spec=spec: spec.on_click(row))
+            layout.addWidget(row)
+            self._plugin_drills.append((spec, row))
+        self.apply_plugin_drill_texts(getattr(self, "_current_texts", None) or {})
+
+    def apply_plugin_drill_texts(self, texts) -> None:
+        for spec, row in getattr(self, "_plugin_drills", []):
+            row.set_label(texts.get(spec.label_key) or spec.label_key)
+            row.label.setToolTip(str(texts.get(spec.tooltip_key) or ""))
+
+    def refresh_plugin_drills(self) -> None:
+        """Show each plugin row's current value."""
+        from src.app.logging_utils import note_swallowed
+
+        for spec, row in getattr(self, "_plugin_drills", []):
+            try:
+                value = spec.summary_fn()
+            except Exception as exc:
+                note_swallowed(exc, "ui/widgets/settings/page.py:plugin_drill")
+                value = ""
+            row.set_value(str(value or ""))
 
     def _configure_setting_label(self, label):
         label.setFixedWidth(180)

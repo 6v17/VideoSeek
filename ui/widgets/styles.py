@@ -4307,6 +4307,16 @@ def build_style(colors, font_scale: float = 1.0):
     style = style.replace("__SWITCH_ON__", _switch_qss_url(track_on, knob, on=True))
     style = style.replace("__SWITCH_DISABLED_OFF__", _switch_qss_url(disabled, quiet, on=False))
     style = style.replace("__SWITCH_DISABLED_ON__", _switch_qss_url(disabled, quiet, on=True))
+    # A plugin's own QSS comes last so its object names can build on the tokens.
+    from src.app.plugins import get_registry
+
+    for style_fn in get_registry().styles:
+        try:
+            style += "\n" + str(style_fn(colors) or "")
+        except Exception as exc:
+            from src.app.logging_utils import note_swallowed
+
+            note_swallowed(exc, "ui/widgets/styles.py:plugin_style")
     return style
 
 
