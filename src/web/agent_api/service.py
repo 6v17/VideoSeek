@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import ipaddress
+import json
 import os
 import secrets
 import threading
@@ -24,7 +25,13 @@ from src.web.server_stop import release_server_thread
 
 from ._fastapi import FastAPI, HTTPException, JSONResponse, PlainTextResponse, Request, _IMPORT_ERROR, uvicorn
 from .constants import API_VERSION, DEFAULT_HOST, DEFAULT_PORT
-from .errors import IndexNotReadyError, SearchEngineBusyError, api_error_payload, raise_api_error
+from .errors import (
+    ApiRequestRejected,
+    IndexNotReadyError,
+    SearchEngineBusyError,
+    api_error_payload,
+    raise_api_error,
+)
 from .export_ops import _resolve_batch_search_export_timeout_sec, execute_export_manifest
 from .health import build_health_payload
 from .schemas import (
@@ -153,6 +160,20 @@ def host_header_allowed(header: str, bind_host: str, port: int) -> bool:
     return name == bind
 
 
+async def _read_json_body(request: Request):
+    """A plugin route's body: parsed JSON, or ``None`` for no body."""
+    if request.method in {"GET", "HEAD"}:
+        return None
+    raw = await request.body()
+    if not raw or not raw.strip():
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError as exc:
+        raise_api_error(400, "invalid_request", f"Invalid JSON body: {exc}")
+        return None
+
+
 class AgentApiService:
     def __init__(self, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, *, access_token: str | None = None):
         if _IMPORT_ERROR is not None:
@@ -203,6 +224,62 @@ class AgentApiService:
         self.app.post("/api/v1/export/timeline")(self._export_timeline)
         self.app.post("/api/v1/export/clip")(self._export_clip)
         self.app.post("/api/v1/export/clips/batch")(self._export_clips_batch)
+        self._register_plugin_routes()
+
+    def _register_plugin_routes(self) -> None:
+        """Endpoints plugins registered: same host/auth middleware as the built-ins."""
+        from src.app.plugins import get_registry
+
+        for spec in get_registry().api_routes:
+            register = getattr(self.app, spec.method.lower(), None)
+            if register is None:
+                raise RuntimeError(f"Agent API cannot register {spec.method} {spec.path}")
+            register(spec.path)(self._make_plugin_route(spec))
+
+    def _make_plugin_route(self, spec):
+        async def endpoint(request: Request):
+            body = await _read_json_body(request)
+            stop = threading.Event() if spec.cancellable else None
+            # ``body`` only reaches work when there is one: a GET handler takes path parameters alone.
+            work_args = {**({"body": body} if body is not None else {}), **dict(request.path_params)}
+            if spec.cancellable:
+                work_args["should_stop"] = stop.is_set
+            return await self.run_local_work(
+                spec.work, timeout=spec.timeout_sec, stop=stop, local_only=spec.local_only, **work_args
+            )
+
+        endpoint.__name__ = "_plugin_" + "".join(ch if ch.isalnum() else "_" for ch in spec.path)
+        return endpoint
+
+    async def run_local_work(self, work, *, timeout: float = 30.0, stop=None, local_only: bool = True, **kwargs):
+        """Run a plugin's blocking ``work`` off the event loop with this API's error mapping.
+
+        Loopback only by default. A refusal raised as ``ApiRequestRejected`` keeps
+        its status and code; a ``ValueError`` is a bad request. On timeout ``stop``
+        is set so the work can end, and the client sees 503 ``engine_busy``.
+        """
+        if local_only and self.require_auth:
+            raise_api_error(403, "local_only", "This endpoint answers on the loopback Agent API only.")
+        started = time.perf_counter()
+        try:
+            payload = await asyncio.wait_for(asyncio.to_thread(work, **kwargs), timeout=float(timeout))
+        except asyncio.TimeoutError:
+            if stop is not None:
+                stop.set()
+            raise_api_error(503, "engine_busy", f"The request timed out after {float(timeout):g} seconds.")
+        except ApiRequestRejected as exc:
+            raise_api_error(exc.status_code, exc.code, exc.message, exc.extra)
+        except ValueError as exc:
+            raise_api_error(400, "invalid_request", str(exc))
+        except Exception as exc:
+            logger.exception("Agent plugin request failed.")
+            raise_api_error(500, "failed", str(exc))
+
+        if not isinstance(payload, dict):
+            payload = {"result": payload}
+        payload.setdefault("meta", {})
+        payload["meta"]["elapsed_ms"] = int((time.perf_counter() - started) * 1000)
+        return JSONResponse(payload)
 
     def _register_exception_handlers(self):
         from fastapi.exceptions import RequestValidationError
@@ -743,6 +820,16 @@ class AgentApiService:
         return JSONResponse(payload)
 
     async def _export_timeline(self, body: AgentTimelineExportRequest):
+        from src.app.plugins import get_registry
+
+        plugin_format = get_registry().export_format(str(body.format or "").strip())
+        if plugin_format is not None:
+            # A plugin renders this format (minutes long): a timeout also stops the work.
+            stop = threading.Event()
+            return await self.run_local_work(
+                plugin_format.work, timeout=plugin_format.timeout_sec, stop=stop, request=body, should_stop=stop.is_set
+            )
+
         from .timeline_export import execute_agent_timeline_export
 
         started = time.perf_counter()

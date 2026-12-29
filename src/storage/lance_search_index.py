@@ -1252,7 +1252,9 @@ def load_lance_video_chunks(profile_base_dir: str, video_id: str):
                 "embedding": vectors[index],
             }
         )
-    return chunks
+    from src.core.semantic_chunking import close_chunk_ranges
+
+    return close_chunk_ranges(chunks)
 
 
 def load_lance_chunk_time_ranges(
@@ -1299,6 +1301,11 @@ def load_lance_chunk_time_ranges(
         if not key:
             continue
         by_path.setdefault(key, []).append((float(starts[index] or 0.0), float(ends[index] or 0.0)))
+    from src.core.semantic_chunking import close_chunk_ranges
+
+    for key, ranges in list(by_path.items()):
+        closed = close_chunk_ranges([{"start": start, "end": end} for start, end in ranges])
+        by_path[key] = [(float(row["start"]), float(row["end"])) for row in closed]
     if cacheable:
         _CHUNK_RANGE_CACHE[profile_base_dir] = (state_mtime, by_path)
     return by_path

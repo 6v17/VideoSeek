@@ -124,7 +124,7 @@ def collect_ocr_observations(
     band_state: dict[str, dict[str, Any]] = {}
     batch_n = max(1, int(batch_size or 1))
     use_batch = batch_n > 1 and ocr_batch_fn is not None
-    pending: list[tuple[float, np.ndarray, str]] = []
+    pending: list[list] = []
     stats = {
         "probed": 0,
         "ocr_calls": 0,
@@ -172,29 +172,48 @@ def collect_ocr_observations(
             max(float(observations[idx]["end"]), time_sec + 1.0),
         )
 
-    def _accept_text(time_sec: float, text: str, band: str) -> None:
+    def _cap_end(time_sec: float, end_sec: float) -> float:
+        limit = duration if duration > 0 else time_sec + 1.2
+        return min(limit, end_sec)
+
+    def _accept_text(time_sec: float, text: str, band: str, hold_end: float | None = None) -> None:
         text = str(text or "").strip()
         if not text:
             return
         st = _state_for(band)
         idx = int(st["last_idx"])
+        seen_end = time_sec + 1.0 if hold_end is None else float(hold_end)
         if text == str(st["last_text"] or "") and 0 <= idx < len(observations):
-            observations[idx]["end"] = min(
-                duration if duration > 0 else time_sec + 1.2,
-                max(float(observations[idx]["end"]), time_sec + 1.0),
+            observations[idx]["end"] = _cap_end(
+                time_sec,
+                max(float(observations[idx]["end"]), seen_end),
             )
             return
+        new_start = max(0.0, time_sec - 0.3)
+        # The previous line's end is padded past the sample. Once a different
+        # line is read, that padding would cover time where this line is already
+        # on screen.
+        if 0 <= idx < len(observations):
+            observations[idx]["end"] = min(float(observations[idx]["end"]), new_start)
         st["last_text"] = text
         observations.append(
             {
-                "start": max(0.0, time_sec - 0.3),
-                "end": min(duration if duration > 0 else time_sec + 1.2, time_sec + 1.2),
+                "start": new_start,
+                "end": _cap_end(time_sec, max(time_sec + 1.2, seen_end)),
                 "text": text,
                 "language": "",
                 "asr_source": asr_source,
             }
         )
         st["last_idx"] = len(observations) - 1
+
+    def _hold_pending_band(time_sec: float, band: str) -> bool:
+        """An unchanged plate belongs to the OCR still waiting in this batch."""
+        for item in reversed(pending):
+            if item[2] == band:
+                item[3] = max(float(item[3]), time_sec + 1.0)
+                return True
+        return False
 
     def _active_batch_n() -> int:
         if not use_batch:
@@ -215,17 +234,17 @@ def collect_ocr_observations(
         if not pending:
             return
         if use_batch and _active_batch_n() > 1:
-            rois = [roi for _t, roi, _band in pending]
+            rois = [roi for _t, roi, _band, _hold in pending]
             lines = list(ocr_batch_fn(rois) or [])
             if len(lines) < len(pending):
                 lines.extend([""] * (len(pending) - len(lines)))
             stats["ocr_calls"] += len(pending)
-            for (time_sec, _roi, band), text in zip(pending, lines):
-                _accept_text(time_sec, text, band)
+            for (time_sec, _roi, band, hold_end), text in zip(pending, lines):
+                _accept_text(time_sec, text, band, hold_end)
         else:
-            for time_sec, roi, band in pending:
+            for time_sec, roi, band, hold_end in pending:
                 stats["ocr_calls"] += 1
-                _accept_text(time_sec, ocr_fn(roi), band)
+                _accept_text(time_sec, ocr_fn(roi), band, hold_end)
         pending.clear()
 
     def _consider_roi(time_sec: float, roi: np.ndarray, band: str) -> None:
@@ -233,10 +252,13 @@ def collect_ocr_observations(
         changed, fingerprint = roi_changed(roi, st["fingerprint"])
         if not changed:
             stats["unchanged_skips"] += 1
-            _extend_band_observation(time_sec, band)
+            # The new plate may still be waiting for its batch OCR. Extending
+            # last_idx here would stretch the previous subtitle across it.
+            if not _hold_pending_band(time_sec, band):
+                _extend_band_observation(time_sec, band)
             return
         st["fingerprint"] = fingerprint
-        pending.append((float(time_sec), roi, str(band)))
+        pending.append([float(time_sec), roi, str(band), float(time_sec) + 1.2])
         if len(pending) >= _active_batch_n():
             _flush_pending()
 

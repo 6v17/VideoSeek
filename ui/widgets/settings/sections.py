@@ -327,6 +327,7 @@ class SettingsSectionsMixin:
         )
         self.label_fps.setText(texts["setting_fps"])
         self.drill_chunk.set_label(_fallback_text(texts, "settings_drill_chunk", "片段参数", "Chunk parameters"))
+        self.apply_plugin_drill_texts(texts)
         self.btn_share_mode_actions.setAccessibleName(
             texts.get("setting_share_mode", texts.get("setting_team_mode", "搜索接口"))
         )

@@ -517,6 +517,132 @@ class UnderstandingServiceTests(unittest.TestCase):
             self.assertTrue(chunk_payload_has_evidence(loaded["chunks"][0]))
             self.assertNotIn("summary", loaded)
 
+    def test_generate_evidence_force_refreshes_one_chunk_and_keeps_the_other(self):
+        video_context = {
+            "video_id": "abc123",
+            "video_path": "D:/Videos/AnimeS1/ep01.mp4",
+            "video_rel_path": "ep01.mp4",
+            "library_path": "D:/Videos/AnimeS1",
+            "duration_sec": 4.0,
+            "source_exists": True,
+        }
+        chunks = [{"start": 0.0, "end": 2.0}, {"start": 2.0, "end": 4.0}]
+
+        def chunk_payload(index, start, end, text):
+            return {
+                "chunk_index": index,
+                "start_sec": start,
+                "end_sec": end,
+                "sample": {"timestamp_sec": (start + end) / 2.0, "strategy": "midpoint"},
+                "evidence": {
+                    "vision": {
+                        "image_caption": {"source": "vision/image_caption/qwen3-vl-remote", "text": text},
+                    },
+                    "audio": {},
+                },
+            }
+
+        saved_chunk_0 = chunk_payload(0, 0.0, 2.0, "old zero")
+        saved_chunk_1 = chunk_payload(1, 2.0, 4.0, "old one")
+        refreshed_chunk_0 = chunk_payload(0, 0.0, 2.0, "new zero")
+        fake_pipeline = MagicMock()
+        fake_pipeline.run_chunk.side_effect = lambda **kwargs: refreshed_chunk_0
+        fake_pipeline.component_map.return_value = {
+            "image_caption": "vision/image_caption/qwen3-vl-remote",
+        }
+        fake_pipeline.keyframe_strategy = "midpoint"
+        fake_pipeline.close = MagicMock()
+        config = {
+            "data_root": "D:/VideoSeek/data",
+            "understanding": {"remote_vlm": {"understanding_mode": "motion"}},
+            "models": {
+                "active_profile": "clip_onnx_default",
+                "profiles": [
+                    {
+                        "id": "clip_onnx_default",
+                        "provider": "clip_onnx",
+                        "runtime": {"model_variant": "vit-base-patch32"},
+                    }
+                ],
+            },
+        }
+        existing_bundle = {
+            "schema_version": 1,
+            "video": video_context,
+            "provenance": {
+                "understanding_profile_id": "vision_baseline_v1",
+                "components": fake_pipeline.component_map.return_value,
+                "chunk_source": {
+                    "search_profile_id": "clip_onnx_default",
+                    "search_provider": "clip_onnx",
+                    "search_variant": "vit-base-patch32",
+                },
+                "keyframe_strategy": "midpoint",
+                "generated_at": "2026-06-26T10:00:00Z",
+                "generation_status": "completed",
+                "chunk_total": 2,
+                "chunks_completed": 2,
+            },
+            "chunks": [saved_chunk_0, saved_chunk_1],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config["data_root"] = temp_dir
+            evidence_path = os.path.join(temp_dir, "data", "evidence", "motion", "abc123.json")
+            written: list[dict] = []
+
+            def _capture_write(path, payload):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+                written.append(payload)
+
+            with (
+                patch(
+                    "src.services.understanding_service.get_understanding_resource_status",
+                    return_value={"understanding_ready": True, "missing_components": []},
+                ),
+                patch("src.services.understanding_service.resolve_video_context", return_value=video_context),
+                patch("src.services.indexing_service.load_video_chunks_by_id", return_value=chunks),
+                patch(
+                    "src.services.understanding_service.get_active_understanding_profile",
+                    return_value={"id": "vision_baseline_v1", "manifest": PROFILE_MANIFEST},
+                ),
+                patch("src.services.understanding_service.UnderstandingPipeline", return_value=fake_pipeline),
+                patch("src.services.understanding_service.load_evidence_bundle", return_value=existing_bundle),
+                patch("src.services.understanding_service.get_evidence_path", return_value=evidence_path),
+                patch(
+                    "src.services.understanding_service.get_active_embedding_spec",
+                    return_value={"model_id": "clip_onnx_default", "provider": "clip_onnx"},
+                ),
+                patch(
+                    "src.services.understanding_service.get_active_model_profile",
+                    return_value={
+                        "id": "clip_onnx_default",
+                        "provider": "clip_onnx",
+                        "runtime": {"model_variant": "vit-base-patch32"},
+                    },
+                ),
+                patch("src.services.understanding_service._atomic_write_json", side_effect=_capture_write),
+            ):
+                result = generate_evidence_for_video(
+                    "abc123",
+                    config=config,
+                    mode="motion",
+                    chunk_indices=[0],
+                    force_chunk_indices=[0],
+                )
+
+            self.assertFalse(result.get("stopped"))
+            self.assertEqual(result.get("chunk_count"), 1)
+            self.assertEqual(result.get("resumed_from"), 1)
+            fake_pipeline.run_chunk.assert_called_once()
+            self.assertEqual(fake_pipeline.run_chunk.call_args.kwargs["chunk_index"], 0)
+            loaded = written[-1]
+            self.assertEqual(loaded["provenance"]["generation_status"], "completed")
+            self.assertEqual(
+                [chunk["evidence"]["vision"]["image_caption"]["text"] for chunk in loaded["chunks"]],
+                ["new zero", "old one"],
+            )
+
     def test_evidence_exists_requires_completed_status(self):
         from src.services.understanding_service import evidence_exists_for_video
 
@@ -795,6 +921,201 @@ class EmptyChunkRetryTests(unittest.TestCase):
 
         self.assertEqual(completed, {})
         checkpoint_mock.assert_not_called()
+
+
+def test_generate_evidence_reuses_source_vlm_cache_without_calling_pipeline():
+    from src.services import vlm_shot_cache
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        solution = root / "ep01.mp4"
+        solution.write_bytes(b"video")
+        config = {
+            "data_root": temp_dir,
+            "understanding": {"remote_vlm": {"understanding_mode": "motion"}},
+        }
+        video_context = {
+            "video_id": "cachevid",
+            "video_path": str(solution),
+            "video_rel_path": "ep01.mp4",
+            "library_path": str(root),
+            "duration_sec": 4.0,
+            "source_exists": True,
+        }
+        chunks = [{"start": 0.0, "end": 2.0}, {"start": 2.0, "end": 4.0}]
+        with patch(
+            "src.services.understanding_resource_service.get_active_understanding_profile",
+            return_value={"id": "vision_baseline_v1", "manifest": PROFILE_MANIFEST},
+        ):
+            fingerprint = vlm_shot_cache.vlm_fingerprint(config)
+        vlm_shot_cache.store_entries(
+            "cachevid",
+            str(solution),
+            [
+                {"src_in": 0.0, "src_out": 2.0, "visible": "缓存画面一", "change": "缓存变化一"},
+                {"src_in": 2.0, "src_out": 4.0, "visible": "缓存画面二", "change": "缓存变化二"},
+            ],
+            fingerprint,
+            stamp=vlm_shot_cache.source_stamp(str(solution)),
+            config=config,
+        )
+        fake_pipeline = MagicMock()
+        fake_pipeline.run_chunk.return_value = {}
+        fake_pipeline.component_map.return_value = {"image_caption": "vision/image_caption/qwen3-vl-remote"}
+        fake_pipeline.keyframe_strategy = "midpoint"
+        fake_pipeline.close = MagicMock()
+        evidence_path = root / "evidence.json"
+        with (
+            patch(
+                "src.services.understanding_service.get_understanding_resource_status",
+                return_value={"understanding_ready": True, "missing_components": []},
+            ),
+            patch("src.services.understanding_service.resolve_video_context", return_value=video_context),
+            patch("src.services.indexing_service.load_video_chunks_by_id", return_value=chunks),
+            patch(
+                "src.services.understanding_service.get_active_understanding_profile",
+                return_value={"id": "vision_baseline_v1", "manifest": PROFILE_MANIFEST},
+            ),
+            patch(
+                "src.services.understanding_resource_service.get_active_understanding_profile",
+                return_value={"id": "vision_baseline_v1", "manifest": PROFILE_MANIFEST},
+            ),
+            patch("src.services.understanding_service.UnderstandingPipeline", return_value=fake_pipeline),
+            patch("src.services.understanding_service.load_evidence_bundle", return_value={}),
+            patch("src.services.understanding_service.get_evidence_path", return_value=str(evidence_path)),
+            patch(
+                "src.services.understanding_service.get_active_embedding_spec",
+                return_value={"model_id": "clip_onnx_default", "provider": "clip_onnx"},
+            ),
+            patch(
+                "src.services.understanding_service.get_active_model_profile",
+                return_value={
+                    "id": "clip_onnx_default",
+                    "provider": "clip_onnx",
+                    "runtime": {"model_variant": "vit-base-patch32"},
+                },
+            ),
+        ):
+            result = generate_evidence_for_video("cachevid", config=config, mode="motion")
+
+        assert result.get("stopped") is False
+        fake_pipeline.run_chunk.assert_not_called()
+        loaded = json.loads(evidence_path.read_text(encoding="utf-8"))
+        captions = [chunk["evidence"]["vision"]["image_caption"] for chunk in loaded["chunks"]]
+        assert [(item["visible"], item["change"]) for item in captions] == [
+            ("缓存画面一", "缓存变化一"),
+            ("缓存画面二", "缓存变化二"),
+        ]
+
+
+def test_generate_evidence_reruns_dense_chunks_and_refreshes_the_cache():
+    """A climax window keeps its four-frame call; a cached single-frame note must not replace it."""
+    from src.services import vlm_shot_cache
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        solution = root / "ep01.mp4"
+        solution.write_bytes(b"video")
+        config = {
+            "data_root": temp_dir,
+            "understanding": {"remote_vlm": {"understanding_mode": "motion"}},
+        }
+        video_context = {
+            "video_id": "cachevid",
+            "video_path": str(solution),
+            "video_rel_path": "ep01.mp4",
+            "library_path": str(root),
+            "duration_sec": 4.0,
+            "source_exists": True,
+        }
+        chunks = [{"start": 0.0, "end": 2.0}, {"start": 2.0, "end": 4.0}]
+        with patch(
+            "src.services.understanding_resource_service.get_active_understanding_profile",
+            return_value={"id": "vision_baseline_v1", "manifest": PROFILE_MANIFEST},
+        ):
+            fingerprint = vlm_shot_cache.vlm_fingerprint(config)
+        stamp = vlm_shot_cache.source_stamp(str(solution))
+        vlm_shot_cache.store_entries(
+            "cachevid",
+            str(solution),
+            [{"src_in": 2.0, "src_out": 4.0, "visible": "单帧画面二", "change": "单帧变化二"}],
+            fingerprint,
+            stamp=stamp,
+            config=config,
+        )
+        dense_chunk = {
+            "chunk_index": 1,
+            "start_sec": 2.0,
+            "end_sec": 4.0,
+            "sample": {"timestamp_sec": 3.0, "strategy": "interior_quad"},
+            "evidence": {
+                "vision": {
+                    "image_caption": {
+                        "source": "vision/image_caption/qwen3-vl-remote",
+                        "text": "四帧画面二",
+                        "visible": "四帧画面二",
+                        "change": "四帧变化二",
+                    },
+                },
+                "audio": {},
+            },
+        }
+        fake_pipeline = MagicMock()
+        fake_pipeline.run_chunk.return_value = dense_chunk
+        fake_pipeline.component_map.return_value = {"image_caption": "vision/image_caption/qwen3-vl-remote"}
+        fake_pipeline.keyframe_strategy = "midpoint"
+        fake_pipeline.close = MagicMock()
+        evidence_path = root / "evidence.json"
+        with (
+            patch(
+                "src.services.understanding_service.get_understanding_resource_status",
+                return_value={"understanding_ready": True, "missing_components": []},
+            ),
+            patch("src.services.understanding_service.resolve_video_context", return_value=video_context),
+            patch("src.services.indexing_service.load_video_chunks_by_id", return_value=chunks),
+            patch(
+                "src.services.understanding_service.get_active_understanding_profile",
+                return_value={"id": "vision_baseline_v1", "manifest": PROFILE_MANIFEST},
+            ),
+            patch(
+                "src.services.understanding_resource_service.get_active_understanding_profile",
+                return_value={"id": "vision_baseline_v1", "manifest": PROFILE_MANIFEST},
+            ),
+            patch("src.services.understanding_service.UnderstandingPipeline", return_value=fake_pipeline),
+            patch("src.services.understanding_service.load_evidence_bundle", return_value={}),
+            patch("src.services.understanding_service.get_evidence_path", return_value=str(evidence_path)),
+            patch(
+                "src.services.understanding_service.get_active_embedding_spec",
+                return_value={"model_id": "clip_onnx_default", "provider": "clip_onnx"},
+            ),
+            patch(
+                "src.services.understanding_service.get_active_model_profile",
+                return_value={
+                    "id": "clip_onnx_default",
+                    "provider": "clip_onnx",
+                    "runtime": {"model_variant": "vit-base-patch32"},
+                },
+            ),
+        ):
+            result = generate_evidence_for_video(
+                "cachevid",
+                config=config,
+                mode="motion",
+                chunk_indices=[1],
+                dense_chunk_indices=[1],
+            )
+
+        assert result.get("stopped") is False
+        fake_pipeline.run_chunk.assert_called_once()
+        assert fake_pipeline.run_chunk.call_args.kwargs["sample_strategy"] == "interior_quad"
+        hit = vlm_shot_cache.lookup(
+            vlm_shot_cache.load_entries("cachevid", config=config),
+            2.0,
+            4.0,
+            fingerprint,
+            stamp=stamp,
+        )
+        assert (hit["visible"], hit["change"]) == ("四帧画面二", "四帧变化二")
 
 
 if __name__ == "__main__":

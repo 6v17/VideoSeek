@@ -72,6 +72,14 @@ class NavigationGuiMixin:
             button.setVisible(visible)
             if not visible and current == page_id:
                 self.switch_page("search")
+        # Builtin pages a plugin took over: no sidebar button, never the current page.
+        hidden = get_registry().hidden_pages
+        for page_id in hidden:
+            button = sidebar.nav_button(page_id)
+            if button is not None:
+                button.setVisible(False)
+        if current in hidden:
+            self.switch_page("search")
 
     def _place_library_progress(self, page_name: str) -> None:
         """One progress row follows whichever library page is open."""
@@ -109,6 +117,9 @@ class NavigationGuiMixin:
         bar.set_heading(header.title.text(), subtitle, badge, badge_tip)
 
     def switch_page(self, page_name):
+        if page_name in get_registry().hidden_pages:
+            # A plugin took this page over (its own page is where the work went).
+            page_name = "search"
         mapping = {name: i for i, name in enumerate(self._nav_page_order)}
         if page_name not in mapping:
             return

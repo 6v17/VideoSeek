@@ -24,7 +24,7 @@ from .constants import (
     get_max_concurrent_searches,
     get_search_queue_wait_sec,
 )
-from .errors import IndexNotReadyError, api_error_payload, raise_api_error
+from .errors import ApiRequestRejected, IndexNotReadyError, api_error_payload, raise_api_error
 from .export_ops import (
     build_batch_export_items_from_search_results,
     dedupe_manifest_items,

@@ -30,6 +30,9 @@ class ChunkMetaMatchTests(unittest.TestCase):
         ok = {"chunk_index": 1, "start_sec": 10.0, "end_sec": 12.0}
         stale = {"chunk_index": 1, "start_sec": 20.0, "end_sec": 22.0}
         self.assertTrue(chunk_meta_matches_payload(meta, ok, 1))
+        # Older evidence stored the last sampled frame. The continuous end is one sample later.
+        older = {"chunk_index": 1, "start_sec": 10.0, "end_sec": 11.5}
+        self.assertTrue(chunk_meta_matches_payload({"start": 10.0, "end": 12.0}, older, 1))
         self.assertFalse(chunk_meta_matches_payload(meta, stale, 1))
         self.assertFalse(chunk_meta_matches_payload(meta, ok, 0))
 

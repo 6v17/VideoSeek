@@ -216,6 +216,8 @@ class SettingsActionsMixin:
             self.refresh_skip_edges_summary()
         if hasattr(self, "load_understanding_settings"):
             self.load_understanding_settings()
+        if hasattr(self.settings_page, "refresh_plugin_drills"):
+            self.settings_page.refresh_plugin_drills()
 
     def _bind_settings_dirty_tracking(self):
         if self._settings_dirty_tracking_bound:

@@ -23,6 +23,7 @@ def get_video_stream_info(video_path):
         "width": None,
         "height": None,
         "duration": None,
+        "fps": None,
         "codec_name": "",
         "pix_fmt": "",
         "bits_per_raw_sample": None,
@@ -62,7 +63,7 @@ def get_video_stream_info(video_path):
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,codec_name,pix_fmt,bits_per_raw_sample,profile,duration"
+        "stream=width,height,codec_name,pix_fmt,bits_per_raw_sample,profile,duration,avg_frame_rate,r_frame_rate"
         ":format=duration",
         "-of",
         "json",
@@ -103,6 +104,7 @@ def get_video_stream_info(video_path):
             "width": _safe_int(stream.get("width")),
             "height": _safe_int(stream.get("height")),
             "duration": duration,
+            "fps": _parse_fps(stream.get("avg_frame_rate")) or _parse_fps(stream.get("r_frame_rate")),
             "codec_name": str(stream.get("codec_name") or "").strip().lower(),
             "pix_fmt": str(stream.get("pix_fmt") or "").strip().lower(),
             "bits_per_raw_sample": _safe_int(stream.get("bits_per_raw_sample")),
@@ -139,6 +141,7 @@ def _stream_info_from_opencv(video_path):
         "width": info.get("width"),
         "height": info.get("height"),
         "duration": info.get("duration"),
+        "fps": info.get("fps"),
         "codec_name": "",
         "pix_fmt": "",
         "bits_per_raw_sample": None,
@@ -181,6 +184,27 @@ def _probe_video_stream_with_opencv(video_path):
 
 
 probe_video_stream_with_opencv = _probe_video_stream_with_opencv
+
+
+def _parse_fps(value):
+    text = str(value or "").strip()
+    if not text or text in {"0/0", "N/A"}:
+        return None
+    if "/" in text:
+        numerator, denominator = text.split("/", 1)
+        try:
+            top = float(numerator)
+            bottom = float(denominator)
+        except (TypeError, ValueError):
+            return None
+        if bottom == 0:
+            return None
+        parsed = top / bottom
+    else:
+        parsed = _safe_float(text)
+        if parsed is None:
+            return None
+    return parsed if parsed > 0 else None
 
 
 def _safe_float(value):

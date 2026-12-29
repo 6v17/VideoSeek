@@ -112,11 +112,20 @@ class PresetImageChip(QWidget):
 class SearchComposeFormWidget(QWidget):
     """Search-time mixed query editor (no preset name / save actions)."""
 
-    def __init__(self, parent=None, *, texts: dict | None = None, fill_text: bool = False, inline_bar: bool = False):
+    def __init__(
+        self,
+        parent=None,
+        *,
+        texts: dict | None = None,
+        fill_text: bool = False,
+        inline_bar: bool = False,
+        show_fusion: bool = True,
+    ):
         super().__init__(parent)
         self.texts = dict(texts or {})
         self._fill_text = bool(fill_text)
         self._inline_bar = bool(inline_bar)
+        self._show_fusion = bool(show_fusion)
         self._image_paths: list[str] = []
         self._image_chips: list[PresetImageChip] = []
         strip_height = int(COMPONENT_SIZES.get("compose_image_strip_height", 118))
@@ -333,7 +342,7 @@ class SearchComposeFormWidget(QWidget):
         return bool(self.input_description.toPlainText().strip() and self._image_paths)
 
     def _refresh_fusion_controls(self):
-        mixed = self._has_mixed_content()
+        mixed = self._show_fusion and self._has_mixed_content()
         self.fusion_block.setVisible(mixed)
         if mixed:
             self._update_fusion_value_label(self.slider_fusion.value())

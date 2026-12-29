@@ -218,7 +218,12 @@ def finalize_remote_asr_settings(raw_remote_asr: Mapping[str, Any] | None) -> di
     if preset != REMOTE_ASR_PRESET_CUSTOM:
         defaults = get_remote_asr_preset_defaults(preset)
         if defaults.get("base_url"):
-            remote_asr["base_url"] = defaults["base_url"]
+            raw_base = str(raw_remote_asr.get("base_url", "") or "").strip()
+            offline_default = str(DEFAULT_REMOTE_ASR_CONFIG.get("base_url") or "").strip()
+            if not raw_base or raw_base == offline_default:
+                remote_asr["base_url"] = defaults["base_url"]
+            else:
+                remote_asr["base_url"] = raw_base
         if not raw_model and defaults.get("model"):
             remote_asr["model"] = defaults["model"]
     remote_asr["api_keys"] = normalize_remote_asr_api_keys(raw_remote_asr.get("api_keys"))

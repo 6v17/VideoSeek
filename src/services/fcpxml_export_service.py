@@ -343,6 +343,16 @@ def _probe_embedded_timecode(path: str, fps: float) -> Optional[float]:
     return None
 
 
+def shot_range_seconds(item: ShotListItem) -> Tuple[float, float]:
+    """Where a shot list row starts and ends when it is rendered as video.
+
+    A frame-level hit becomes anchor ± 3 s, as in the XML exports. The file is not
+    probed here, so a range that runs past its end is cut by the renderer.
+    """
+    start, duration = _clip_span_seconds(item, 30.0)
+    return start, start + duration
+
+
 def _choose_project_fps(items: Sequence[ShotListItem], asset_meta: Dict[str, Dict[str, Any]]) -> float:
     for item in items:
         path = str(item.video_path or "").strip()

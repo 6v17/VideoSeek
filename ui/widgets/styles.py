@@ -502,9 +502,13 @@ QCheckBox:disabled {
     background: transparent;
     border: none;
 }
-#UnderstandingWizardNav,
-#UnderstandingServicesActions {
+#UnderstandingWizardNav {
     background: __WINDOW__;
+    border: none;
+}
+/* The services panel sits inside the workflow card: keep the card's background. */
+#UnderstandingServicesActions {
+    background: transparent;
     border: none;
 }
 #UnderstandingTimelineBlock {
@@ -783,6 +787,17 @@ QPushButton::menu-indicator {
     background: __FIELD__;
     border-color: __LINE__;
     color: __MUTED__;
+}
+/* Words only, for a panel header's close button. */
+#GhostButton[chrome="quiet"] {
+    background: transparent;
+    border-color: transparent;
+    color: __MUTED__;
+}
+#GhostButton[chrome="quiet"]:hover {
+    background: __BUTTON_SOFT_HOVER__;
+    border-color: transparent;
+    color: __HEADLINE__;
 }
 #GhostButton[chrome="filterToggle"] {
     background: __BUTTON_SOFT__;
@@ -4282,10 +4297,27 @@ def _chevron_qss_url(color: str, *, up: bool) -> str:
     return _qss_url(str(path))
 
 
+def _plugin_qss(colors) -> str:
+    """QSS plugins registered, joined after the template so their tokens resolve too."""
+    from src.app.plugins import get_registry
+
+    parts: list[str] = []
+    for style_fn in get_registry().styles:
+        try:
+            parts.append(str(style_fn(colors) or ""))
+        except Exception as exc:
+            from src.app.logging_utils import note_swallowed
+
+            note_swallowed(exc, "ui/widgets/styles.py:plugin_style")
+    return "".join("\n" + part for part in parts if part.strip())
+
+
 def build_style(colors, font_scale: float = 1.0):
     from src.infra.paths import get_resource_path
 
-    style = _replace_tokens(STYLE_TEMPLATE, colors)
+    # A plugin's own QSS goes in before the tokens are replaced, so it can use
+    # the same __TOKENS__ as the template and its rules win over earlier ones.
+    style = _replace_tokens(STYLE_TEMPLATE + _plugin_qss(colors), colors)
     style = _replace_tokens(style, _font_size_tokens(font_scale))
     style = _replace_tokens(style, _RADIUS_TOKENS)
     style = _replace_tokens(style, _SPACE_TOKENS)

@@ -6,6 +6,25 @@
 
 ## [Unreleased]
 
+### Added
+
+- 插件钩子（`src/app/plugins.py`，接口见 `docs/architecture.md`「插件」）：插件模块可以提供 `pre_app(registry)`，在 `QApplication` 创建之前执行；`register(registry)` 里可以隐藏内置页（侧栏按钮消失，跳过去时落到搜索页）、在设置页模型卡片区加一行入口、注册本机 Agent API 路由（阻塞函数在线程里执行，超时返回 503 `engine_busy`，可以声明可取消）、扩展 `/export/timeline` 的格式与别名、注册 MCP 工具与说明、向 `/health` 并入能力与上限、追加样式表（主题令牌同样生效）。应用目录旁的 `videoseek-plugin-*/videoseek_plugin_*` 自动发现。
+- 镜头理解的 VLM 结果缓存（`src/services/vlm_shot_cache.py`）：按视频与源区间记账，键里带模型、提示词与源文件指纹；区间重合的镜头复用结果，换了模型或提示词不命中。
+
+### Changed
+
+- 分块区间收口（`semantic_chunking.close_chunk_ranges`）：相邻 chunk 的 `end` 接到下一块的 `start`，末块按前面的采样步长补齐；写入 Lance 与读取时同样处理，旧库不用重建。
+- 理解管线：chunk 内取中点及两侧各一帧（最多相隔 0.4 s）；运动模式的提示词改为「画面里有什么 / 有什么变化」两句；`thumbnail.compose_row_bgr` 把多帧拼成一行送描述服务。
+- 理解服务：`generate_evidence_for_video` 新增 `force_chunk_indices`，只重跑指定的 chunk；写入时清理遗留的 `.edits.json`。对白工作副本新增 `clips`，只写台词不会丢掉已存的镜头表。
+- OCR 字幕：读到下一句不同的字幕时，把上一句的结束时间截到新句开始，不再盖住下一句。
+- ASR 设置：默认服务地址更新时，仍填着旧默认值的 `base_url` 跟着更新，用户自填的保留。
+- 媒体与存储：`media/formats.is_supported_audio_path`；`media/probe` 按「分子/分母」解析 fps，`0/0`、`N/A` 视为未知；`dialogue_transcript_store.load_dialogue_transcript_info` 只读字幕元数据与覆盖，不加载文本。
+- 界面通用件：`VSCard` / `VSDialogShell` 的 `elevated`、可取消的忙碌进度对话框、`SettingsDrillRow(on_click=)`、`SearchComposeForm(show_fusion=)`，以及 GhostButton 的 quiet 样式、搜索页签面板、对话框重排。
+
+### Removed
+
+- 移除未接入界面的时间轴原型：`scripts/poc_web_timeline.py`、`ui/timeline/`、`src/domain/edit_project.py`、`src/services/edit_project_service.py`、`web_editor/`、`resources/web_editor/` 及其测试，核心不再 import Qt WebEngine。
+
 ### Fixed
 
 - 修复远程 VLM 使用思考型模型时把 `reasoning_content` 当作画面描述/正文入库的问题：视觉探测、图像描述与文本补全均只读取 `content`，思考耗尽导致 `content` 为空时明确报错；motion 模式超长或多行的无结构输出标记 `parse_failed` 并拒绝入库（走既有重试）。证据 `provenance` 新增 `remote_vlm_model` 记录实际模型，`max_tokens` 上限放宽到 4096，支持 `disable_thinking`、`response_format_json` 与 `extra_body` 配置。模型名属于思考型（含 `deepseek`、`reasoner`、`thinking`）时自动关闭思考，不用再手动开 `disable_thinking`。

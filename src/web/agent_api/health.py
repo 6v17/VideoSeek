@@ -158,7 +158,7 @@ def _build_capabilities(
     tag_index_ready: bool = False,
 ) -> Dict[str, bool]:
     ffmpeg_info = _build_ffmpeg_info()
-    return {
+    capabilities = {
         "text_search": True,
         "image_search": True,
         "frame_search": bool(snapshot.get("frame_index_ready")),
@@ -183,6 +183,12 @@ def _build_capabilities(
         "index_sync": _index_sync_available(),
         "subtitle_library_sync": _subtitle_library_sync_available(),
     }
+    # What a plugin adds (draft editing, an MP4 renderer); the keys above win.
+    from src.app.plugins import get_registry
+
+    for key, value in get_registry().plugin_health()[0].items():
+        capabilities.setdefault(key, value)
+    return capabilities
 
 
 def _index_sync_available() -> bool:
@@ -265,7 +271,7 @@ def build_health_payload(mode: Optional[str] = None) -> Dict[str, Any]:
     export_strict = bool(export_path_guard_strict(config))
     export_roots = list_export_allowed_roots(config)
     skip_ranges = get_search_skip_ranges_text(config)
-    return {
+    payload = {
         "api_version": API_VERSION,
         "ok": True,
         "service": "videoseek-agent-api",
@@ -324,6 +330,12 @@ def build_health_payload(mode: Optional[str] = None) -> Dict[str, Any]:
         "export_path_guard_strict": export_strict,
         "export_allowed_roots": export_roots,
     }
+    # Limits a plugin adds (its own caps and schema version); the keys above win.
+    from src.app.plugins import get_registry
+
+    for key, value in get_registry().plugin_health()[1].items():
+        payload.setdefault(key, value)
+    return payload
 
 
 def _build_team_health(config) -> Dict[str, Any]:

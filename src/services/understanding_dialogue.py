@@ -1,9 +1,9 @@
-"""Working copy of dialogue cues for the understanding page.
+"""Working copy of dialogue cues, kept apart from the subtitle library.
 
 The subtitle library stays untouched. If that library already has cues for the
-video, the first visit copies them here. OCR, ASR, edits, and deletes on the
-understanding page write only this copy. The library changes when the user
-exports SRT and imports it there.
+video, the first visit copies them here. Later OCR, ASR, edits, and deletes
+write only this copy. The library changes when the user exports SRT and
+imports it there. The draft editor does not read this copy.
 """
 
 from __future__ import annotations
@@ -62,6 +62,7 @@ def save_working_copy(
     library_path: str = "",
     asr_source: str = "",
     edited_by_user: bool = False,
+    clips: list[Mapping[str, Any]] | None = None,
     config=None,
 ) -> dict[str, Any]:
     vid = str(video_id or "").strip()
@@ -81,6 +82,9 @@ def save_working_copy(
         "library_path": str(library_path or "").strip(),
         "cues": rows,
     }
+    kept_clips = _normalize_clips(clips) if clips is not None else _existing_clips(vid, config=config)
+    if kept_clips:
+        payload["clips"] = kept_clips
     if edited_by_user:
         payload["edited_by_user"] = True
     path = working_copy_path(vid, config=config)
@@ -454,6 +458,49 @@ def list_understanding_dialogue_cues(
     return list(payload.get("cues") or [])
 
 
+def _existing_clips(video_id: str, *, config=None) -> list[dict[str, Any]]:
+    """Clips already on disk. Cue-only writes must not drop a saved cut list."""
+    path = working_copy_path(video_id, config=config)
+    if not os.path.isfile(path):
+        return []
+    try:
+        payload = json.loads(open(path, encoding="utf-8").read())
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return []
+    if not isinstance(payload, dict):
+        return []
+    if str(payload.get("video_id") or "").strip() != str(video_id or "").strip():
+        return []
+    return _normalize_clips(payload.get("clips"))
+
+
+def _normalize_clips(items: Any) -> list[dict[str, Any]]:
+    if not isinstance(items, list):
+        return []
+    rows: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        try:
+            src_in = float(item.get("src_in"))
+            src_out = float(item.get("src_out"))
+            tl_in = float(item.get("tl_in") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if src_out <= src_in:
+            continue
+        rows.append(
+            {
+                "id": str(item.get("id") or ""),
+                "source": str(item.get("source") or ""),
+                "tl_in": tl_in,
+                "src_in": src_in,
+                "src_out": src_out,
+            }
+        )
+    return rows
+
+
 def _normalize_cue(item: Mapping[str, Any] | None, index: int, default_source: str) -> dict[str, Any] | None:
     if not isinstance(item, Mapping):
         return None
@@ -524,6 +571,7 @@ def rekey_working_copy_video_id(
         library_path=str(payload.get("library_path") or ""),
         asr_source=str(payload.get("asr_source") or ""),
         edited_by_user=bool(payload.get("edited_by_user")),
+        clips=payload.get("clips") if isinstance(payload.get("clips"), list) else None,
         config=config,
     )
     try:

@@ -926,6 +926,16 @@ def _force_utf8_stdio() -> None:
 
 def main() -> int:
     _force_utf8_stdio()
+    # Plugins add tools and formats. A broken one must not take the server down:
+    # the built-in tools still answer.
+    try:
+        from src.app.plugins import load_plugins
+
+        load_plugins()
+    except Exception:
+        from src.app.logging_utils import get_logger
+
+        get_logger("mcp_server").exception("MCP server: plugin load failed")
     serve(AgentHttpClient(default_api_base()), sys.stdin, sys.stdout)
     return 0
 
@@ -949,6 +959,7 @@ def _quickstart_prompt(arguments: Mapping[str, Any]) -> dict[str, Any]:
         "确认动作过程用 thumb_mode=strip，高清图用 extract_frames）；"
         "成片用 export_timeline 写草稿，用户明确要 mp4 才用 export_clips。",
     ]
+    lines.extend(_plugin_instruction_lines())
     if goal:
         lines.extend(["", f"我的需求：{goal}"])
     else:
@@ -980,12 +991,12 @@ def _dispatch(
                 "prompts": {"listChanged": False},
             },
             "serverInfo": {"name": _SERVER_NAME, "version": "1"},
-            "instructions": _INSTRUCTIONS,
+            "instructions": _INSTRUCTIONS + _plugin_instructions(),
         }
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": _TOOLS}
+        return {"tools": _tools_payload()}
     if method == "tools/call":
         name = str(params.get("name") or "")
         arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
@@ -1005,6 +1016,46 @@ def _dispatch(
         arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
         return _quickstart_prompt(arguments)
     return None
+
+
+def _plugin_instruction_lines() -> list[str]:
+    """What plugins want the agent to know about their tools."""
+    from src.app.plugins import get_registry
+
+    return [str(text).strip() for text in get_registry().mcp_instructions if str(text).strip()]
+
+
+def _plugin_instructions() -> str:
+    lines = _plugin_instruction_lines()
+    return "" if not lines else "\n" + "\n".join(lines)
+
+
+def _tools_payload() -> list[dict[str, Any]]:
+    """Built-in tools, ``export_timeline`` with any plugin formats, then plugin tools."""
+    from src.app.plugins import get_registry
+
+    registry = get_registry()
+    tools: list[dict[str, Any]] = list(_TOOLS)
+    if registry.export_formats:
+        tools = []
+        for builtin in _TOOLS:
+            tool = dict(builtin)
+            if tool.get("name") == "export_timeline":
+                schema = dict(tool.get("inputSchema") or {})
+                properties = dict(schema.get("properties") or {})
+                fmt = dict(properties.get("format") or {})
+                fmt["enum"] = list(fmt.get("enum") or ["jianying", "fcpxml", "fcp7_xml"]) + list(registry.export_formats)
+                extra = "；".join(
+                    f"{spec.format}：{spec.description}" for spec in registry.export_formats.values() if spec.description
+                )
+                if extra:
+                    fmt["description"] = (str(fmt.get("description") or "") + " " + extra).strip()
+                properties["format"] = fmt
+                schema["properties"] = properties
+                tool["inputSchema"] = schema
+            tools.append(tool)
+    tools.extend(spec.spec for spec in registry.mcp_tools.values())
+    return tools
 
 
 def _call_tool(
@@ -1045,6 +1096,11 @@ def _invoke_tool(
         return _export_timeline(arguments, api, cancel_token=cancel_token)
     if name == "sync_status":
         return _sync_status(arguments, api, cancel_token=cancel_token)
+    from src.app.plugins import get_registry
+
+    plugin_tool = get_registry().mcp_tools.get(name)
+    if plugin_tool is not None:
+        return plugin_tool.handler(arguments, api, cancel_token=cancel_token)
     raise ValueError(f"Unknown tool: {name}")
 
 
@@ -1253,8 +1309,14 @@ def _export_timeline(
     if output != "timeline":
         raise ValueError("output must be timeline or manifest.")
     fmt = str(arguments.get("format") or "").strip()
-    if fmt not in {"jianying", "fcpxml", "fcp7_xml"}:
-        raise ValueError("timeline export needs format: jianying, fcpxml, or fcp7_xml.")
+    from src.app.plugins import get_registry
+
+    plugin_format = get_registry().export_format(fmt)
+    if fmt not in {"jianying", "fcpxml", "fcp7_xml"} and plugin_format is None:
+        known = "jianying, fcpxml, fcp7_xml" + "".join(f", {name}" for name in get_registry().export_formats)
+        raise ValueError(f"timeline export needs format: {known}.")
+    # A plugin format renders (minutes); the built-ins write a draft file.
+    timeout = 200 if plugin_format is None else float(plugin_format.timeout_sec) + 20
     body: dict[str, Any] = {
         "format": fmt,
         "project": arguments.get("project"),
@@ -1272,9 +1334,15 @@ def _export_timeline(
     if "dedupe" in arguments:
         body["dedupe"] = arguments["dedupe"]
     status, payload = api.request_json(
-        "POST", "/api/v1/export/timeline", body=body, timeout=200, cancel_token=cancel_token
+        "POST", "/api/v1/export/timeline", body=body, timeout=timeout, cancel_token=cancel_token
     )
     if _is_engine_busy(status, payload):
+        # A plugin format has its own, longer limit; say that one, not the draft's.
+        if plugin_format is not None:
+            raise ValueError(
+                f"{plugin_format.format} 是当场完成的，上限 {float(plugin_format.timeout_sec):g} 秒，"
+                "超时返回 engine_busy 并停止；重试前减少 items 或缩短每段。"
+            )
         raise ValueError(_TIMELINE_TIMEOUT_HINT)
     return status, payload
 
@@ -1362,6 +1430,11 @@ def _is_engine_busy(status: int, payload: Any) -> bool:
     if isinstance(error, dict):
         return str(error.get("code") or "") == "engine_busy"
     return False
+
+
+def engine_busy(status: int, payload: Any) -> bool:
+    """Whether an Agent API answer is a 503 ``engine_busy`` (a timeout). Plugin tools use this."""
+    return _is_engine_busy(status, payload)
 
 
 def _tool_result(payload: Any, *, is_error: bool) -> dict[str, Any]:

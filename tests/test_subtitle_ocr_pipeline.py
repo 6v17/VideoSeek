@@ -139,6 +139,68 @@ class SubtitleOcrPipelineTests(unittest.TestCase):
         self.assertEqual(stats["unchanged_skips"], 2)
         self.assertGreaterEqual(float(rows[0]["end"]), 4.0)
 
+    def test_batch_hold_does_not_stretch_the_previous_cue(self):
+        first = np.zeros((40, 80, 3), dtype=np.uint8) + 30
+        first[8:18, 8:40] = 220
+        second = np.zeros((40, 80, 3), dtype=np.uint8) + 30
+        second[20:32, 40:74] = 220
+        frames = [
+            (1.0, first.copy()),
+            (2.2, second.copy()),
+            (3.4, second.copy()),
+            (4.6, second.copy()),
+        ]
+
+        def fake_iter(_path, _times):
+            yield from frames
+
+        def fake_batch(rois):
+            return ["前一句", "后一句"][: len(rois)]
+
+        with mock.patch.object(ocr_pipeline, "iter_frames_at_times", side_effect=fake_iter), mock.patch.object(
+            ocr_pipeline, "roi_likely_blank", return_value=False
+        ), mock.patch.object(ocr_pipeline, "crop_subtitle_rois", side_effect=lambda frame, **_k: [("bottom", frame)]), mock.patch.dict(
+            os.environ, {"VIDEOSEEK_DISABLE_SUBTITLE_OCR_OVERLAP": "1"}, clear=False
+        ):
+            rows = ocr_pipeline.collect_ocr_observations(
+                "dummy.mp4",
+                [1.0, 2.2, 3.4, 4.6],
+                ocr_fn=lambda _roi: "unused",
+                ocr_batch_fn=fake_batch,
+                batch_size=6,
+                duration=10.0,
+            )
+        self.assertEqual([row["text"] for row in rows], ["前一句", "后一句"])
+        self.assertLessEqual(float(rows[0]["end"]), float(rows[1]["start"]))
+        self.assertGreaterEqual(float(rows[1]["end"]), 5.6)
+
+    def test_next_line_ends_the_previous_cue_at_its_start(self):
+        first = np.zeros((40, 80, 3), dtype=np.uint8) + 30
+        first[8:18, 8:40] = 220
+        second = np.zeros((40, 80, 3), dtype=np.uint8) + 30
+        second[20:32, 40:74] = 220
+        frames = [(1.0, first.copy()), (2.2, first.copy()), (3.4, second.copy())]
+
+        def fake_iter(_path, _times):
+            yield from frames
+
+        def fake_ocr(roi):
+            return "前一句" if int(roi[10, 10, 0]) > 100 else "后一句"
+
+        with mock.patch.object(ocr_pipeline, "iter_frames_at_times", side_effect=fake_iter), mock.patch.object(
+            ocr_pipeline, "roi_likely_blank", return_value=False
+        ), mock.patch.object(ocr_pipeline, "crop_subtitle_rois", side_effect=lambda frame, **_k: [("bottom", frame)]), mock.patch.dict(
+            os.environ, {"VIDEOSEEK_DISABLE_SUBTITLE_OCR_OVERLAP": "1"}, clear=False
+        ):
+            rows = ocr_pipeline.collect_ocr_observations(
+                "dummy.mp4",
+                [1.0, 2.2, 3.4],
+                ocr_fn=fake_ocr,
+                duration=10.0,
+            )
+        self.assertEqual([row["text"] for row in rows], ["前一句", "后一句"])
+        self.assertAlmostEqual(float(rows[0]["end"]), float(rows[1]["start"]))
+
     def test_top_and_bottom_bands_keep_separate_cues(self):
         top = np.ones((30, 80, 3), dtype=np.uint8) * 200
         bottom = np.ones((40, 80, 3), dtype=np.uint8) * 40

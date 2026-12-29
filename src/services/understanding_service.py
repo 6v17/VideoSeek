@@ -245,6 +245,71 @@ def _process_completed_chunk(
         )
 
 
+def _motion_cache_chunk_payload(
+    chunk_index: int,
+    chunk: Mapping[str, Any],
+    cached: Mapping[str, Any],
+    profile_manifest: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Build an evidence chunk from a source-level VLM cache hit."""
+    from src.services.understanding_tags import format_motion_cap_text
+
+    start = float(chunk.get("start", 0.0) or 0.0)
+    end = float(chunk.get("end", start) or start)
+    component_id = "vision/image_caption/remote"
+    for step in profile_manifest.get("pipeline") or []:
+        if (
+            isinstance(step, Mapping)
+            and str(step.get("step") or "") == "image_caption"
+            and str(step.get("component") or "").strip()
+        ):
+            component_id = str(step.get("component"))
+            break
+    visible = str(cached.get("visible") or "").strip()
+    change = str(cached.get("change") or "").strip()
+    text = format_motion_cap_text(visible, change)
+    return {
+        "chunk_index": int(chunk_index),
+        "start_sec": start,
+        "end_sec": end,
+        "sample": {"timestamp_sec": round((start + end) / 2.0, 3), "strategy": "vlm_cache"},
+        "tags": [],
+        "evidence": {
+            "vision": {
+                "image_caption": {
+                    "source": component_id,
+                    "text": text,
+                    "raw_text": text,
+                    "tags": [],
+                    "visible": visible,
+                    "change": change,
+                    "inferred": "",
+                    "inferred_weight": 0.0,
+                }
+            },
+            "audio": {},
+        },
+    }
+
+
+def _cache_motion_note(
+    payload: Mapping[str, Any],
+) -> tuple[str, str] | None:
+    """Return the parsed motion note when a chunk payload is worth caching."""
+    vision = dict(dict(payload.get("evidence") or {}).get("vision") or {})
+    caption = dict(vision.get("image_caption") or {})
+    if caption.get("parse_failed"):
+        return None
+    visible = str(caption.get("visible") or "").strip()
+    change = str(caption.get("change") or "").strip()
+    if not (visible or change):
+        text = str(caption.get("text") or "").strip()
+        if not text:
+            return None
+        return text, ""
+    return visible, change
+
+
 def _run_pending_chunks(
     *,
     video_id: str,
@@ -262,6 +327,7 @@ def _run_pending_chunks(
     chunk_completed_callback=None,
     only_indices: set[int] | None = None,
     dense_indices: set[int] | None = None,
+    on_chunk_payload=None,
 ) -> str:
     pending_indices = [
         index
@@ -309,6 +375,8 @@ def _run_pending_chunks(
         )
         if checkpoint_path:
             output_path = checkpoint_path
+        if callable(on_chunk_payload):
+            on_chunk_payload(chunk_index, result)
         if chunk_completed_callback:
             chunk_completed_callback(chunk_index, total, result)
 
@@ -526,11 +594,12 @@ def chunk_meta_matches_payload(
     if int(payload.get("chunk_index", -1)) != int(chunk_index):
         return False
     try:
+        from src.core.semantic_chunking import chunk_end_matches
+
         start = float(chunk_meta.get("start", 0.0))
         end = float(chunk_meta.get("end", start))
-        return (
-            abs(float(payload.get("start_sec", -1)) - start) < 0.05
-            and abs(float(payload.get("end_sec", -1)) - end) < 0.05
+        return abs(float(payload.get("start_sec", -1)) - start) < 0.05 and chunk_end_matches(
+            end, payload.get("end_sec", -1)
         )
     except (TypeError, ValueError):
         return False
@@ -949,6 +1018,7 @@ def _run_video_evidence_generation(
     mode: str | None = None,
     chunk_indices: Sequence[int] | None = None,
     dense_chunk_indices: Sequence[int] | None = None,
+    force_chunk_indices: Sequence[int] | None = None,
 ) -> dict[str, Any]:
     cfg = _config_with_understanding_mode(config, mode)
     output_mode = normalize_understanding_mode(
@@ -995,6 +1065,55 @@ def _run_video_evidence_generation(
                 dense_indices.add(index)
         if not dense_indices:
             dense_indices = None
+    force_indices: set[int] = set()
+    if force_chunk_indices:
+        for raw_index in force_chunk_indices:
+            try:
+                index = int(raw_index)
+            except (TypeError, ValueError):
+                continue
+            if 0 <= index < total:
+                force_indices.add(index)
+        if force_indices:
+            if only_indices is None:
+                only_indices = set(force_indices)
+            else:
+                only_indices.update(force_indices)
+            for index in force_indices:
+                completed.pop(index, None)
+            resumed_count = len(completed)
+
+    cache_fp = ""
+    cache_stamp = ""
+    cache_rows: list[dict[str, Any]] = []
+    cache_enabled = output_mode == UNDERSTANDING_MODE_MOTION
+    cache_video_path = str(video_context.get("video_path") or "")
+    if cache_enabled:
+        try:
+            from src.services import vlm_shot_cache
+
+            cache_fp = vlm_shot_cache.vlm_fingerprint(cfg)
+            cache_stamp = vlm_shot_cache.source_stamp(cache_video_path)
+            entries = vlm_shot_cache.load_entries(video_id, config=cfg)
+            if entries and cache_fp:
+                for index, chunk in enumerate(chunks):
+                    if index in completed or index in force_indices:
+                        continue
+                    if dense_indices and index in dense_indices:
+                        # Climax windows ask for the four-frame grid; a cached
+                        # single-frame note would quietly downgrade them.
+                        continue
+                    if only_indices is not None and index not in only_indices:
+                        continue
+                    start = float(chunk.get("start", 0.0) or 0.0)
+                    end = float(chunk.get("end", start) or start)
+                    hit = vlm_shot_cache.lookup(entries, start, end, cache_fp, stamp=cache_stamp)
+                    if hit is None:
+                        continue
+                    completed[index] = _motion_cache_chunk_payload(index, chunk, hit, profile_manifest)
+        except Exception as exc:
+            logger.debug("VLM shot cache unavailable for %s: %s", video_id, exc)
+            cache_fp = ""
 
     if resumed_count:
         logger.info(
@@ -1004,28 +1123,64 @@ def _run_video_evidence_generation(
             total,
         )
 
+    def _collect_cache_note(chunk_index: int, payload: Mapping[str, Any]) -> None:
+        if not cache_enabled or not cache_fp:
+            return
+        note = _cache_motion_note(payload)
+        if note is None:
+            return
+        chunk = chunks[chunk_index] if 0 <= chunk_index < len(chunks) else {}
+        try:
+            src_in = round(float(chunk.get("start", 0.0) or 0.0), 3)
+            src_out = round(float(chunk.get("end", src_in) or src_in), 3)
+        except (TypeError, ValueError):
+            return
+        cache_rows.append(
+            {
+                "src_in": src_in,
+                "src_out": src_out,
+                "visible": note[0],
+                "change": note[1],
+            }
+        )
+
     pipeline = UnderstandingPipeline(
         profile_manifest, model_dir=model_dir, config=cfg, output_mode=output_mode
     )
     output_path = ""
     try:
-        output_path = _run_pending_chunks(
-            video_id=video_id,
-            video_context=video_context,
-            chunks=chunks,
-            profile_manifest=profile_manifest,
-            profile_id=profile_id,
-            checkpoint_pipeline=pipeline,
-            config=cfg,
-            model_dir=model_dir,
-            completed=completed,
-            total=total,
-            generated_at=generated_at,
-            should_stop_callback=should_stop_callback,
-            chunk_completed_callback=chunk_completed_callback,
-            only_indices=only_indices,
-            dense_indices=dense_indices,
-        )
+        try:
+            output_path = _run_pending_chunks(
+                video_id=video_id,
+                video_context=video_context,
+                chunks=chunks,
+                profile_manifest=profile_manifest,
+                profile_id=profile_id,
+                checkpoint_pipeline=pipeline,
+                config=cfg,
+                model_dir=model_dir,
+                completed=completed,
+                total=total,
+                generated_at=generated_at,
+                should_stop_callback=should_stop_callback,
+                chunk_completed_callback=chunk_completed_callback,
+                only_indices=only_indices,
+                dense_indices=dense_indices,
+                on_chunk_payload=_collect_cache_note,
+            )
+        finally:
+            if cache_rows and cache_fp:
+                try:
+                    vlm_shot_cache.store_entries(
+                        video_id,
+                        cache_video_path,
+                        cache_rows,
+                        cache_fp,
+                        stamp=cache_stamp,
+                        config=cfg,
+                    )
+                except Exception as exc:
+                    logger.debug("VLM shot cache write failed for %s: %s", video_id, exc)
 
         saved_count = len(completed)
         if only_indices is not None:
@@ -1252,6 +1407,7 @@ def generate_evidence_for_video(
     mode: str | None = None,
     chunk_indices: Sequence[int] | None = None,
     dense_chunk_indices: Sequence[int] | None = None,
+    force_chunk_indices: Sequence[int] | None = None,
 ) -> dict[str, Any]:
     from src.services.indexing_service import load_video_chunks_by_id
 
@@ -1288,6 +1444,7 @@ def generate_evidence_for_video(
         mode=mode,
         chunk_indices=chunk_indices,
         dense_chunk_indices=dense_chunk_indices,
+        force_chunk_indices=force_chunk_indices,
     )
 
 
@@ -1592,6 +1749,9 @@ def _evidence_file_paths(video_id: str, *, config=None) -> list[str]:
         for base_path in iter_evidence_candidate_paths(video_id, config=config, mode=mode):
             paths.append(base_path)
             paths.append(f"{base_path}.tmp")
+            root, _ext = os.path.splitext(base_path)
+            paths.append(root + ".edits.json")
+            paths.append(root + ".edits.json.tmp")
     return [os.path.normpath(path) for path in paths]
 
 

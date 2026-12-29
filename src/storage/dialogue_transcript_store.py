@@ -889,6 +889,58 @@ def _chunked(values: list[str], size: int = _IN_CHUNK) -> Iterator[list[str]]:
         yield values[index : index + size]
 
 
+def load_dialogue_transcript_info(video_id: str, *, config=None) -> dict[str, Any] | None:
+    """Transcript metadata plus coverage. Does not load cue text."""
+    video_id = str(video_id or "").strip()
+    if not video_id:
+        return None
+    with _db(config=config) as conn:
+        meta = conn.execute(
+            """
+            SELECT video_id, library_path, video_path, asr_source, segment_count, updated_at
+            FROM transcripts
+            WHERE video_id = ?
+            """,
+            (video_id,),
+        ).fetchone()
+        if meta is None:
+            return None
+        span = conn.execute(
+            """
+            SELECT MIN(start_sec) AS start_sec, MAX(end_sec) AS end_sec
+            FROM segments
+            WHERE video_id = ?
+            """,
+            (video_id,),
+        ).fetchone()
+        languages = [
+            str(row["language"] or "").strip()
+            for row in conn.execute(
+                """
+                SELECT DISTINCT language
+                FROM segments
+                WHERE video_id = ? AND language != ''
+                ORDER BY language
+                """,
+                (video_id,),
+            ).fetchall()
+            if str(row["language"] or "").strip()
+        ]
+    start = None if span is None else span["start_sec"]
+    end = None if span is None else span["end_sec"]
+    return {
+        "video_id": str(meta["video_id"] or ""),
+        "library_path": str(meta["library_path"] or ""),
+        "video_path": str(meta["video_path"] or ""),
+        "asr_source": str(meta["asr_source"] or ""),
+        "segment_count": int(meta["segment_count"] or 0),
+        "updated_at": float(meta["updated_at"] or 0.0),
+        "start_sec": None if start is None else float(start),
+        "end_sec": None if end is None else float(end),
+        "languages": languages,
+    }
+
+
 def list_dialogue_transcript_summaries(
     *,
     config=None,

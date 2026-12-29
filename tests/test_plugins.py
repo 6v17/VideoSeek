@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -105,8 +106,153 @@ class PluginRegistryTests(unittest.TestCase):
         with patch.dict(os.environ, {"VIDEOSEEK_PLUGINS": "a,b;c"}, clear=False):
             with patch.object(plugin_mod, "_profile_plugins_path", return_value=""):
                 with patch.object(plugin_mod, "_module_importable", return_value=False):
-                    with patch.object(plugin_mod, "ensure_plugin_search_paths", return_value=[]):
-                        self.assertEqual(discover_plugin_module_names(), ["a", "b", "c"])
+                    with patch.object(plugin_mod, "_sibling_plugin_packages", return_value=[]):
+                        with patch.object(plugin_mod, "ensure_plugin_search_paths", return_value=[]):
+                            self.assertEqual(discover_plugin_module_names(), ["a", "b", "c"])
+
+    def test_sibling_scan_finds_any_plugin_repo_beside_the_app(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "VideoSeek"
+            (app / "src").mkdir(parents=True)
+            for folder, package in (
+                ("videoseek-plugin-timeline", "videoseek_plugin_timeline"),
+                ("VideoSeek-plugin-clone", "videoseek_plugin_clone"),
+                ("videoseek-plugin-empty", None),
+                ("MediaStudio", None),
+            ):
+                root = Path(tmp) / folder
+                root.mkdir()
+                if package:
+                    (root / package).mkdir()
+                    (root / package / "__init__.py").write_text("", encoding="utf-8")
+            with patch.object(plugin_mod, "_app_repo_root", return_value=str(app)):
+                found = plugin_mod._sibling_plugin_packages()
+                self.assertEqual(
+                    sorted(module for _root, module in found),
+                    ["videoseek_plugin_clone", "videoseek_plugin_timeline"],
+                )
+                self.assertNotIn(tmp, sys.path)
+                with patch.dict(os.environ, {"VIDEOSEEK_PLUGINS": "", "VIDEOSEEK_PLUGIN_PATHS": ""}, clear=False):
+                    with patch.object(plugin_mod, "_profile_plugins_path", return_value=""):
+                        with patch.object(plugin_mod, "_module_importable", return_value=False):
+                            names = discover_plugin_module_names()
+                self.assertEqual(
+                    names,
+                    ["videoseek_plugin_clone", "videoseek_plugin_timeline"],
+                )
+                self.assertIn(str(Path(tmp) / "videoseek-plugin-timeline"), sys.path)
+            sys.path[:] = [p for p in sys.path if not str(p).startswith(tmp)]
+
+    def test_pre_app_hook_runs_once_before_register(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "videoseek_plugin_early"
+            pkg.mkdir()
+            (pkg / "__init__.py").write_text(
+                "CALLS = []\n"
+                "def pre_app(registry):\n"
+                "    CALLS.append('pre_app')\n"
+                "def register(registry):\n"
+                "    CALLS.append('register')\n",
+                encoding="utf-8",
+            )
+            sys.path.insert(0, tmp)
+            try:
+                reset_registry_for_tests()
+                early = plugin_mod.run_pre_app_hooks(["videoseek_plugin_early"])
+                # The second pass registers; pre_app is not called twice.
+                loaded = load_plugins(["videoseek_plugin_early"])
+                plugin_mod.run_pre_app_hooks(["videoseek_plugin_early"])
+                calls = list(sys.modules["videoseek_plugin_early"].CALLS)
+            finally:
+                sys.path.remove(tmp)
+                sys.modules.pop("videoseek_plugin_early", None)
+            self.assertEqual(early.pre_app_done, ["videoseek_plugin_early"])
+            self.assertEqual(loaded.loaded_modules, ["videoseek_plugin_early"])
+            self.assertEqual(calls, ["pre_app", "register"])
+
+    def test_pre_app_without_the_hook_is_still_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "videoseek_plugin_plain"
+            pkg.mkdir()
+            (pkg / "__init__.py").write_text("def register(registry):\n    pass\n", encoding="utf-8")
+            sys.path.insert(0, tmp)
+            try:
+                reset_registry_for_tests()
+                early = plugin_mod.run_pre_app_hooks(["videoseek_plugin_plain"])
+                load_plugins(["videoseek_plugin_plain"])
+            finally:
+                sys.path.remove(tmp)
+                sys.modules.pop("videoseek_plugin_plain", None)
+            self.assertEqual(early.pre_app_done, ["videoseek_plugin_plain"])
+            self.assertEqual(early.loaded_modules, ["videoseek_plugin_plain"])
+
+    def test_register_page_can_hide_builtin_pages(self):
+        registry = get_registry()
+        registry.register_page(
+            "drafts",
+            label_key="nav_drafts",
+            factory=lambda: object(),
+            insert_after="search",
+            hides=("understanding",),
+        )
+        registry.hide_pages("understanding", "gallery", " ")
+        self.assertEqual(registry.hidden_pages, ["understanding", "gallery"])
+        # Hidden pages stay in the order: the stack keeps its indices.
+        self.assertEqual(
+            resolve_nav_page_order(("search", "library", "understanding", "settings"), registry),
+            ("search", "drafts", "library", "understanding", "settings"),
+        )
+
+    def test_service_hooks_validate_and_reject_duplicates(self):
+        registry = get_registry()
+        registry.register_api_route("post", "/api/v1/widgets", lambda body: {"ok": True}, timeout_sec=5)
+        self.assertEqual(registry.api_routes[0].method, "POST")
+        self.assertEqual(registry.api_routes[0].timeout_sec, 5.0)
+        with self.assertRaises(ValueError):
+            registry.register_api_route("post", "/api/v1/widgets", lambda body: {})  # same route
+        with self.assertRaises(ValueError):
+            registry.register_api_route("GET", "/widgets", lambda: {})  # outside /api/
+        with self.assertRaises(ValueError):
+            registry.register_api_route("TRACE", "/api/v1/widgets/trace", lambda: {})
+        with self.assertRaises(ValueError):
+            registry.register_export_format("fcpxml", lambda request: {}, timeout_sec=1)  # built-in
+        with self.assertRaises(TypeError):
+            registry.register_export_format("mp4", lambda request: {})  # a render needs its timeout
+        registry.register_export_format("mp4", lambda request: {}, timeout_sec=900, description="renders")
+        with self.assertRaises(ValueError):
+            registry.register_export_format("mp4", lambda request: {}, timeout_sec=900)
+        registry.register_mcp_tool({"name": "drafts", "inputSchema": {}}, lambda *a, **k: (200, {}))
+        with self.assertRaises(ValueError):
+            registry.register_mcp_tool({"name": "drafts"}, lambda *a, **k: (200, {}))
+        with self.assertRaises(ValueError):
+            registry.register_mcp_tool({}, lambda *a, **k: (200, {}))
+        with self.assertRaises(ValueError):
+            registry.register_health_provider("not callable")
+        with self.assertRaises(ValueError):
+            registry.register_settings_drill("k", "t", None, lambda: "")
+        with self.assertRaises(ValueError):
+            registry.register_style("QLabel{}")
+
+    def test_export_format_answers_to_its_aliases(self):
+        registry = get_registry()
+        registry.register_export_format("mp4", lambda request: {}, timeout_sec=900, aliases=("video", "render"))
+        self.assertEqual(registry.export_format("mp4").format, "mp4")
+        self.assertEqual(registry.export_format(" video ").format, "mp4")
+        self.assertIsNone(registry.export_format("gif"))
+        self.assertEqual(list(registry.export_formats), ["mp4"])  # the tool advertises the name alone
+        with self.assertRaises(ValueError):
+            registry.register_export_format("render", lambda request: {}, timeout_sec=900)  # alias taken
+        with self.assertRaises(ValueError):
+            registry.register_export_format("gif", lambda request: {}, timeout_sec=1, aliases=("mp4",))
+
+    def test_plugin_health_merges_providers_and_skips_a_broken_one(self):
+        registry = get_registry()
+        registry.register_health_provider(lambda: {"capabilities": {"draft_edit": True}, "limits": {"max_drafts": 3}})
+        registry.register_health_provider(lambda: {"capabilities": {"draft_edit": False}, "limits": {"other": 1}})
+        registry.register_health_provider(lambda: (_ for _ in ()).throw(RuntimeError("down")))
+        capabilities, limits = registry.plugin_health()
+        self.assertEqual(capabilities, {"draft_edit": False})
+        self.assertEqual(limits, {"max_drafts": 3, "other": 1})
 
     def test_classify_uses_plugin_kind(self):
         from src.services.understanding_import_service import classify_package_zip

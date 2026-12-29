@@ -957,8 +957,10 @@ def _build_chunk_rows(
     video_path: str,
     dimension: int,
 ) -> list[dict]:
+    from src.core.semantic_chunking import close_chunk_ranges
+
     rows = []
-    for chunk in chunks or []:
+    for chunk in close_chunk_ranges(chunks or []):
         embedding = np.asarray(chunk.get("embedding"), dtype=np.float32).reshape(-1)
         if embedding.size == 0:
             continue
