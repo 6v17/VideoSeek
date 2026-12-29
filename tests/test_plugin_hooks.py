@@ -289,8 +289,12 @@ class PluginStyleTests(unittest.TestCase):
         get_registry().register_style(lambda colors: "QLabel#Plugin { color: __ACCENT__; padding: __SPACE_2__; }")
         get_registry().register_style(lambda colors: (_ for _ in ()).throw(RuntimeError("bad style")))
         style = build_style(THEME_COLORS_DARK)
-        self.assertIn("QLabel#Plugin { color: %s; padding: __SPACE_2__; }" % THEME_COLORS_DARK["ACCENT"], style)
-        self.assertNotIn("__SPACE_2__", style.split("QLabel#Plugin", 1)[1][:80])
+        self.assertIn("QLabel#Plugin", style)
+        rule = style.split("QLabel#Plugin", 1)[1][:80]
+        # Theme colors and spacing tokens both resolve for plugin rules.
+        self.assertIn("color: %s;" % THEME_COLORS_DARK["ACCENT"], rule)
+        self.assertIn("padding:", rule)
+        self.assertNotIn("__", rule)
 
 
 class PluginSettingsDrillTests(unittest.TestCase):
