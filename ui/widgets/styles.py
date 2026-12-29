@@ -4293,10 +4293,27 @@ def _chevron_qss_url(color: str, *, up: bool) -> str:
     return _qss_url(str(path))
 
 
+def _plugin_qss(colors) -> str:
+    """QSS plugins registered, joined after the template so their tokens resolve too."""
+    from src.app.plugins import get_registry
+
+    parts: list[str] = []
+    for style_fn in get_registry().styles:
+        try:
+            parts.append(str(style_fn(colors) or ""))
+        except Exception as exc:
+            from src.app.logging_utils import note_swallowed
+
+            note_swallowed(exc, "ui/widgets/styles.py:plugin_style")
+    return "".join("\n" + part for part in parts if part.strip())
+
+
 def build_style(colors, font_scale: float = 1.0):
     from src.infra.paths import get_resource_path
 
-    style = _replace_tokens(STYLE_TEMPLATE, colors)
+    # A plugin's own QSS goes in before the tokens are replaced, so it can use
+    # the same __TOKENS__ as the template and its rules win over earlier ones.
+    style = _replace_tokens(STYLE_TEMPLATE + _plugin_qss(colors), colors)
     style = _replace_tokens(style, _font_size_tokens(font_scale))
     style = _replace_tokens(style, _RADIUS_TOKENS)
     style = _replace_tokens(style, _SPACE_TOKENS)
@@ -4318,16 +4335,6 @@ def build_style(colors, font_scale: float = 1.0):
     style = style.replace("__SWITCH_ON__", _switch_qss_url(track_on, knob, on=True))
     style = style.replace("__SWITCH_DISABLED_OFF__", _switch_qss_url(disabled, quiet, on=False))
     style = style.replace("__SWITCH_DISABLED_ON__", _switch_qss_url(disabled, quiet, on=True))
-    # A plugin's own QSS comes last so its object names can build on the tokens.
-    from src.app.plugins import get_registry
-
-    for style_fn in get_registry().styles:
-        try:
-            style += "\n" + str(style_fn(colors) or "")
-        except Exception as exc:
-            from src.app.logging_utils import note_swallowed
-
-            note_swallowed(exc, "ui/widgets/styles.py:plugin_style")
     return style
 
 

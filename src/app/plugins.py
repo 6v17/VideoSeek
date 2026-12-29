@@ -319,7 +319,11 @@ class PluginRegistry:
         self.health_providers.append(provider)
 
     def register_style(self, style_fn: Callable[[Dict[str, Any]], str]) -> None:
-        """``style_fn(colors)`` returns QSS appended after the built-in stylesheet."""
+        """``style_fn(colors)`` returns QSS added after the built-in rules.
+
+        It may use the stylesheet's ``__TOKENS__`` (theme colors, spacing, radius,
+        font sizes); they are replaced with the active theme's values.
+        """
         if not callable(style_fn):
             raise ValueError("style must be callable")
         self.styles.append(style_fn)

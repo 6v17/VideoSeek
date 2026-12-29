@@ -283,14 +283,14 @@ class PluginStyleTests(unittest.TestCase):
     def tearDown(self):
         reset_registry_for_tests()
 
-    def test_build_style_appends_plugin_qss_with_the_theme_colors(self):
+    def test_build_style_appends_plugin_qss_and_resolves_its_tokens(self):
         from ui.widgets.styles import THEME_COLORS_DARK, build_style
 
-        get_registry().register_style(lambda colors: "QLabel#Plugin { color: %s; }" % colors.get("ACCENT"))
+        get_registry().register_style(lambda colors: "QLabel#Plugin { color: __ACCENT__; padding: __SPACE_2__; }")
         get_registry().register_style(lambda colors: (_ for _ in ()).throw(RuntimeError("bad style")))
         style = build_style(THEME_COLORS_DARK)
-        self.assertIn("QLabel#Plugin", style)
-        self.assertIn(str(THEME_COLORS_DARK.get("ACCENT")), style.split("QLabel#Plugin", 1)[1][:80])
+        self.assertIn("QLabel#Plugin { color: %s; padding: __SPACE_2__; }" % THEME_COLORS_DARK["ACCENT"], style)
+        self.assertNotIn("__SPACE_2__", style.split("QLabel#Plugin", 1)[1][:80])
 
 
 class PluginSettingsDrillTests(unittest.TestCase):
