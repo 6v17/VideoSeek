@@ -78,6 +78,20 @@ docs/remote_links.example.txt
 .ai/
 article.md
 
+# AI assistant local instructions / artifacts (keep local; not for public repo)
+.cursor/
+.cursorrules
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/
+.codex/
+.opencode/
+.windsurf/
+.github/copilot-instructions.md
+.kimi_ui_shots/
+.zcode/
+
 # Team mode: generated nginx site config (app writes videos.conf at runtime)
 server/nginx/conf/conf.d/videos.conf
 server/nginx/logs/
