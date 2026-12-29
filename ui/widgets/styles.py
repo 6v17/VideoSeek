@@ -502,9 +502,13 @@ QCheckBox:disabled {
     background: transparent;
     border: none;
 }
-#UnderstandingWizardNav,
-#UnderstandingServicesActions {
+#UnderstandingWizardNav {
     background: __WINDOW__;
+    border: none;
+}
+/* The services panel sits inside the workflow card: keep the card's background. */
+#UnderstandingServicesActions {
+    background: transparent;
     border: none;
 }
 #UnderstandingTimelineBlock {
