@@ -250,6 +250,9 @@ class SettingsActionsMixin:
             self.settings_page.input_auto_cleanup_missing_files,
             self.settings_page.input_close_window_action,
             self.settings_page.input_agent_api_enabled,
+            self.settings_page.input_cloud_vl_enabled,
+            self.settings_page.input_cloud_vl_api_key,
+            self.settings_page.input_cloud_vl_dimension,
             # team_mode dirty is handled in _on_team_mode_ui_changed (after dialogs),
             # so cancelling the client URL dialog does not leave a false dirty state.
             self.settings_page.input_team_server_url,
